@@ -1,0 +1,174 @@
+{
+  "data": {
+    "named:intermediary": {
+      "dev/ut/client/mixin/EntityEyeHeightMixin": {
+        "getEyeHeight(Lnet/minecraft/entity/EntityPose;)F": "Lnet/minecraft/class_1297;method_18381(Lnet/minecraft/class_4050;)F",
+        "getStandingEyeHeight()F": "Lnet/minecraft/class_1297;method_5751()F"
+      },
+      "dev/ut/client/mixin/GameRendererMixin": {
+        "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V": "Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V"
+      },
+      "dev/ut/client/mixin/PlayerEntityRendererMixin": {
+        "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V": "Lnet/minecraft/class_1007;method_62604(Lnet/minecraft/class_11890;Lnet/minecraft/class_10055;F)V"
+      },
+      "dev/ut/client/mixin/OreScreenSwapMixin": {
+        "setScreen(Lnet/minecraft/client/gui/screen/Screen;)V": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+      },
+      "dev/ut/client/mixin/OreBackgroundMixin": {
+        "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_437;method_25420(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreButtonMixin": {
+        "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_4264;method_48579(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreSliderMixin": {
+        "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_357;method_48579(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreCheckboxMixin": {
+        "drawIcon(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_4286;method_75752(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreTextFieldMixin": {
+        "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_342;method_48579(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreHandledFrameMixin": {
+        "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_465;method_25394(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreInventoryMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_490;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreGenericContainerMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_476;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreHopperMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_488;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreGeneric3x3Mixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_480;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreShulkerMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_495;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreCraftingMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_479;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreFurnaceMixin": {
+        "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_489;method_2389(Lnet/minecraft/class_332;FII)V"
+      },
+      "dev/ut/client/mixin/OreHudMixin": {
+        "renderHotbar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_329;method_1759(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
+        "renderCrosshair(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_329;method_1736(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
+        "renderHotbarItem(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/client/render/RenderTickCounter;Lnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/item/ItemStack;I)V": "Lnet/minecraft/class_329;method_1762(Lnet/minecraft/class_332;IILnet/minecraft/class_9779;Lnet/minecraft/class_1657;Lnet/minecraft/class_1799;I)V"
+      },
+      "dev/ut/client/mixin/OreExperienceMixin": {
+        "renderBar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_11224;method_70865(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V"
+      },
+      "dev/ut/client/mixin/OreLoadingMixin": {
+        "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_425;method_25394(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/OreChatMixin": {
+        "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_408;method_25394(Lnet/minecraft/class_332;IIF)V"
+      },
+      "dev/ut/client/mixin/FsrFramebufferMixin": {
+        "getFramebuffer()Lnet/minecraft/client/gl/Framebuffer;": "Lnet/minecraft/class_310;method_1522()Lnet/minecraft/class_276;"
+      },
+      "dev/ut/client/mixin/FsrGameRendererMixin": {
+        "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V": "Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V",
+        "renderWorld(Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_757;method_3188(Lnet/minecraft/class_9779;)V"
+      },
+      "dev/ut/client/mixin/FsrWorldRendererMixin": {
+        "render(Lnet/minecraft/client/util/ObjectAllocator;Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V": "Lnet/minecraft/class_761;method_22710(Lnet/minecraft/class_9922;Lnet/minecraft/class_9779;ZLnet/minecraft/class_4184;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
+      },
+      "dev/ut/client/mixin/OreListWidgetMixin": {
+        "drawMenuListBackground(Lnet/minecraft/client/gui/DrawContext;)V": "Lnet/minecraft/class_350;method_57715(Lnet/minecraft/class_332;)V",
+        "drawHeaderAndFooterSeparators(Lnet/minecraft/client/gui/DrawContext;)V": "Lnet/minecraft/class_350;method_57713(Lnet/minecraft/class_332;)V"
+      },
+      "dev/ut/client/mixin/OreTabButtonMixin": {
+        "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_8209;method_48579(Lnet/minecraft/class_332;IIF)V"
+      }
+    }
+  },
+  "mappings": {
+    "dev/ut/client/mixin/EntityEyeHeightMixin": {
+      "getEyeHeight(Lnet/minecraft/entity/EntityPose;)F": "Lnet/minecraft/class_1297;method_18381(Lnet/minecraft/class_4050;)F",
+      "getStandingEyeHeight()F": "Lnet/minecraft/class_1297;method_5751()F"
+    },
+    "dev/ut/client/mixin/GameRendererMixin": {
+      "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V": "Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V"
+    },
+    "dev/ut/client/mixin/PlayerEntityRendererMixin": {
+      "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V": "Lnet/minecraft/class_1007;method_62604(Lnet/minecraft/class_11890;Lnet/minecraft/class_10055;F)V"
+    },
+    "dev/ut/client/mixin/OreScreenSwapMixin": {
+      "setScreen(Lnet/minecraft/client/gui/screen/Screen;)V": "Lnet/minecraft/class_310;method_1507(Lnet/minecraft/class_437;)V"
+    },
+    "dev/ut/client/mixin/OreBackgroundMixin": {
+      "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_437;method_25420(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreButtonMixin": {
+      "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_4264;method_48579(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreSliderMixin": {
+      "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_357;method_48579(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreCheckboxMixin": {
+      "drawIcon(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_4286;method_75752(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreTextFieldMixin": {
+      "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_342;method_48579(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreHandledFrameMixin": {
+      "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_465;method_25394(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreInventoryMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_490;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreGenericContainerMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_476;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreHopperMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_488;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreGeneric3x3Mixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_480;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreShulkerMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_495;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreCraftingMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_479;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreFurnaceMixin": {
+      "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V": "Lnet/minecraft/class_489;method_2389(Lnet/minecraft/class_332;FII)V"
+    },
+    "dev/ut/client/mixin/OreHudMixin": {
+      "renderHotbar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_329;method_1759(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
+      "renderCrosshair(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_329;method_1736(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V",
+      "renderHotbarItem(Lnet/minecraft/client/gui/DrawContext;IILnet/minecraft/client/render/RenderTickCounter;Lnet/minecraft/entity/player/PlayerEntity;Lnet/minecraft/item/ItemStack;I)V": "Lnet/minecraft/class_329;method_1762(Lnet/minecraft/class_332;IILnet/minecraft/class_9779;Lnet/minecraft/class_1657;Lnet/minecraft/class_1799;I)V"
+    },
+    "dev/ut/client/mixin/OreExperienceMixin": {
+      "renderBar(Lnet/minecraft/client/gui/DrawContext;Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_11224;method_70865(Lnet/minecraft/class_332;Lnet/minecraft/class_9779;)V"
+    },
+    "dev/ut/client/mixin/OreLoadingMixin": {
+      "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_425;method_25394(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/OreChatMixin": {
+      "render(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_408;method_25394(Lnet/minecraft/class_332;IIF)V"
+    },
+    "dev/ut/client/mixin/FsrFramebufferMixin": {
+      "getFramebuffer()Lnet/minecraft/client/gl/Framebuffer;": "Lnet/minecraft/class_310;method_1522()Lnet/minecraft/class_276;"
+    },
+    "dev/ut/client/mixin/FsrGameRendererMixin": {
+      "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V": "Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V",
+      "renderWorld(Lnet/minecraft/client/render/RenderTickCounter;)V": "Lnet/minecraft/class_757;method_3188(Lnet/minecraft/class_9779;)V"
+    },
+    "dev/ut/client/mixin/FsrWorldRendererMixin": {
+      "render(Lnet/minecraft/client/util/ObjectAllocator;Lnet/minecraft/client/render/RenderTickCounter;ZLnet/minecraft/client/render/Camera;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V": "Lnet/minecraft/class_761;method_22710(Lnet/minecraft/class_9922;Lnet/minecraft/class_9779;ZLnet/minecraft/class_4184;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lorg/joml/Matrix4f;Lcom/mojang/blaze3d/buffers/GpuBufferSlice;Lorg/joml/Vector4f;Z)V"
+    },
+    "dev/ut/client/mixin/OreListWidgetMixin": {
+      "drawMenuListBackground(Lnet/minecraft/client/gui/DrawContext;)V": "Lnet/minecraft/class_350;method_57715(Lnet/minecraft/class_332;)V",
+      "drawHeaderAndFooterSeparators(Lnet/minecraft/client/gui/DrawContext;)V": "Lnet/minecraft/class_350;method_57713(Lnet/minecraft/class_332;)V"
+    },
+    "dev/ut/client/mixin/OreTabButtonMixin": {
+      "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V": "Lnet/minecraft/class_8209;method_48579(Lnet/minecraft/class_332;IIF)V"
+    }
+  }
+}
