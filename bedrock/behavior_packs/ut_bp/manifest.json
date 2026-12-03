@@ -1,0 +1,66 @@
+{
+  "dependencies": [
+    {
+      "module_name": "@minecraft/server",
+      "version": "2.0.0"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "1.3.0"
+    },
+    {
+      "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000101",
+      "version": [
+        0,
+        5,
+        1
+      ]
+    }
+  ],
+  "format_version": 2,
+  "header": {
+    "description": "ULTIMATE TRANSPORTATION behavior pack. Entity-free transportation: vehicles are data in Dynamic Properties, drawn with blocks.",
+    "min_engine_version": [
+      1,
+      21,
+      80
+    ],
+    "name": "UT Behavior Pack",
+    "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000001",
+    "version": [
+      0,
+        5,
+        1
+    ]
+  },
+  "metadata": {
+    "authors": [
+      "ULTIMATE TRANSPORTATION project"
+    ],
+    "license": "MIT"
+  },
+  "modules": [
+    {
+      "description": "Script module",
+      "entry": "scripts/main.js",
+      "language": "javascript",
+      "type": "script",
+      "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000002",
+      "version": [
+        0,
+        5,
+        1
+      ]
+    },
+    {
+      "description": "Data module (empty - reserved)",
+      "type": "data",
+      "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000003",
+      "version": [
+        0,
+        5,
+        1
+      ]
+    }
+  ]
+}
