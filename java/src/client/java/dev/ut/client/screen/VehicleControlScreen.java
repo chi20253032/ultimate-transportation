@@ -1,0 +1,154 @@
+package dev.ut.client.screen;
+
+import dev.ut.network.VehicleInputPayload;
+import dev.ut.network.VehicleSyncPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.text.Text;
+
+import java.util.UUID;
+
+/**
+ * Unified transportation control screen: status display (speed, position,
+ * direction, doors/lights, energy) + controls (accelerate, brake, stop,
+ * doors, lights). Works with mouse, keyboard focus and touch via vanilla
+ * button widgets.
+ *
+ * Improvement session: while an autopilot drives the vehicle (rail or
+ * road, per the synced autopilot flag), the manual driving buttons are
+ * disabled (item 3); the door/light buttons show the current state in
+ * their labels and stay usable.
+ *
+ * Session 2 taxi improvements: aboard a taxi the player is a pure
+ * passenger, so EVERY control (driving, doors, lights) is disabled
+ * and the screen says so; the server drops the same inputs, so this
+ * is a display of the authoritative state, not the only barrier.
+ */
+public class VehicleControlScreen extends Screen {
+    private final UUID vehicleUuid;
+    private final java.util.function.Supplier<VehicleSyncPayload.Entry> stateSupplier;
+    private double throttle = 0;
+    private double brake = 0;
+    private ButtonWidget accelButton;
+    private ButtonWidget decelButton;
+    private ButtonWidget stopButton;
+    private ButtonWidget doorButton;
+    private ButtonWidget lightButton;
+
+    public VehicleControlScreen(UUID vehicleUuid,
+                                java.util.function.Supplier<VehicleSyncPayload.Entry> stateSupplier) {
+        super(Text.literal("ULTIMATE TRANSPORTATION — Control"));
+        this.vehicleUuid = vehicleUuid;
+        this.stateSupplier = stateSupplier;
+    }
+
+    @Override
+    protected void init() {
+        int cx = this.width / 2;
+        int y = this.height / 2 - 10;
+        accelButton = addDrawableChild(ButtonWidget.builder(Text.literal("加速 ▲"), b -> {
+            throttle = Math.min(1.0, throttle + 0.25);
+            brake = 0;
+            send(false, false);
+        }).dimensions(cx - 160, y, 100, 20).build());
+        decelButton = addDrawableChild(ButtonWidget.builder(Text.literal("減速 ▼"), b -> {
+            throttle = Math.max(-1.0, throttle - 0.25);
+            send(false, false);
+        }).dimensions(cx - 50, y, 100, 20).build());
+        stopButton = addDrawableChild(ButtonWidget.builder(Text.literal("停止 ■"), b -> {
+            throttle = 0;
+            brake = 1.0;
+            send(false, false);
+        }).dimensions(cx + 60, y, 100, 20).build());
+        doorButton = addDrawableChild(ButtonWidget.builder(Text.literal("ドア開閉"), b -> send(true, false))
+                .dimensions(cx - 160, y + 26, 150, 20).build());
+        lightButton = addDrawableChild(ButtonWidget.builder(Text.literal("ライト"), b -> send(false, true))
+                .dimensions(cx + 10, y + 26, 150, 20).build());
+        addDrawableChild(ButtonWidget.builder(Text.literal("閉じる"), b -> close())
+                .dimensions(cx - 50, y + 56, 100, 20).build());
+    }
+
+    /**
+     * Item 3: while the synced state says an autopilot is driving, grey
+     * out the manual driving buttons (ButtonWidget.active = false also
+     * makes them ignore clicks). Re-evaluated every tick so a screen
+     * left open across an autopilot start/stop stays correct.
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        VehicleSyncPayload.Entry e = stateSupplier.get();
+        boolean autopilot = e != null && e.autopilot();
+        boolean taxi = e != null && "ut:taxi".equals(e.definitionId());
+        if (accelButton != null) {
+            accelButton.active = !autopilot && !taxi;
+            decelButton.active = !autopilot && !taxi;
+            stopButton.active = !autopilot && !taxi;
+        }
+        if (e != null && doorButton != null) {
+            doorButton.active = !taxi;
+            lightButton.active = !taxi;
+            doorButton.setMessage(Text.literal("ドア開閉（現在: " + (e.doorsOpen() ? "開" : "閉") + "）"));
+            lightButton.setMessage(Text.literal("ライト（現在: " + (e.lightsOn() ? "ON" : "OFF") + "）"));
+        }
+    }
+
+    private void send(boolean toggleDoors, boolean toggleLights) {
+        ClientPlayNetworking.send(new VehicleInputPayload(
+                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f));
+        if (brake > 0) brake = 0; // one-shot brake pulse; holding is via repeated input
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(context, mouseX, mouseY, delta);
+        VehicleSyncPayload.Entry e = stateSupplier.get();
+        int cx = this.width / 2;
+        // Status block sits higher than the button rows' anchor so the
+        // last line clears the first button row. Road EVs add two more
+        // lines (battery + lock), so the block moved up again when those
+        // were added (the lock line initially overlapped the buttons).
+        int top = this.height / 2 - 152;
+        // NOTE: colours must be ARGB with an opaque alpha (0xFF......);
+        // 24-bit RGB values have alpha 0 and render fully transparent
+        // (the status text was invisible until session 6).
+        context.drawCenteredTextWithShadow(this.textRenderer, this.title, cx, top, 0xFFFFFFFF);
+        if (e == null) {
+            context.drawCenteredTextWithShadow(this.textRenderer,
+                    Text.literal("車両データがありません"), cx, top + 24, 0xFFFF8080);
+            return;
+        }
+        java.util.List<String> lines = new java.util.ArrayList<>(java.util.List.of(
+                "車種: " + e.definitionId(),
+                String.format("現在速度: %.1f m/s (%.0f km/h)", e.speed(), e.speed() * 3.6),
+                String.format("位置: (%.1f, %.1f, %.1f)", e.x(), e.y(), e.z()),
+                String.format("進行方向 (yaw): %.0f°", e.yaw()),
+                "ドア: " + (e.doorsOpen() ? "開" : "閉") + " / ライト: " + (e.lightsOn() ? "ON" : "OFF"),
+                String.format("スロットル: %.2f", throttle)));
+        // Road vehicles are EVs (battery charge synced in the snapshot)
+        // and carry a key lock; show both in the status block.
+        boolean road = e.definitionId().equals("ut:city_car")
+                || e.definitionId().equals("ut:city_bus")
+                || e.definitionId().equals("ut:freight_truck");
+        if (road) {
+            lines.add(String.format("バッテリー: %.0f%%", e.energy() * 100.0));
+            lines.add("施錠: " + (e.locked() ? "あり（鍵が必要）" : "なし"));
+        }
+        if ("ut:taxi".equals(e.definitionId())) {
+            lines.add("タクシー乗車中は操作できません。行き先はスマホで指定してください。");
+        } else if (e.autopilot()) {
+            lines.add("自動運転中 — 手動運転ボタンは無効です（停止: Xキーを0.5秒長押し）");
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            context.drawCenteredTextWithShadow(this.textRenderer,
+                    Text.literal(lines.get(i)), cx, top + 24 + i * 14, 0xFFE0E0E0);
+        }
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+}
