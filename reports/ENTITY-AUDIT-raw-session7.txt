@@ -1,0 +1,6 @@
+=== session7 audit 2026-11-18 13:11 ===
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- pattern1 done (above = all matches) ---
+23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+--- renderer entity-word matches above ---
+--- bedrock entity files above ---

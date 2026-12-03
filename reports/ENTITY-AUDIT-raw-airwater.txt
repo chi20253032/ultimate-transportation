@@ -1,0 +1,14 @@
+=== pattern1: entity creation/registration ===
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+=== bedrock entity definition files ===
+=== 'entity' word occurrences (code only) ===
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java
+java/src/main/java/dev/ut/vehicle/VehicleState.java
+java/src/main/java/dev/ut/vehicle/VehicleManager.java
+java/src/main/java/dev/ut/command/UtCommands.java
+java/src/main/java/dev/ut/UltimateTransportation.java
+java/src/main/java/dev/ut/infra/InfraManager.java
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java
+horizon/ut-core/src/vehicle.rs
+horizon/ut-horizon-adapter/src/lib.rs
+bedrock/behavior_packs/ut_bp/scripts/main.js

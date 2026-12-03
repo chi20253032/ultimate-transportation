@@ -1,0 +1,935 @@
+=== ENTITY AUDIT RAW (session 6, 2026-11-18T12:47:05+00:00) ===
+--- Pattern 1: entity creation/registration ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Pattern 2: entity definition files ---
+(no matches)
+--- Pattern 3: all 'entity' word occurrences (code files) ---
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:7:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:23: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:26: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:110:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:114:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:175:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:253:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:259:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:261:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:265:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/command/UtCommands.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:49:                    ServerPlayerEntity p = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:58:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:72:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:76:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:86:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:117:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:122:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:139:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:144:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:160:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:21: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:72:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:20: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:4://! references or wraps any platform entity type.
+=== session7 audit 2026-11-18 13:11 ===
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- pattern1 done (above = all matches) ---
+23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+--- renderer entity-word matches above ---
+--- bedrock entity files above ---
+=== SESSION 8 RE-AUDIT 2026-11-18T13:40:27Z ===
+--- pattern1: entity spawn/register patterns ---
+(exit=1)
+--- bedrock entity definition files ---
+0
+--- session8 new files scan (pyprobe2.py, run-mp8b-server.py) ---
+(exit=1)
+
+=== ENTITY AUDIT RAW (interrupt session: road vehicles, 2026-11-18T14:16:53+00:00) ===
+--- Pattern 1: entity creation/registration ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Pattern 2: entity definition files ---
+(end pattern 2)
+--- Pattern 3: all 'entity' word occurrences (code files) ---
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:7:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:110:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:114:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:175:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:253:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:259:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:261:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:265:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/command/UtCommands.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:49:                    ServerPlayerEntity p = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:58:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:72:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:76:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:86:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:117:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:122:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:139:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:144:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:160:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:72:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+
+=== 再実施9（セッション9: インフラの実地検証） ===
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(pattern1: 上記の禁止宣言コメントのみ、実コード一致0件)
+(check2: エンティティ定義ファイル0件)
+java/src/main/java/dev/ut/infra/InfraManager.java:9:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:186:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:302:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:328:        for (ServerPlayerEntity player : players) {
+(check3: 新規コードの entity 言及は ServerPlayerEntity のみ)
+
+=== 再実施11（セッション10: Bedrock版の拡充） ===
+--- pattern1 (all sources) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- bedrock-specific: spawnEntity / summon / spawnParticle / dimension.spawn ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: entity definition files in bedrock packs ---
+(0 files)
+--- check3: 'entity' occurrences in bedrock main.js ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+9: * only entity-free motion the official Bedrock API supports; see
+=== 再実施12（セッション11: Horizon/Rust側の拡充） ===
+--- pattern1 (all sources) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- rust-specific: entity creation patterns in horizon/ sources ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/lib.rs:51:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:225:        world.spawn(head);
+horizon/ut-core/src/lib.rs:226:        world.spawn(car);
+horizon/ut-core/src/lib.rs:243:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:258:        world.spawn(head);
+horizon/ut-core/src/lib.rs:259:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:271:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:317:        m.world.spawn(v);
+--- check2: entity definition files in bedrock packs ---
+0
+--- check3: "entity" occurrences in NEW rust files (network/autopilot) and changed files ---
+horizon/ut-core/src/autopilot.rs:9://! like the Java manager does — so no entity or rider mechanism is involved.
+horizon/ut-horizon-adapter/src/lib.rs:7://!   * handles for players / levels / blocks (NOT free-form entity access
+horizon/ut-horizon-adapter/src/lib.rs:91:    /// the player is never attached to any vehicle entity, because there
+
+===== 再実施13（修正・再検証ラウンド、2026-11-19） =====
+--- check1: entity spawn/register patterns in all sources + drive-fix.sh ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: entity definition files in bedrock packs ---
+0
+--- check3: "entity" occurrences in files changed this round (VehicleControlScreen.java) + driver ---
+(no matches)
+
+===== 再実施14（追加の磨き込みセッション、2026-11-19） =====
+--- check1: entity spawn/register patterns in all sources + drive-polish.sh ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: entity definition files in bedrock packs ---
+0
+--- check3: "entity" occurrences in files changed this session ---
+java/src/main/java/dev/ut/UltimateTransportation.java:23: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:95:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:23: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:26: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/command/UtCommands.java:59:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:90:                + " (no entity created)"), false);
+
+===== 再実施15（セッション12: 最終回帰・最終監査） 2026-11-18 17:21 UTC =====
+--- 検査1: 生成・登録パターン ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(grep rc=0)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(find rc=1)
+--- 検査3: entity 出現（全ソース、件数のみ） ---
+44
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:23: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:26: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/command/UtCommands.java:59:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:90:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/UltimateTransportation.java:23: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:95:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/resources/fabric.mod.json:1:{"authors":["ULTIMATE TRANSPORTATION project"],"contact":{},"depends":{"fabric-api":"*","fabricloader":">=0.19.0","java":">=21","minecraft":"~1.21.11"},"description":"Integrated rail/road/air/water transportation with ZERO game entities. Vehicles are pure server-side data, rendered by a custom client renderer (no entity renderers, no display entities, no armor stands).","entrypoints":{"client":["dev.ut.client.UltimateTransportationClient"],"main":["dev.ut.UltimateTransportation"]},"environment":"*","id":"ultimate_transportation","license":"MIT","mixins":[],"name":"ULTIMATE TRANSPORTATION","schemaVersion":1,"version":"${version}"}
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:4://! references or wraps any platform entity type.
+horizon/ut-core/src/autopilot.rs:9://! like the Java manager does — so no entity or rider mechanism is involved.
+horizon/ut-horizon-adapter/src/lib.rs:7://!   * handles for players / levels / blocks (NOT free-form entity access
+horizon/ut-horizon-adapter/src/lib.rs:91:    /// the player is never attached to any vehicle entity, because there
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+bedrock/behavior_packs/ut_bp/scripts/main.js:9: * only entity-free motion the official Bedrock API supports; see
+common/vehicle-definitions.json:1:{"$schema":"ut-vehicle-definitions/v1","comment":"ULTIMATE TRANSPORTATION common vehicle definitions. Shared by Java (Fabric), Bedrock (Script API) and Horizon (Rust) implementations. No entity is involved anywhere: a vehicle is pure data rendered by each platform adapter.","vehicles":[{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Front Car)","height":3.6,"id":"ut:commuter_train_front","isTrainHead":true,"length":20.0,"maxSpeed":33.3,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.6,8.6]},{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Middle/Rear Car)","height":3.6,"id":"ut:commuter_train_car","isTrainHead":false,"length":20.0,"maxSpeed":33.3,"modelParts":["body","wheels","doors_left","doors_right","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.7,"brakeDeceleration":0.9,"category":"rail","couplable":true,"displayName":"Shinkansen (Front Car)","height":3.7,"id":"ut:shinkansen_front","isTrainHead":true,"length":26.0,"maxSpeed":88.9,"modelParts":["body","nose","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.7,11.0]},{"name":"passenger","offset":[0.8,0.7,4.0]},{"name":"passenger","offset":[-0.8,0.7,-4.0]}],"width":3.4},{"acceleration":3.0,"brakeDeceleration":6.0,"category":"road","couplable":false,"displayName":"City Car","height":1.5,"id":"ut:city_car","length":4.4,"maxSpeed":27.8,"modelParts":["body","wheels","doors_left","doors_right","lights_front","lights_rear"],"powerType":"battery","seats":[{"name":"driver","offset":[0.4,0.5,0.3]},{"name":"passenger","offset":[-0.4,0.5,0.3]},{"name":"passenger","offset":[0.4,0.5,-0.8]},{"name":"passenger","offset":[-0.4,0.5,-0.8]}],"width":1.8},{"acceleration":1.8,"brakeDeceleration":4.0,"category":"road","couplable":false,"displayName":"City Bus","height":3.0,"id":"ut:city_bus","length":11.0,"maxSpeed":22.2,"modelParts":["body","wheels","doors_right","lights_front","lights_rear","destination_sign"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.8,0.8,4.6]},{"name":"passenger","offset":[0.7,0.8,2.0]},{"name":"passenger","offset":[-0.7,0.8,0.0]},{"name":"passenger","offset":[0.7,0.8,-2.0]},{"name":"passenger","offset":[-0.7,0.8,-4.0]}],"width":2.5},{"acceleration":2.5,"brakeDeceleration":3.0,"category":"air","couplable":false,"displayName":"Small Propeller Plane","height":2.7,"id":"ut:small_plane","length":8.0,"maxSpeed":70.0,"modelParts":["body","wings","propeller","tail","lights_front"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.3,0.8,1.2]},{"name":"passenger","offset":[-0.3,0.8,1.2]}],"width":11.0},{"acceleration":0.5,"brakeDeceleration":0.6,"category":"water","couplable":false,"displayName":"Passenger Ferry","height":6.0,"id":"ut:ferry","length":30.0,"maxSpeed":12.0,"modelParts":["body","bridge","lights_front","lights_rear"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.0,3.5,10.0]},{"name":"passenger","offset":[2.0,1.5,0.0]},{"name":"passenger","offset":[-2.0,1.5,-4.0]}],"width":8.0}]}
+===== 再実施16（セッション13: 複数路線化） 2026-11-19 =====
+--- 検査1: 生成・登録パターン ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(exit 0)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+0
+--- 検査3: 本セッション変更ファイルの entity 出現 ---
+java/src/main/java/dev/ut/command/UtCommands.java:59:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:90:                + " (no entity created)"), false);
+=== 再実施17（セッション14: 駅構造物の実体化、2026-11-19） ===
+--- 検査1: 生成・登録パターン（Java/Rust/Bedrock/共通） ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(以上、一致行のみ表示)
+--- 検査1b: 新規検証ドライバ ---
+(以上、一致行のみ表示)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(以上、一致行のみ表示)
+--- 検査3: 新規・変更ファイル内の "entity" 出現 ---
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:40: * Blocks are placed through the normal block API. No entity of any kind
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:469:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:666:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:735:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/command/UtCommands.java:13:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:80:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:99:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:103:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:113:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:144:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:149:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:166:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:171:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:187:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:189:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:192:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:230:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:237:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:254:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:268:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+=== 再実施18 (セッション15: 道路車両の地形追従+簡易衝突, 2026-11-19) ===
+--- 検査1: 生成・登録パターン ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- 検査1b: Bedrock固有パターン ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- 検査2: Bedrock エンティティ定義ファイル ---
+0
+--- 検査3: 変更ファイル内の entity 出現 ---
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:25: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:28: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:112:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:116:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:195:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:478:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:484:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:486:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:490:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+=== 再実施19 (session 16) 2026-11-19T00:12:47Z ===
+--- check1: entity creation/registration patterns (all sources + drive16.sh)
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: bedrock entity definition files
+(none)
+--- check3: 'entity' occurrences in session-16 changed files
+java/src/main/java/dev/ut/command/UtCommands.java:80:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:113:                + " (no entity created)"), false);
+--- check3 (retry, case-insensitive)
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:591:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1127:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1196:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/command/UtCommands.java:13:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:80:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:99:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:103:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:113:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:144:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:149:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:166:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:171:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:187:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:189:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:192:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:230:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:237:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:254:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:268:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+=== 再実施20 (session 17) 2026-11-19T00:48:02Z ===
+--- check1: entity creation/registration patterns (all sources + drive17.sh)
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: bedrock entity definition files
+(none)
+--- check3: 'entity' occurrences in session-17 changed files (case-insensitive)
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+common/vehicle-definitions.json:1:{"$schema":"ut-vehicle-definitions/v1","comment":"ULTIMATE TRANSPORTATION common vehicle definitions. Shared by Java (Fabric), Bedrock (Script API) and Horizon (Rust) implementations. No entity is involved anywhere: a vehicle is pure data rendered by each platform adapter.","vehicles":[{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Front Car)","height":3.6,"id":"ut:commuter_train_front","isTrainHead":true,"length":20.0,"maxSpeed":33.3,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.6,8.6]},{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Middle/Rear Car)","height":3.6,"id":"ut:commuter_train_car","isTrainHead":false,"length":20.0,"maxSpeed":33.3,"modelParts":["body","wheels","doors_left","doors_right","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.7,"brakeDeceleration":0.9,"category":"rail","couplable":true,"displayName":"Shinkansen (Front Car)","height":3.7,"id":"ut:shinkansen_front","isTrainHead":true,"length":26.0,"maxSpeed":88.9,"modelParts":["body","nose","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.7,11.0]},{"name":"passenger","offset":[0.8,0.7,4.0]},{"name":"passenger","offset":[-0.8,0.7,-4.0]}],"width":3.4},{"acceleration":3.0,"brakeDeceleration":6.0,"category":"road","couplable":false,"displayName":"City Car","height":1.5,"id":"ut:city_car","length":4.4,"maxSpeed":27.8,"modelParts":["body","wheels","doors_left","doors_right","lights_front","lights_rear"],"powerType":"battery","seats":[{"name":"driver","offset":[0.4,0.5,0.3]},{"name":"passenger","offset":[-0.4,0.5,0.3]},{"name":"passenger","offset":[0.4,0.5,-0.8]},{"name":"passenger","offset":[-0.4,0.5,-0.8]}],"width":1.8},{"acceleration":1.8,"brakeDeceleration":4.0,"category":"road","couplable":false,"displayName":"City Bus","height":3.0,"id":"ut:city_bus","length":11.0,"maxSpeed":22.2,"modelParts":["body","wheels","doors_right","lights_front","lights_rear","destination_sign"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.8,0.8,4.6]},{"name":"passenger","offset":[0.7,0.8,2.0]},{"name":"passenger","offset":[-0.7,0.8,0.0]},{"name":"passenger","offset":[0.7,0.8,-2.0]},{"name":"passenger","offset":[-0.7,0.8,-4.0]}],"width":2.5},{"acceleration":1.2,"brakeDeceleration":3.5,"category":"road","couplable":false,"displayName":"Freight Truck","height":3.2,"id":"ut:freight_truck","isTrainHead":false,"length":7.6,"maxSpeed":19.4,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","cargo_box"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.55,0.95,2.95]},{"name":"passenger","offset":[-0.55,0.95,2.95]}],"width":2.5},{"acceleration":2.5,"brakeDeceleration":3.0,"category":"air","couplable":false,"displayName":"Small Propeller Plane","height":2.7,"id":"ut:small_plane","length":8.0,"maxSpeed":70.0,"modelParts":["body","wings","propeller","tail","lights_front"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.3,0.8,1.2]},{"name":"passenger","offset":[-0.3,0.8,1.2]}],"width":11.0},{"acceleration":0.5,"brakeDeceleration":0.6,"category":"water","couplable":false,"displayName":"Passenger Ferry","height":6.0,"id":"ut:ferry","length":30.0,"maxSpeed":12.0,"modelParts":["body","bridge","lights_front","lights_rear"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.0,3.5,10.0]},{"name":"passenger","offset":[2.0,1.5,0.0]},{"name":"passenger","offset":[-2.0,1.5,-4.0]}],"width":8.0}]}
+=== 再実施21 (session 18) 2026-11-19T01:15:31Z ===
+--- check1: entity creation/registration patterns (all sources + drive18.sh)
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- check2: bedrock entity definition files
+(none if empty)
+--- check3: 'entity' occurrences in session-18 changed files (case-insensitive)
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:627:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1173:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1242:        for (ServerPlayerEntity player : players) {
+=== 再実施22（最終回帰2・最終回、2026-11-19） ===
+--- 検査1: 生成・登録パターン (java/src bedrock horizon/src common) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 grep exit=0)
+--- Bedrock追加検査: spawnEntity|summon|spawnParticle|.spawn( ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(exit=0)
+--- Rust追加検査: spawn|summon ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/lib.rs:53:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:227:        world.spawn(head);
+horizon/ut-core/src/lib.rs:228:        world.spawn(car);
+horizon/ut-core/src/lib.rs:245:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:260:        world.spawn(head);
+horizon/ut-core/src/lib.rs:261:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:536:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:584:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:586:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:595:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:596:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:636:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:637:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:664:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:695:        m.world.spawn(v);
+(exit=0)
+--- 検査2: Bedrockエンティティ定義ファイル ---
+0
+--- 検査3: entity 出現箇所（全ソース、ファイル別件数） ---
+      3 bedrock/behavior_packs/ut_bp/scripts/main.js
+      1 horizon/ut-core/src/autopilot.rs
+      2 horizon/ut-core/src/vehicle.rs
+      2 horizon/ut-horizon-adapter/src/lib.rs
+      1 java/src/client/java/dev/ut/client/render/VehicleRenderer.java
+      2 java/src/main/java/dev/ut/UltimateTransportation.java
+     16 java/src/main/java/dev/ut/command/UtCommands.java
+      4 java/src/main/java/dev/ut/infra/InfraManager.java
+      4 java/src/main/java/dev/ut/infra/StationBuilder.java
+      1 java/src/main/java/dev/ut/vehicle/VehicleDefinition.java
+     10 java/src/main/java/dev/ut/vehicle/VehicleManager.java
+      1 java/src/main/java/dev/ut/vehicle/VehicleState.java
+--- 検査3 詳細（Java主要ファイルの entity 出現行） ---
+UtCommands/VehicleManager/InfraManager: ServerPlayerEntity（プレイヤー本人）、getEntityPos()（座標アクセサ）、ヘルプ文・スポーン時フィードバック文（no entity created）、禁止宣言コメント、初期化ログ（entity-free transport）
+StationBuilder: SignBlockEntity / SignText（看板ブロックの文字保持用ブロックエンティティ。スポーンされるエンティティではない。セッション14で監査に明記済み）
+VehicleRenderer / UltimateTransportation: 禁止宣言コメントと初期化ログのみ
+Rust: TransportWorld::spawn は純粋データ VehicleState の HashMap 登録API（再実施12で精査済み）と、その呼び出し・テスト・禁止宣言コメントのみ
+
+=== ENTITY AUDIT RAW (session 19, 2026-11-19T07:52:11Z) ===
+--- Pattern 1: entity creation/registration ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Pattern 2: entity definition files ---
+(no matches)
+--- Pattern 3: all 'entity' word occurrences (code files) ---
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:25: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:28: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:112:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:116:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:195:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:478:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:484:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:486:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:490:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/command/UtCommands.java:13:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:80:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:99:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:103:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:113:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:144:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:149:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:166:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:171:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:187:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:189:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:192:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:230:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:237:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:254:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:268:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:23: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:95:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:627:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1173:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1242:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:40: * Blocks are placed through the normal block API. No entity of any kind
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/resources/fabric.mod.json:1:{"authors":["ULTIMATE TRANSPORTATION project"],"contact":{},"depends":{"fabric-api":"*","fabricloader":">=0.19.0","java":">=21","minecraft":"~1.21.11"},"description":"Integrated rail/road/air/water transportation with ZERO game entities. Vehicles are pure server-side data, rendered by a custom client renderer (no entity renderers, no display entities, no armor stands).","entrypoints":{"client":["dev.ut.client.UltimateTransportationClient"],"main":["dev.ut.UltimateTransportation"]},"environment":"*","id":"ultimate_transportation","license":"MIT","mixins":[],"name":"ULTIMATE TRANSPORTATION","schemaVersion":1,"version":"${version}"}
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+bedrock/behavior_packs/ut_bp/scripts/main.js:9: * only entity-free motion the official Bedrock API supports; see
+bedrock/behavior_packs/ut_bp/scripts/main.js:783: * no entity-free custom rendering, so only the STATE is shown: open
+bedrock/behavior_packs/ut_bp/manifest.json:22:    "description": "ULTIMATE TRANSPORTATION behavior pack. Entity-free transportation: vehicles are data in Dynamic Properties, drawn with blocks.",
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:4://! references or wraps any platform entity type.
+horizon/ut-core/src/autopilot.rs:9://! like the Java manager does — so no entity or rider mechanism is involved.
+horizon/ut-horizon-adapter/src/lib.rs:7://!   * handles for players / levels / blocks (NOT free-form entity access
+horizon/ut-horizon-adapter/src/lib.rs:113:    /// the player is never attached to any vehicle entity, because there
+common/vehicle-definitions.json:1:{"$schema":"ut-vehicle-definitions/v1","comment":"ULTIMATE TRANSPORTATION common vehicle definitions. Shared by Java (Fabric), Bedrock (Script API) and Horizon (Rust) implementations. No entity is involved anywhere: a vehicle is pure data rendered by each platform adapter.","vehicles":[{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Front Car)","height":3.6,"id":"ut:commuter_train_front","isTrainHead":true,"length":20.0,"maxSpeed":33.3,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.6,8.6]},{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.9,"brakeDeceleration":1.1,"category":"rail","couplable":true,"displayName":"Commuter Train (Middle/Rear Car)","height":3.6,"id":"ut:commuter_train_car","isTrainHead":false,"length":20.0,"maxSpeed":33.3,"modelParts":["body","wheels","doors_left","doors_right","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"passenger","offset":[0.7,0.6,4.0]},{"name":"passenger","offset":[-0.7,0.6,0.0]},{"name":"passenger","offset":[0.7,0.6,-4.0]}],"width":2.9},{"acceleration":0.7,"brakeDeceleration":0.9,"category":"rail","couplable":true,"displayName":"Shinkansen (Front Car)","height":3.7,"id":"ut:shinkansen_front","isTrainHead":true,"length":26.0,"maxSpeed":88.9,"modelParts":["body","nose","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.7,11.0]},{"name":"passenger","offset":[0.8,0.7,4.0]},{"name":"passenger","offset":[-0.8,0.7,-4.0]}],"width":3.4},{"acceleration":3.0,"brakeDeceleration":6.0,"category":"road","couplable":false,"displayName":"City Car","height":1.5,"id":"ut:city_car","length":4.4,"maxSpeed":27.8,"modelParts":["body","wheels","doors_left","doors_right","lights_front","lights_rear"],"powerType":"battery","seats":[{"name":"driver","offset":[0.4,0.5,0.3]},{"name":"passenger","offset":[-0.4,0.5,0.3]},{"name":"passenger","offset":[0.4,0.5,-0.8]},{"name":"passenger","offset":[-0.4,0.5,-0.8]}],"width":1.8},{"acceleration":1.8,"brakeDeceleration":4.0,"category":"road","couplable":false,"displayName":"City Bus","height":3.0,"id":"ut:city_bus","length":11.0,"maxSpeed":22.2,"modelParts":["body","wheels","doors_right","lights_front","lights_rear","destination_sign"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.8,0.8,4.6]},{"name":"passenger","offset":[0.7,0.8,2.0]},{"name":"passenger","offset":[-0.7,0.8,0.0]},{"name":"passenger","offset":[0.7,0.8,-2.0]},{"name":"passenger","offset":[-0.7,0.8,-4.0]}],"width":2.5},{"acceleration":1.2,"brakeDeceleration":3.5,"category":"road","couplable":false,"displayName":"Freight Truck","height":3.2,"id":"ut:freight_truck","isTrainHead":false,"length":7.6,"maxSpeed":19.4,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","cargo_box"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.55,0.95,2.95]},{"name":"passenger","offset":[-0.55,0.95,2.95]}],"width":2.5},{"acceleration":2.5,"brakeDeceleration":3.0,"category":"air","couplable":false,"displayName":"Small Propeller Plane","height":2.7,"id":"ut:small_plane","length":8.0,"maxSpeed":70.0,"modelParts":["body","wings","propeller","tail","lights_front"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.3,0.8,1.2]},{"name":"passenger","offset":[-0.3,0.8,1.2]}],"width":11.0},{"acceleration":0.5,"brakeDeceleration":0.6,"category":"water","couplable":false,"displayName":"Passenger Ferry","height":6.0,"id":"ut:ferry","length":30.0,"maxSpeed":12.0,"modelParts":["body","bridge","lights_front","lights_rear"],"powerType":"diesel","seats":[{"name":"driver","offset":[0.0,3.5,10.0]},{"name":"passenger","offset":[2.0,1.5,0.0]},{"name":"passenger","offset":[-2.0,1.5,-4.0]}],"width":8.0},{"acceleration":1.0,"brakeDeceleration":1.3,"category":"rail","couplable":false,"displayName":"Tram","height":3.2,"id":"ut:tram","isTrainHead":true,"length":14.0,"maxSpeed":16.7,"modelParts":["body","cab","wheels","doors_left","doors_right","lights_front","lights_rear","pantograph"],"powerType":"electric","seats":[{"name":"driver","offset":[0.0,0.55,5.9]},{"name":"passenger","offset":[0.62,0.55,2.6]},{"name":"passenger","offset":[-0.62,0.55,0.6]},{"name":"passenger","offset":[0.62,0.55,-1.8]},{"name":"passenger","offset":[-0.62,0.55,-4.2]}],"width":2.4}]}
+
+===== 再実施24（セッション20: リニア新幹線の追加、2026-11-19） =====
+--- 検査1: 生成・登録パターン (java/bedrock/horizon/common + drive20.sh) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 grep 終了 rc=0)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了)
+--- Bedrock 追加検査 ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/lib.rs:53:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:584:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:595:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:596:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:636:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:637:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:664:        spawn_train(&mut m, "t1", &line, 0.0);
+--- 検査3: 変更ファイル内の entity 出現 (VehicleRenderer.java / VehicleDefinition.java) ---
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+(再実施24 grep 一式終了)
+
+===== 再実施25（割り込みセッション: 車の自動運転・道路/駐車/充電ブロック・EV化・鍵、2026-11-19） =====
+--- 検査1: 生成・登録パターン (spawnEntity|EntityType.|ArmorStand|DisplayEntity|TextDisplay|ItemDisplay|BlockDisplay|Minecart|BoatEntity|registerEntity|EntityBuilder|summon) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 終了)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了: 上に何も無ければ 0 件)
+--- Bedrock 追加検査 (spawnEntity|summon|spawnParticle|.spawn() ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:66:    /// vehicles spawn locked and the spawner receives the key. Older
+horizon/ut-core/src/lib.rs:55:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1068:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1079:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1080:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:1122:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1123:        spawn_train(&mut m, "t2", &line, line.stops()[2].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1167:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1168:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:1195:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+--- 検査3: 本セッションの新規・変更ファイル内の entity / BlockEntity 出現 ---
+java/src/main/java/dev/ut/block/UtBlocks.java:16:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/block/UtBlocks.java:26: * kind. None of them uses a block entity either: road / parking / charger
+java/src/main/java/dev/ut/block/UtBlocks.java:111:    public static boolean hasKey(ServerPlayerEntity player, UUID vehicleUuid) {
+java/src/main/java/dev/ut/road/RoadDriveManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/road/RoadDriveManager.java:113:        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.driverUuid);
+java/src/main/java/dev/ut/road/RoadDriveManager.java:185:    public String startDrive(MinecraftServer server, ServerPlayerEntity driver,
+java/src/main/java/dev/ut/command/UtCommands.java:17:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:103:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:130:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:134:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:144:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:192:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:197:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:214:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:219:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:235:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:237:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:240:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:278:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:285:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:302:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:316:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:353:    private static VehicleState drivenRoadVehicle(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/command/UtCommands.java:364:    private static VehicleState roadVehicleNear(ServerPlayerEntity player, double range) {
+java/src/main/java/dev/ut/command/UtCommands.java:372:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:382:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:407:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:429:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:454:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:475:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:488:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:505:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:526:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:541:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:554:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:28: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:157:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:25: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:28: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:112:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:116:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:204:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:542:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:548:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:550:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:554:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+--- BlockEntity 使用検査 (java/src 全体) ---
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+(再実施25 grep 一式終了)
+
+===== 再実施26（セッション23: 最終完全チェック、2026-11-19） =====
+--- 検査1: 生成・登録パターン (spawnEntity|EntityType.|ArmorStand|DisplayEntity|TextDisplay|ItemDisplay|BlockDisplay|Minecart|BoatEntity|registerEntity|EntityBuilder|summon) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 終了)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了: 上に何も無ければ 0 件)
+--- Bedrock 追加検査 (spawnEntity|summon|spawnParticle|.spawn() ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:66:    /// vehicles spawn locked and the spawner receives the key. Older
+horizon/ut-core/src/lib.rs:55:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1068:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1079:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1080:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:1122:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1123:        spawn_train(&mut m, "t2", &line, line.stops()[2].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1167:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1168:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:1195:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1251:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1271:        m.world.spawn(parked);
+horizon/ut-horizon-adapter/src/lib.rs:1274:        m.world.spawn(elsewhere);
+horizon/ut-horizon-adapter/src/lib.rs:1291:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1324:        m.world.spawn(v);
+--- 検査3: Java 全ソースの entity / BlockEntity 出現 ---
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:25: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:28: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/UltimateTransportation.java:28: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/java/dev/ut/block/UtBlocks.java:26: * kind. None of them uses a block entity either: road / parking / charger
+(検査3 終了)
+(再実施26 grep 一式終了)
+
+===== 再実施27（不具合修正セッション: 路線間グリッドロック修正・降車時スロットル解除、2026-11-19） =====
+--- 検査1: 生成・登録パターン (spawnEntity|EntityType.|ArmorStand|DisplayEntity|TextDisplay|ItemDisplay|BlockDisplay|Minecart|BoatEntity|registerEntity|EntityBuilder|summon) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 終了)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了: 上に何も無ければ 0 件)
+--- Bedrock 追加検査 (spawnEntity|summon|spawnParticle|.spawn()) ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:66:    /// vehicles spawn locked and the spawner receives the key. Older
+horizon/ut-core/src/lib.rs:55:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1068:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1079:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1080:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:1122:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1123:        spawn_train(&mut m, "t2", &line, line.stops()[2].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1167:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1168:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:1195:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1251:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1271:        m.world.spawn(parked);
+horizon/ut-horizon-adapter/src/lib.rs:1274:        m.world.spawn(elsewhere);
+horizon/ut-horizon-adapter/src/lib.rs:1291:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1324:        m.world.spawn(v);
+--- 検査3: Java 全ソースの entity / BlockEntity 出現 ---
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:25: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:28: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:112:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:116:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:219:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:557:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:563:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:565:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:569:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/command/UtCommands.java:17:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:103:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:130:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:134:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:144:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:192:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:197:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:214:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:219:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:235:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:237:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:240:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:278:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:285:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:302:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:316:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:353:    private static VehicleState drivenRoadVehicle(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/command/UtCommands.java:364:    private static VehicleState roadVehicleNear(ServerPlayerEntity player, double range) {
+java/src/main/java/dev/ut/command/UtCommands.java:372:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:382:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:407:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:429:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:454:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:475:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:488:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:505:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:526:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:541:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:554:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:28: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:165:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:646:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1219:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1288:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:40: * Blocks are placed through the normal block API. No entity of any kind
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/java/dev/ut/block/UtBlocks.java:16:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/block/UtBlocks.java:26: * kind. None of them uses a block entity either: road / parking / charger
+java/src/main/java/dev/ut/block/UtBlocks.java:111:    public static boolean hasKey(ServerPlayerEntity player, UUID vehicleUuid) {
+java/src/main/java/dev/ut/road/RoadDriveManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/road/RoadDriveManager.java:113:        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.driverUuid);
+java/src/main/java/dev/ut/road/RoadDriveManager.java:185:    public String startDrive(MinecraftServer server, ServerPlayerEntity driver,
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+(検査3 終了)
+(再実施27 grep 一式終了)
+
+===== 再実施28（改善セッション・サウンド担当: 車両サウンド実装、2026-11-19） =====
+--- 検査1: 生成・登録パターン (spawnEntity|EntityType.|ArmorStand|DisplayEntity|TextDisplay|ItemDisplay|BlockDisplay|Minecart|BoatEntity|registerEntity|EntityBuilder|summon) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 終了)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了: 上に何も無ければ 0 件)
+--- Bedrock 追加検査 (spawnEntity|summon|spawnParticle|.spawn()) ---
+5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:66:    /// vehicles spawn locked and the spawner receives the key. Older
+horizon/ut-core/src/lib.rs:55:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1068:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1079:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1080:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:1122:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1123:        spawn_train(&mut m, "t2", &line, line.stops()[2].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1167:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1168:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:1195:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1251:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1271:        m.world.spawn(parked);
+horizon/ut-horizon-adapter/src/lib.rs:1274:        m.world.spawn(elsewhere);
+horizon/ut-horizon-adapter/src/lib.rs:1291:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1324:        m.world.spawn(v);
+--- 検査3: Java 全ソースの entity / BlockEntity 出現 ---
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:26: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:29: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:159:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:165:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:220:    public String toggleStand(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:249:                double d = seatPos.squaredDistanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:344:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:365:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerUuid);
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:372:                VehicleState found = pickStandHost(host, player.getEntityPos());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:381:                Vec3d playerPos = player.getEntityPos();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:821:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:827:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:829:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:833:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/command/UtCommands.java:17:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:104:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:131:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:135:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:145:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:193:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:198:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:215:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:220:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:236:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:238:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:241:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:279:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:286:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:303:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:319:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:331:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:368:    private static VehicleState drivenRoadVehicle(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/command/UtCommands.java:379:    private static VehicleState roadVehicleNear(ServerPlayerEntity player, double range) {
+java/src/main/java/dev/ut/command/UtCommands.java:387:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:397:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:422:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:444:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:469:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:490:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:503:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:520:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:541:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:556:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:569:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:30: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:145:            net.minecraft.server.network.ServerPlayerEntity player = context.player();
+java/src/main/java/dev/ut/UltimateTransportation.java:162:                    if (player.getEntityPos().distanceTo(v.position) > maxDist) {
+java/src/main/java/dev/ut/UltimateTransportation.java:241:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:695:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1269:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1338:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:40: * Blocks are placed through the normal block API. No entity of any kind
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/java/dev/ut/block/UtBlocks.java:18:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/block/UtBlocks.java:28: * kind. None of them uses a block entity either: road / parking / charger
+java/src/main/java/dev/ut/block/UtBlocks.java:131:    public static boolean hasKey(ServerPlayerEntity player, UUID vehicleUuid) {
+java/src/main/java/dev/ut/road/RoadDriveManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/road/RoadDriveManager.java:115:        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.driverUuid);
+java/src/main/java/dev/ut/road/RoadDriveManager.java:187:    public String startDrive(MinecraftServer server, ServerPlayerEntity driver,
+java/src/main/java/dev/ut/sound/UtSounds.java:15: * by the synced vehicle data — no entity is involved in making sound.
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+java/src/client/java/dev/ut/client/sound/VehicleEngineSound.java:16: * any game entity (there are none): every tick it re-reads the vehicle's
+===== 再実施29（ルート計算セッション: 項目9〜12・15・17・18ステアリング、2026-11-19） =====
+--- 検査1: 生成・登録パターン (spawnEntity|EntityType.|ArmorStand|DisplayEntity|TextDisplay|ItemDisplay|BlockDisplay|Minecart|BoatEntity|registerEntity|EntityBuilder|summon) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(検査1 終了)
+--- 検査2: Bedrock エンティティ定義ファイル ---
+(検査2 終了: 上に何も無ければ 0 件)
+--- Bedrock 追加検査 (spawnEntity|summon|spawnParticle|.spawn()) ---
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+(Bedrock 追加検査 終了)
+--- Rust 追加検査 (spawn|summon) ---
+horizon/ut-core/src/vehicle.rs:3://! A vehicle is pure data. It is NOT a game entity: nothing here spawns,
+horizon/ut-core/src/vehicle.rs:66:    /// vehicles spawn locked and the spawner receives the key. Older
+horizon/ut-core/src/lib.rs:55:    pub fn spawn(&mut self, state: VehicleState) -> String {
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:8://!     for our purposes: this project never spawns or wraps entities),
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1068:    fn spawn_train(m: &mut UltimateTransportationMod, uuid: &str, line: &RouteLine, arc: f64) {
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1079:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1080:        spawn_train(&mut m, "t2", &line, 60.0);
+horizon/ut-horizon-adapter/src/lib.rs:1122:        spawn_train(&mut m, "t1", &line, line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1123:        spawn_train(&mut m, "t2", &line, line.stops()[2].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1167:        spawn_train(&mut m, "loop-train", &loop_line, loop_line.stops()[1].arc_m);
+horizon/ut-horizon-adapter/src/lib.rs:1168:        spawn_train(&mut m, "express-train", &express, 120.0);
+horizon/ut-horizon-adapter/src/lib.rs:1195:        spawn_train(&mut m, "t1", &line, 0.0);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+(Rust 追加検査 終了)
+--- 検査3: Java 全ソースの entity / BlockEntity 出現 ---
+java/src/main/java/dev/ut/vehicle/VehicleState.java:13: * vehicle: there is no backing game entity of any kind.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:26: * spawns, references or wraps a Minecraft entity for a vehicle. Players are
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:29: * vehicle/passenger entity system.
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:159:    public void board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:165:    public void disembark(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:220:    public String toggleStand(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:249:                double d = seatPos.squaredDistanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:344:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:365:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerUuid);
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:372:                VehicleState found = pickStandHost(host, player.getEntityPos());
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:381:                Vec3d playerPos = player.getEntityPos();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:821:        for (ServerPlayerEntity player : lastServerPlayers()) {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:827:    private List<ServerPlayerEntity> currentPlayers = List.of();
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:829:    private List<ServerPlayerEntity> lastServerPlayers() {
+java/src/main/java/dev/ut/vehicle/VehicleManager.java:833:    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+java/src/main/java/dev/ut/vehicle/VehicleDefinition.java:7: * A vehicle definition is pure data — never a game entity.
+java/src/main/java/dev/ut/command/UtCommands.java:17:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/command/UtCommands.java:104:                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
+java/src/main/java/dev/ut/command/UtCommands.java:132:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:136:        Vec3d pos = player.getEntityPos().add(0, 0, 3);
+java/src/main/java/dev/ut/command/UtCommands.java:146:                + " (no entity created)"), false);
+java/src/main/java/dev/ut/command/UtCommands.java:194:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:199:            if (def != null && def.couplable() && v.position.distanceTo(player.getEntityPos()) < 40) {
+java/src/main/java/dev/ut/command/UtCommands.java:216:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:221:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:237:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:239:        InfraManager.INSTANCE.setAnchor(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:242:                player.getEntityPos().x, player.getEntityPos().y, player.getEntityPos().z,
+java/src/main/java/dev/ut/command/UtCommands.java:280:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:287:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:304:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:320:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:332:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:369:    private static VehicleState drivenRoadVehicle(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/command/UtCommands.java:380:    private static VehicleState roadVehicleNear(ServerPlayerEntity player, double range) {
+java/src/main/java/dev/ut/command/UtCommands.java:388:            double d = v.position.distanceTo(player.getEntityPos());
+java/src/main/java/dev/ut/command/UtCommands.java:398:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:423:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:462:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:487:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:508:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:521:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:538:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:559:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:574:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/command/UtCommands.java:587:        ServerPlayerEntity player = ctx.getSource().getPlayer();
+java/src/main/java/dev/ut/UltimateTransportation.java:30: * HARD RULE: this mod never creates a Minecraft entity for a vehicle —
+java/src/main/java/dev/ut/UltimateTransportation.java:145:            net.minecraft.server.network.ServerPlayerEntity player = context.player();
+java/src/main/java/dev/ut/UltimateTransportation.java:162:                    if (player.getEntityPos().distanceTo(v.position) > maxDist) {
+java/src/main/java/dev/ut/UltimateTransportation.java:241:        LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+java/src/main/java/dev/ut/infra/InfraManager.java:12:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/infra/InfraManager.java:695:                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+java/src/main/java/dev/ut/infra/InfraManager.java:1269:        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+java/src/main/java/dev/ut/infra/InfraManager.java:1338:        for (ServerPlayerEntity player : players) {
+java/src/main/java/dev/ut/infra/StationBuilder.java:9:import net.minecraft.block.entity.SignBlockEntity;
+java/src/main/java/dev/ut/infra/StationBuilder.java:10:import net.minecraft.block.entity.SignText;
+java/src/main/java/dev/ut/infra/StationBuilder.java:40: * Blocks are placed through the normal block API. No entity of any kind
+java/src/main/java/dev/ut/infra/StationBuilder.java:320:        if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
+java/src/main/java/dev/ut/block/UtBlocks.java:18:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/block/UtBlocks.java:28: * kind. None of them uses a block entity either: road / parking / charger
+java/src/main/java/dev/ut/block/UtBlocks.java:131:    public static boolean hasKey(ServerPlayerEntity player, UUID vehicleUuid) {
+java/src/main/java/dev/ut/road/RoadDriveManager.java:16:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/road/RoadDriveManager.java:191:        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.driverUuid);
+java/src/main/java/dev/ut/road/RoadDriveManager.java:938:    public String startDrive(MinecraftServer server, ServerPlayerEntity driver,
+java/src/main/java/dev/ut/sound/UtSounds.java:15: * by the synced vehicle data — no entity is involved in making sound.
+java/src/main/resources/fabric.mod.json:1:{"authors":["ULTIMATE TRANSPORTATION project"],"contact":{},"depends":{"fabric-api":"*","fabricloader":">=0.19.0","java":">=21","minecraft":"~1.21.11"},"description":"Integrated rail/road/air/water transportation with ZERO game entities. Vehicles are pure server-side data, rendered by a custom client renderer (no entity renderers, no display entities, no armor stands).","entrypoints":{"client":["dev.ut.client.UltimateTransportationClient"],"main":["dev.ut.UltimateTransportation"]},"environment":"*","id":"ultimate_transportation","license":"MIT","mixins":["ultimate_transportation.mixins.json"],"name":"ULTIMATE TRANSPORTATION","schemaVersion":1,"version":"${version}"}
+java/src/main/resources/ultimate_transportation.refmap.json:1:{"data":{"named:intermediary":{"dev/ut/client/mixin/GameRendererMixin":{"render(Lnet/minecraft/client/render/RenderTickCounter;Z)V":"Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V"},"dev/ut/client/mixin/PlayerEntityRendererMixin":{"updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V":"Lnet/minecraft/class_1007;method_62604(Lnet/minecraft/class_11890;Lnet/minecraft/class_10055;F)V"}}},"mappings":{"dev/ut/client/mixin/GameRendererMixin":{"render(Lnet/minecraft/client/render/RenderTickCounter;Z)V":"Lnet/minecraft/class_757;method_3192(Lnet/minecraft/class_9779;Z)V"},"dev/ut/client/mixin/PlayerEntityRendererMixin":{"updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V":"Lnet/minecraft/class_1007;method_62604(Lnet/minecraft/class_11890;Lnet/minecraft/class_10055;F)V"}}}
+java/src/main/resources/ultimate_transportation.mixins.json:1:{"client":["PlayerEntityRendererMixin","GameRendererMixin"],"compatibilityLevel":"JAVA_21","injectors":{"defaultRequire":1},"minVersion":"0.8","package":"dev.ut.client.mixin","refmap":"ultimate_transportation.refmap.json","required":true}
+java/src/client/java/dev/ut/client/render/VehicleRenderer.java:23: * no EntityRenderer, no display entities, no armor stands. Each vehicle is
+java/src/client/java/dev/ut/client/render/RiderViewSmoother.java:7:import net.minecraft.client.network.ClientPlayerEntity;
+java/src/client/java/dev/ut/client/render/RiderViewSmoother.java:44:        ClientPlayerEntity player = client.player;
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:24:import net.minecraft.entity.player.PlayerEntity;
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:224:     * synced vehicle boxes (there is no entity to click). A block hit
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:228:    private static ActionResult tryBoardByClick(PlayerEntity player) {
+java/src/client/java/dev/ut/client/sound/VehicleEngineSound.java:16: * any game entity (there are none): every tick it re-reads the vehicle's
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:5:import net.minecraft.client.render.entity.PlayerEntityRenderer;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:6:import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:7:import net.minecraft.entity.PlayerLikeEntity;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:17: * vehicle entity and {@code LivingEntity.hasVehicle()} is always
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:20: * the pose from {@code BipedEntityRenderState.hasVehicle}; this mixin
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:24: * resting) through the vanilla model code itself. No entity is
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:27:@Mixin(PlayerEntityRenderer.class)
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:28:public abstract class PlayerEntityRendererMixin {
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:30:            method = "updateRenderState(Lnet/minecraft/entity/PlayerLikeEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V",
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:32:    private void ut$sittingPose(PlayerLikeEntity player,
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:33:                                PlayerEntityRenderState state, float tickDelta,
+(検査3 終了)
+(再実施29 grep 一式終了)
+=== AUDIT 30 (improvement session, main team items 1-7,13,14,16,18) 2026-11-19 ===
+--- check1: spawn/register patterns (java/rust/bedrock/common + drivers)
+bedrock/behavior_packs/ut_bp/scripts/main.js:5: * spawnEntity, and the pack defines no custom entities. A vehicle is:
+horizon/ut-core/src/lib.rs:229:        world.spawn(head);
+horizon/ut-core/src/lib.rs:230:        world.spawn(car);
+horizon/ut-core/src/lib.rs:247:        world.spawn(VehicleState::new("h1", "ut:train_front", Vec3::new(1.0, 64.0, 2.0), 90.0));
+horizon/ut-core/src/lib.rs:262:        world.spawn(head);
+horizon/ut-core/src/lib.rs:263:        world.spawn(VehicleState::new("c1", "ut:train_car", Vec3::new(1.0, 64.0, -18.8), 90.0));
+horizon/ut-horizon-adapter/src/lib.rs:1020:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1070:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1230:        m.world.spawn(v);
+horizon/ut-horizon-adapter/src/lib.rs:1251:        m.world.spawn(v);
+(end check1)
+--- check2: bedrock entity definition files
+(end check2)
+--- check3: 'entity' occurrences in java/src (new/changed files this session)
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:5:import net.minecraft.client.network.AbstractClientPlayerEntity;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:6:import net.minecraft.client.render.entity.PlayerEntityRenderer;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:7:import net.minecraft.client.render.entity.state.PlayerEntityRenderState;
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:17: * vehicle entity and {@code LivingEntity.hasVehicle()} is always
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:20: * the pose from {@code BipedEntityRenderState.hasVehicle}; this mixin
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:24: * resting) through the vanilla model code itself. No entity is
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:27:@Mixin(PlayerEntityRenderer.class)
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:28:public abstract class PlayerEntityRendererMixin {
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:30:            method = "updateRenderState(Lnet/minecraft/client/network/AbstractClientPlayerEntity;Lnet/minecraft/client/render/entity/state/PlayerEntityRenderState;F)V",
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:32:    private void ut$sittingPose(AbstractClientPlayerEntity player,
+java/src/client/java/dev/ut/client/mixin/PlayerEntityRendererMixin.java:33:                                PlayerEntityRenderState state, float tickDelta,
+java/src/client/java/dev/ut/client/render/RiderViewSmoother.java:7:import net.minecraft.client.network.ClientPlayerEntity;
+java/src/client/java/dev/ut/client/render/RiderViewSmoother.java:44:        ClientPlayerEntity player = client.player;
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:24:import net.minecraft.entity.player.PlayerEntity;
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:224:     * synced vehicle boxes (there is no entity to click). A block hit
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:228:    private static ActionResult tryBoardByClick(PlayerEntity player) {
+(end check3)
+=== ENTITY AUDIT RAW (taxi-fix session, 2026-11-20T16:53:23+00:00) ===
+--- Pattern 1: entity creation/registration (changed files only) ---
+(no matches)
+--- Pattern 3: all 'entity' word occurrences (changed files) ---
+java/src/main/java/dev/ut/phone/TaxiService.java:8:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/phone/TaxiService.java:124:    public String callTaxi(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:138:        VehicleState taxi = nearestFreeTaxi(player.getEntityPos());
+java/src/main/java/dev/ut/phone/TaxiService.java:144:            Vec3d spot = findSpawnSpot(world, player.getEntityPos());
+java/src/main/java/dev/ut/phone/TaxiService.java:149:                    -(player.getEntityPos().x - spot.x), player.getEntityPos().z - spot.z));
+java/src/main/java/dev/ut/phone/TaxiService.java:166:        Vec3d p = player.getEntityPos();
+java/src/main/java/dev/ut/phone/TaxiService.java:200:    public String cancelTaxi(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:218:        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+java/src/main/java/dev/ut/phone/TaxiService.java:352:        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+java/src/main/java/dev/ut/phone/TaxiService.java:451:        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+java/src/main/java/dev/ut/phone/TaxiService.java:461:        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+java/src/main/java/dev/ut/phone/TaxiService.java:574:    public String statusFor(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:615:            MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:629:    public RoadDriveManager.Destination chosenFor(ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:635:    public void refreshDestinations(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/TaxiService.java:646:    public String chooseDestination(ServerPlayerEntity player, int index) {
+java/src/main/java/dev/ut/phone/TaxiService.java:668:                                           ServerPlayerEntity player,
+java/src/main/java/dev/ut/phone/TaxiService.java:707:    public String startRide(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/PhoneService.java:10:import net.minecraft.server.network.ServerPlayerEntity;
+java/src/main/java/dev/ut/phone/PhoneService.java:56:    public static PhoneDataPayload buildData(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/PhoneService.java:63:            int dist = (int) Math.round(v.position.distanceTo(player.getEntityPos()));
+java/src/main/java/dev/ut/phone/PhoneService.java:103:    public static void sendData(MinecraftServer server, ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/PhoneService.java:117:                                                     ServerPlayerEntity player) {
+java/src/main/java/dev/ut/phone/PhoneService.java:120:        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+java/src/main/java/dev/ut/phone/PhoneService.java:126:        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+java/src/main/java/dev/ut/phone/PhoneService.java:157:    private static void openThread(MinecraftServer server, ServerPlayerEntity player,
+java/src/main/java/dev/ut/phone/PhoneService.java:170:    private static void sendMessage(MinecraftServer server, ServerPlayerEntity player,
+java/src/main/java/dev/ut/phone/PhoneService.java:177:        ServerPlayerEntity recipient = server.getPlayerManager().getPlayer(partner);
+java/src/main/java/dev/ut/phone/PhoneService.java:220:    public static void handleAction(MinecraftServer server, ServerPlayerEntity player,
+java/src/main/java/dev/ut/phone/PhoneService.java:267:    private static void summon(MinecraftServer server, ServerPlayerEntity player, String uuidStr) {
+java/src/main/java/dev/ut/phone/PhoneService.java:290:                "呼び寄せ地点", player.getEntityPos(), false, false);
+java/src/main/java/dev/ut/phone/PhoneService.java:293:                    ServerPlayerEntity owner = server.getPlayerManager().getPlayer(player.getUuid());
+java/src/main/java/dev/ut/phone/PhoneService.java:314:    private static void toggleLock(MinecraftServer server, ServerPlayerEntity player, String uuidStr) {
+java/src/main/java/dev/ut/phone/PhoneService.java:327:    private static VehicleState keyedRoadVehicle(ServerPlayerEntity player, String uuidStr) {
+java/src/main/java/dev/ut/phone/PhoneService.java:372:    public static void recordDriveStart(ServerPlayerEntity player, String startMessage) {
+java/src/main/java/dev/ut/phone/PhoneService.java:396:        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+java/src/main/java/dev/ut/phone/PhoneService.java:442:                for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:24:import net.minecraft.entity.player.PlayerEntity;
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:325:     * is no entity to click). A block hit closer than the vehicle
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:329:    private static VehicleSyncPayload.Entry boardTargetByClick(PlayerEntity player) {
+java/src/client/java/dev/ut/client/UltimateTransportationClient.java:361:    private static ActionResult tryBoardByClick(PlayerEntity player) {
+(end taxi-fix audit)
+
+(session3 team P audit)
+対象: block/UtBlocks.java, command/UtCommands.java, command/UtAdmin.java, vehicle/VehicleManager.java（chargerNear ハンク）, phone/TaxiService.java（chargerNearParking ハンク）
+パターン（spawnEntity / EntityType. / new *Entity( / world.spawn / createEntity）: 0 件
+(end session3 team P audit)
