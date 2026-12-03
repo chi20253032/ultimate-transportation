@@ -1,0 +1,2932 @@
+/**
+ * ULTIMATE TRANSPORTATION — Bedrock Edition (behavior pack scripts)
+ *
+ * HARD RULE: no entities are used for vehicles. Nothing in this file calls
+ * spawnEntity, and the pack defines no custom entities. A vehicle is:
+ *   1. a data object persisted in world Dynamic Properties, and
+ *   2. a set of BLOCKS placed in the world (its "body pattern").
+ * Movement re-places the block pattern step by step (1-block steps — the
+ * only entity-free motion the official Bedrock API supports; see
+ * docs/RESEARCH.md for the honest limitations).
+ *
+ * Realms: only stable APIs (@minecraft/server, @minecraft/server-ui) are
+ * used. @minecraft/server-admin and @minecraft/server-net are NOT used
+ * (they are disabled on Realms). Per-tick work is capped for the script
+ * watchdog.
+ *
+ * Session 10 expansion: vehicle definitions now cover all 7 types of
+ * common/vehicle-definitions.json with matching performance figures and
+ * seat counts; the railway signal logic (block occupancy / aspects) is
+ * ported from the shared core (Java SignalLogic / Rust `signal` module);
+ * departure boards combine the timetable with a deterministic simulated
+ * service state (the Bedrock counterpart of the Java autopilot), and the
+ * forms gained signal / service-status views, seat assignment, consist
+ * uncoupling and plane altitude steps.
+ *
+ * Follow-up update (2026-11-19, pack 0.3.0) — Bedrock parity with the
+ * final Java state (sessions 13-18):
+ *   - 8th vehicle type ut:freight_truck (Java session 17).
+ *   - Second railway line ut:airport_express (Java session 13) with the
+ *     same geometry as common/routes-example.json; departure boards are
+ *     now station-centric with per-route sections and transfer guidance
+ *     at the shared stations (Central / Airport).
+ *   - Multi-train operation (Java session 16) is approximated by a
+ *     deterministic shuttle FLEET simulation: trains shuttle end to end
+ *     with station dwells, and a block-conflict pass holds a train back
+ *     when it would close to within one consist span + 3 m of another
+ *     train. Signal aspects and board live status derive from the
+ *     fleet. There is still no physical autopilot on Bedrock.
+ *   - Passenger information (Java session 18): "まもなく到着します"
+ *     approach status from fleet ETAs, and "遅延 +N min" on the board
+ *     row served by a train that lost time to block conflicts.
+ *   - Platform doors (Java session 14) cannot be rendered on Bedrock;
+ *     the board shows their state only (ホームドア: 開/閉 from whether a
+ *     fleet train is dwelling at the station). Station structure
+ *     generation and road terrain following (Java sessions 14/15) are
+ *     NOT ported — see bedrock/README.md and docs/LIMITATIONS.md.
+ *
+ * Session 22 update (2026-11-19, pack 0.4.0) — full Java parity pass:
+ *   - 9th/10th vehicle types ut:tram and ut:maglev_shinkansen (Java
+ *     sessions 19/20) with block patterns; both also run in the live
+ *     layer as extra shuttle services (tram on the loop line, maglev
+ *     on the Airport Express) whose positions feed signal occupancy
+ *     and the service-status form.
+ *   - Retreat/yield (Java session 16) is now approximated in the fleet
+ *     conflict pass: a train held by an ONCOMING train retreats to
+ *     the previous station (when that platform is clear) instead of
+ *     only holding in place; the retreat distance counts as delay.
+ *   - Station structures (Java session 14) ARE now generated: a menu
+ *     action places platform / safety line / benches / lamps / roof
+ *     per station from a fixed plan, and platform doors became
+ *     physical glass-pane panels on the platform edge that open
+ *     (panels removed) while a fleet train dwells at the station.
+ *   - Road terrain following + simple collision (Java session 15):
+ *     a road vehicle's step samples the ground ahead — it climbs or
+ *     drops up to the scanned surface, and a rise of more than one
+ *     block (wall) or a fluid surface stops it.
+ *   - Insert-session ports (Java: road autopilot / EV / charging /
+ *     keys): road vehicles are battery EVs (city_bus and
+ *     freight_truck powerType aligned to the common data) with an
+ *     energy level that drains while driving and blocks driving at
+ *     zero; charging works on a parking spot with a charger nearby;
+ *     vehicles can be locked and driven only by the holder of their
+ *     key; and a form-driven autopilot drives a road vehicle to the
+ *     nearest parking spot, preferring the road network (A* over
+ *     road cells, left-lane offset) and falling back to a direct
+ *     Manhattan drive. Java's custom blocks have no stable-API
+ *     Bedrock counterpart in this pack, so vanilla stand-ins are
+ *     used: road = black_concrete, parking = cyan_concrete,
+ *     charger = lightning_rod, key = tripwire_hook with UT lore.
+ *
+ * Session 5 update (2026-11-22, pack 0.5.0) — Java sessions 2-4 parity:
+ *   - 11th vehicle type ut:taxi (Java session 2) with the full taxi
+ *     system as simulation logic: dispatch of the nearest idle taxi,
+ *     pickup, destination by parking spot / station / raw coordinates
+ *     (Java bug-fix round), and the RETURNING phase (Java session 2
+ *     fix round) — after a ride, a mid-ride disembark or a pickup
+ *     wait timeout the taxi drives itself back to the nearest
+ *     parking spot, preferring one with a charger, else its dispatch
+ *     position ("home").
+ *   - Smartphone as script forms (Java sessions 2-4): taxi, vehicle
+ *     management (battery / lock / summon), notices with an unread
+ *     count, player-to-player messages, a text-only browser stand-in
+ *     note, and the session-5 SNS feed (post / like / timeline).
+ *     The SNS was first implemented independently (the Java Team S
+ *     design, reports/session5-sns.md, was not available yet) and
+ *     then aligned to the final Java semantics in the session-5
+ *     second pass: unlimited stored history, newest-50 feed window,
+ *     140-character posts, a 1-post-per-5-seconds rate limit,
+ *     unique toggle likes, and author-only deletion.
+ *   - Autopilot behaviour outcomes from Java session 4: exact-cell
+ *     arrival (no overshoot — block steps already arrive exactly),
+ *     stuck escalation, and a teleport mode (設定 form, default OFF):
+ *     with it ON, an unmanned drive that cannot proceed hops toward
+ *     its target in surveyed steps instead of giving up.
+ *   - Buried/stuck recovery escalation (Java sessions 3/4): a road
+ *     vehicle whose step is terrain-blocked repeatedly is teleported
+ *     to the first surveyed landing (straight up, then widening
+ *     rings) after 3 consecutive blocked steps.
+ *   - Vehicle chest equivalent (Java session 4): per-vehicle storage
+ *     data (27 stacks) persisted with the vehicle, moved through a
+ *     form-based transfer UI — Bedrock has no container screen for
+ *     data-only vehicles, so this is the honest approximation.
+ *   - Java-client-only features (photoreal rendering, Web UI/CEF,
+ *     FSR/frame generation, OreUI, navi screens, movement smoothing)
+ *     are NOT portable and are listed as such in bedrock/PARITY.md.
+ */
+import { world, system, ItemStack } from "@minecraft/server";
+import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
+
+// ---------------------------------------------------------------------------
+// Vehicle definitions. Performance figures, power type, model parts and
+// seat counts mirror common/vehicle-definitions.json (the shared data all
+// three platforms implement). Dimensions/patterns are the block-space
+// reduction Bedrock can render: patterns are lists of
+// [dx, dy, dz, blockTypeId] in vehicle-local space for yaw = 0 (facing +Z).
+// Seat offsets are block-space cells inside the pattern footprint.
+// ---------------------------------------------------------------------------
+function buildBoxPattern(w, h, l, body, glass) {
+  const cells = [];
+  for (let x = 0; x < w; x++) {
+    for (let z = 0; z < l; z++) {
+      cells.push([x, 0, z - Math.floor(l / 2), body]); // floor
+      cells.push([x, h - 1, z - Math.floor(l / 2), body]); // roof
+      if (x === 0 || x === w - 1) {
+        cells.push([x, 1, z - Math.floor(l / 2), glass]); // window band
+      }
+    }
+  }
+  return cells;
+}
+
+function rowCells(x0, x1, y, z, blockId) {
+  const cells = [];
+  for (let x = x0; x <= x1; x++) cells.push([x, y, z, blockId]);
+  return cells;
+}
+
+/**
+ * Block-space reduction of the Java maglev (session 20): grey
+ * levitation-skirt floor (no wheels), pearl-white roof, glass window
+ * band, an indigo (blue_concrete) band near the front, a magenta
+ * accent at the rear, and a long streamlined nose stepping down ahead
+ * of the box (+Z). Later duplicate cells overwrite earlier ones.
+ */
+function buildMaglevPattern() {
+  const cells = [];
+  const W = "minecraft:white_concrete", G = "minecraft:glass", SK = "minecraft:gray_concrete",
+    BL = "minecraft:blue_concrete", MG = "minecraft:magenta_concrete";
+  for (let z = -7; z <= 3; z++) {
+    for (let x = 0; x < 3; x++) {
+      cells.push([x, 0, z, SK]); // levitation skirt / floor
+      cells.push([x, 2, z, W]); // roof
+    }
+    cells.push([0, 1, z, G], [2, 1, z, G]); // window band
+  }
+  for (const z of [2, 3]) cells.push([0, 1, z, BL], [2, 1, z, BL]); // indigo band
+  cells.push([0, 1, -7, MG], [2, 1, -7, MG]); // magenta rear accent
+  // Nose: full-width step, centre step, lit tip.
+  cells.push([0, 0, 4, SK], [1, 0, 4, SK], [2, 0, 4, SK], [1, 1, 4, G]);
+  cells.push([1, 0, 5, W], [1, 1, 5, MG]);
+  cells.push([1, 0, 6, "minecraft:sea_lantern"]);
+  return cells;
+}
+
+const DEFS = {
+  "ut:commuter_train_front": {
+    displayName: "Commuter Train (Front)", category: "rail",
+    maxSpeed: 33.3, acceleration: 0.9, brake: 1.1,
+    powerType: "electric", couplable: true, isTrainHead: true,
+    modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
+    length: 10, width: 3, height: 3,
+    seats: [
+      { name: "driver", offset: [1, 1, 4] },
+      { name: "passenger", offset: [2, 1, 2] },
+      { name: "passenger", offset: [0, 1, 0] },
+      { name: "passenger", offset: [2, 1, -2] },
+    ],
+    pattern: buildBoxPattern(3, 3, 10, "minecraft:white_concrete", "minecraft:glass"),
+  },
+  "ut:commuter_train_car": {
+    displayName: "Commuter Train (Car)", category: "rail",
+    maxSpeed: 33.3, acceleration: 0.9, brake: 1.1,
+    powerType: "electric", couplable: true, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear", "pantograph"],
+    length: 10, width: 3, height: 3,
+    seats: [
+      { name: "passenger", offset: [2, 1, 2] },
+      { name: "passenger", offset: [0, 1, 0] },
+      { name: "passenger", offset: [2, 1, -2] },
+    ],
+    pattern: buildBoxPattern(3, 3, 10, "minecraft:light_gray_concrete", "minecraft:glass"),
+  },
+  "ut:shinkansen_front": {
+    displayName: "Shinkansen (Front)", category: "rail",
+    maxSpeed: 88.9, acceleration: 0.7, brake: 0.9,
+    powerType: "electric", couplable: true, isTrainHead: true,
+    modelParts: ["body", "nose", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
+    length: 14, width: 3, height: 3,
+    seats: [
+      { name: "driver", offset: [1, 1, 5] },
+      { name: "passenger", offset: [2, 1, 2] },
+      { name: "passenger", offset: [0, 1, -2] },
+    ],
+    pattern: [
+      ...buildBoxPattern(3, 3, 14, "minecraft:white_concrete", "minecraft:glass"),
+      // Sloped nose cells ahead of the box front (+Z end).
+      [0, 0, 7, "minecraft:white_concrete"], [1, 0, 7, "minecraft:white_concrete"],
+      [2, 0, 7, "minecraft:white_concrete"], [1, 1, 7, "minecraft:glass"],
+      [1, 0, 8, "minecraft:light_blue_concrete"],
+    ],
+  },
+  "ut:city_car": {
+    displayName: "City Car", category: "road",
+    maxSpeed: 27.8, acceleration: 3.0, brake: 6.0,
+    powerType: "battery", couplable: false, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear"],
+    length: 4, width: 2, height: 2,
+    seats: [
+      { name: "driver", offset: [0, 1, 0] },
+      { name: "passenger", offset: [1, 1, 0] },
+      { name: "passenger", offset: [0, 1, -1] },
+      { name: "passenger", offset: [1, 1, -1] },
+    ],
+    pattern: [
+      [0, 0, -1, "minecraft:blue_concrete"], [1, 0, -1, "minecraft:blue_concrete"],
+      [0, 0, 0, "minecraft:blue_concrete"], [1, 0, 0, "minecraft:blue_concrete"],
+      [0, 0, 1, "minecraft:blue_concrete"], [1, 0, 1, "minecraft:blue_concrete"],
+      [0, 1, 0, "minecraft:glass"], [1, 1, 0, "minecraft:glass"],
+      [0, 0, 2, "minecraft:sea_lantern"], [1, 0, 2, "minecraft:sea_lantern"],
+      // Session 5 visual pass (Java session 4 photoreal detail,
+      // block-space reduction): full-width rear light bar.
+      [0, 1, -1, "minecraft:red_concrete"], [1, 1, -1, "minecraft:red_concrete"],
+    ],
+  },
+  "ut:taxi": {
+    displayName: "Taxi", category: "road",
+    maxSpeed: 25.0, acceleration: 2.6, brake: 5.5,
+    powerType: "battery", couplable: false, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "taxi_sign"],
+    length: 4, width: 2, height: 2,
+    seats: [
+      { name: "driver", offset: [0, 1, 0] },
+      { name: "passenger", offset: [1, 1, 0] },
+      { name: "passenger", offset: [0, 1, -1] },
+      { name: "passenger", offset: [1, 1, -1] },
+    ],
+    // Block-space reduction of the Java taxi (session 2): yellow
+    // body, glass band, checker band (black/white) along the sides,
+    // lit roof sign (sea_lantern on a white base), headlights ahead
+    // and the session-4 full-width rear light bar.
+    pattern: [
+      [0, 0, -1, "minecraft:yellow_concrete"], [1, 0, -1, "minecraft:yellow_concrete"],
+      [0, 0, 0, "minecraft:yellow_concrete"], [1, 0, 0, "minecraft:yellow_concrete"],
+      [0, 0, 1, "minecraft:yellow_concrete"], [1, 0, 1, "minecraft:yellow_concrete"],
+      [0, 1, 0, "minecraft:glass"], [1, 1, 0, "minecraft:glass"],
+      [0, 0, 2, "minecraft:sea_lantern"], [1, 0, 2, "minecraft:sea_lantern"],
+      [0, 1, -1, "minecraft:red_concrete"], [1, 1, -1, "minecraft:red_concrete"],
+      // checker band at floor level on both sides
+      [0, 0, -1, "minecraft:black_concrete"], [1, 0, 0, "minecraft:black_concrete"],
+      [0, 0, 1, "minecraft:white_concrete"], [1, 0, -1, "minecraft:white_concrete"],
+      // roof sign
+      [0, 1, 1, "minecraft:white_concrete"], [1, 1, 1, "minecraft:white_concrete"],
+      [0, 2, 1, "minecraft:sea_lantern"], [1, 2, 1, "minecraft:sea_lantern"],
+    ],
+  },
+  "ut:city_bus": {
+    displayName: "City Bus", category: "road",
+    maxSpeed: 22.2, acceleration: 1.8, brake: 4.0,
+    powerType: "battery", couplable: false, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_right", "lights_front", "lights_rear", "destination_sign"],
+    length: 8, width: 2, height: 3,
+    seats: [
+      { name: "driver", offset: [0, 1, 3] },
+      { name: "passenger", offset: [1, 1, 2] },
+      { name: "passenger", offset: [0, 1, 0] },
+      { name: "passenger", offset: [1, 1, -2] },
+      { name: "passenger", offset: [0, 1, -3] },
+    ],
+    pattern: buildBoxPattern(2, 3, 8, "minecraft:yellow_concrete", "minecraft:glass"),
+  },
+  "ut:freight_truck": {
+    displayName: "Freight Truck", category: "road",
+    maxSpeed: 19.4, acceleration: 1.2, brake: 3.5,
+    powerType: "battery", couplable: false, isTrainHead: false,
+    modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "cargo_box"],
+    length: 6, width: 2, height: 3,
+    seats: [
+      { name: "driver", offset: [0, 1, 1] },
+      { name: "passenger", offset: [1, 1, 1] },
+    ],
+    // Block-space reduction of the Java truck: cab-over cab at the
+    // front (+Z) with a glass windshield band, box cargo body behind
+    // it (orange stripe row + white upper box), headlights ahead.
+    pattern: [
+      // chassis / floor
+      ...rowCells(0, 1, 0, -3, "minecraft:gray_concrete"), ...rowCells(0, 1, 0, -2, "minecraft:gray_concrete"),
+      ...rowCells(0, 1, 0, -1, "minecraft:gray_concrete"), ...rowCells(0, 1, 0, 0, "minecraft:gray_concrete"),
+      ...rowCells(0, 1, 0, 1, "minecraft:gray_concrete"), ...rowCells(0, 1, 0, 2, "minecraft:gray_concrete"),
+      // cargo box (z=-3..0): orange stripe row, white upper box / roof
+      ...rowCells(0, 1, 1, -3, "minecraft:orange_concrete"), ...rowCells(0, 1, 1, -2, "minecraft:orange_concrete"),
+      ...rowCells(0, 1, 1, -1, "minecraft:orange_concrete"), ...rowCells(0, 1, 1, 0, "minecraft:orange_concrete"),
+      ...rowCells(0, 1, 2, -3, "minecraft:white_concrete"), ...rowCells(0, 1, 2, -2, "minecraft:white_concrete"),
+      ...rowCells(0, 1, 2, -1, "minecraft:white_concrete"), ...rowCells(0, 1, 2, 0, "minecraft:white_concrete"),
+      // cab (z=1..2): orange body, glass windshield at the front
+      ...rowCells(0, 1, 1, 1, "minecraft:orange_concrete"), ...rowCells(0, 1, 1, 2, "minecraft:orange_concrete"),
+      [0, 2, 1, "minecraft:orange_concrete"], [1, 2, 1, "minecraft:orange_concrete"],
+      [0, 2, 2, "minecraft:glass"], [1, 2, 2, "minecraft:glass"],
+      // headlights ahead of the cab front
+      [0, 1, 3, "minecraft:sea_lantern"], [1, 1, 3, "minecraft:sea_lantern"],
+    ],
+  },
+  "ut:small_plane": {
+    displayName: "Small Propeller Plane", category: "air",
+    maxSpeed: 70.0, acceleration: 2.5, brake: 3.0,
+    powerType: "diesel", couplable: false, isTrainHead: false,
+    modelParts: ["body", "wings", "propeller", "tail", "lights_front"],
+    length: 8, width: 9, height: 3,
+    seats: [
+      { name: "driver", offset: [1, 1, 1] },
+      { name: "passenger", offset: [1, 1, -1] },
+    ],
+    // Block-step approximation of the airframe: fuselage + main wing +
+    // tail. Altitude is changed in 1-block steps from the control form
+    // (上昇/下降); there is no flight physics model on Bedrock.
+    pattern: [
+      [1, 0, -3, "minecraft:iron_block"],
+      [1, 0, -2, "minecraft:white_concrete"], [1, 0, -1, "minecraft:white_concrete"],
+      [1, 0, 0, "minecraft:white_concrete"], [1, 0, 1, "minecraft:white_concrete"],
+      [1, 0, 2, "minecraft:white_concrete"], [1, 0, 3, "minecraft:white_concrete"],
+      [1, 1, 1, "minecraft:glass"], [1, 1, 2, "minecraft:glass"],
+      [1, 1, 3, "minecraft:sea_lantern"],
+      ...rowCells(-3, 5, 1, 0, "minecraft:iron_block"),
+      ...rowCells(0, 2, 1, -3, "minecraft:iron_block"),
+      [1, 2, -3, "minecraft:iron_block"],
+    ],
+  },
+  "ut:ferry": {
+    displayName: "Passenger Ferry", category: "water",
+    maxSpeed: 12.0, acceleration: 0.5, brake: 0.6,
+    powerType: "diesel", couplable: false, isTrainHead: false,
+    modelParts: ["body", "bridge", "lights_front", "lights_rear"],
+    length: 12, width: 4, height: 4,
+    seats: [
+      { name: "driver", offset: [1, 1, 4] },
+      { name: "passenger", offset: [2, 1, 0] },
+      { name: "passenger", offset: [1, 1, -3] },
+    ],
+    // Hull + deckhouse as a hollow box; funnel and mast above the roof.
+    // Spawn it at water level: Bedrock has no buoyancy model, the hull
+    // simply rests where it is placed.
+    pattern: [
+      ...buildBoxPattern(4, 3, 12, "minecraft:white_concrete", "minecraft:glass"),
+      [1, 3, -3, "minecraft:teal_concrete"], [2, 3, -3, "minecraft:teal_concrete"],
+      [2, 3, 4, "minecraft:iron_block"], [2, 4, 4, "minecraft:sea_lantern"],
+    ],
+  },
+  "ut:tram": {
+    displayName: "Tram", category: "rail",
+    maxSpeed: 16.7, acceleration: 1.0, brake: 1.3,
+    powerType: "electric", couplable: false, isTrainHead: true,
+    modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
+    length: 8, width: 2, height: 3,
+    seats: [
+      { name: "driver", offset: [0, 1, 3] },
+      { name: "passenger", offset: [1, 1, 1] },
+      { name: "passenger", offset: [0, 1, 0] },
+      { name: "passenger", offset: [1, 1, -2] },
+      { name: "passenger", offset: [0, 1, -3] },
+    ],
+    // Block-space reduction of the Java tram (session 19): white body
+    // with a green band at both ends, glass window band, single-arm
+    // pantograph (iron bars) and roof equipment, headlights ahead.
+    pattern: [
+      ...buildBoxPattern(2, 3, 8, "minecraft:white_concrete", "minecraft:glass"),
+      // green end bands (later cells overwrite the glass band)
+      [0, 1, -4, "minecraft:green_concrete"], [1, 1, -4, "minecraft:green_concrete"],
+      [0, 0, 4, "minecraft:green_concrete"], [1, 0, 4, "minecraft:green_concrete"],
+      [0, 1, 4, "minecraft:sea_lantern"], [1, 1, 4, "minecraft:sea_lantern"],
+      // roof equipment + pantograph
+      [0, 2, -2, "minecraft:gray_concrete"], [1, 2, -2, "minecraft:gray_concrete"],
+      [0, 3, -1, "minecraft:iron_bars"], [1, 3, -1, "minecraft:iron_bars"],
+      [0, 3, 0, "minecraft:iron_bars"], [1, 3, 0, "minecraft:iron_bars"],
+    ],
+  },
+  "ut:maglev_shinkansen": {
+    displayName: "Maglev Shinkansen (Front)", category: "rail",
+    maxSpeed: 138.9, acceleration: 1.0, brake: 1.4,
+    powerType: "electric", couplable: false, isTrainHead: true,
+    modelParts: ["body", "nose", "doors_left", "doors_right", "lights_front", "lights_rear", "levitation_skirt"],
+    length: 14, width: 3, height: 3,
+    seats: [
+      { name: "driver", offset: [1, 1, 2] },
+      { name: "passenger", offset: [2, 1, 0] },
+      { name: "passenger", offset: [0, 1, -3] },
+    ],
+    pattern: buildMaglevPattern(),
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Persistence: vehicle states are chunked JSON in world dynamic properties.
+// Size budget: one vehicle state serializes to a few hundred characters
+// (patterns and definitions are NOT stored — they are re-derived from
+// DEFS), and the index grows by ~20 chars per vehicle, so every property
+// stays far below the 32,767-char string limit of a dynamic property.
+// ---------------------------------------------------------------------------
+const DP_INDEX = "ut:vehicle_index";
+const DP_PREFIX = "ut:vehicle:";
+const CHUNK = 12000;
+
+function saveVehicle(v) {
+  const json = JSON.stringify(v);
+  const parts = Math.ceil(json.length / CHUNK);
+  for (let i = 0; i < parts; i++) {
+    world.setDynamicProperty(DP_PREFIX + v.uuid + ":" + i, json.slice(i * CHUNK, (i + 1) * CHUNK));
+  }
+  world.setDynamicProperty(DP_PREFIX + v.uuid + ":parts", parts);
+  const index = loadIndex();
+  if (!index.includes(v.uuid)) {
+    index.push(v.uuid);
+    world.setDynamicProperty(DP_INDEX, JSON.stringify(index));
+  }
+}
+
+function loadIndex() {
+  const raw = world.getDynamicProperty(DP_INDEX);
+  return raw ? JSON.parse(raw) : [];
+}
+
+function loadVehicle(uuid) {
+  const parts = world.getDynamicProperty(DP_PREFIX + uuid + ":parts");
+  if (!parts) return undefined;
+  let json = "";
+  for (let i = 0; i < parts; i++) json += world.getDynamicProperty(DP_PREFIX + uuid + ":" + i) ?? "";
+  try { return JSON.parse(json); } catch { return undefined; }
+}
+
+function deleteVehicleData(uuid) {
+  const parts = world.getDynamicProperty(DP_PREFIX + uuid + ":parts") ?? 0;
+  for (let i = 0; i < parts; i++) world.setDynamicProperty(DP_PREFIX + uuid + ":" + i, undefined);
+  world.setDynamicProperty(DP_PREFIX + uuid + ":parts", undefined);
+  world.setDynamicProperty(DP_INDEX, JSON.stringify(loadIndex().filter((u) => u !== uuid)));
+}
+
+// ---------------------------------------------------------------------------
+// Runtime state
+// ---------------------------------------------------------------------------
+/** @type {Map<string, object>} uuid -> vehicle state */
+const vehicles = new Map();
+let idCounter = Date.now() % 100000;
+
+function nextUuid() {
+  idCounter += 1;
+  return "ut-" + idCounter.toString(36) + "-" + Math.floor(Math.random() * 1e6).toString(36);
+}
+
+function rotate(dx, dz, yawSteps) {
+  // yawSteps: 0=+Z, 1=+X, 2=-Z, 3=-X (90-degree steps)
+  switch (((yawSteps % 4) + 4) % 4) {
+    case 0: return [dx, dz];
+    case 1: return [dz, -dx];
+    case 2: return [-dx, -dz];
+    default: return [-dz, dx];
+  }
+}
+
+function drawVehicle(dimension, v, eraseOnly = false) {
+  const def = DEFS[v.definitionId];
+  if (!def) return;
+  for (const [dx, dy, dz, blockId] of def.pattern) {
+    const [rx, rz] = rotate(dx, dz, v.yawSteps);
+    const loc = { x: Math.floor(v.position.x) + rx, y: Math.floor(v.position.y) + dy, z: Math.floor(v.position.z) + rz };
+    try {
+      const block = dimension.getBlock(loc);
+      if (block) block.setType(eraseOnly ? "minecraft:air" : blockId);
+    } catch { /* chunk not loaded: skip cell */ }
+  }
+}
+
+function eraseVehicle(dimension, v) {
+  drawVehicle(dimension, v, true);
+}
+
+/** Move a vehicle vertically by whole blocks (plane altitude steps). */
+function moveVehicleY(v, dy) {
+  const dimension = world.getDimension(v.dimensionId);
+  eraseVehicle(dimension, v);
+  v.position.y = Math.max(1, Math.min(320, v.position.y + dy));
+  drawVehicle(dimension, v);
+  saveVehicle(v);
+  followRiders(v);
+}
+
+function spawnVehicle(definitionId, position, dimension) {
+  const def = DEFS[definitionId];
+  if (!def) return undefined;
+  const v = {
+    uuid: nextUuid(), definitionId,
+    position: { x: position.x, y: position.y, z: position.z },
+    yawSteps: 0, speed: 0, throttle: 0, brake: 0,
+    doorsOpen: false, lightsOn: false,
+    dimensionId: dimension.id,
+    consistId: undefined, consistIndex: 0,
+    stepAccumulator: 0,
+    riders: {}, // playerId -> seatIndex
+    // Insert-session ports: battery charge 0..1 for powerType
+    // "battery" vehicles (others keep 1 and never drain), the
+    // vehicle-key lock flag, and the road autopilot state.
+    energy: 1,
+    locked: false,
+    autoDrive: undefined,
+    // Session 5 fields: consecutive terrain-blocked steps (stuck
+    // recovery escalation), the taxi service state (taxis only),
+    // an unmanned summon drive, and the vehicle-chest storage
+    // (27 stacks of {typeId, count} — data only, no container).
+    stuckSteps: 0,
+    taxi: undefined,
+    summon: undefined,
+    storage: [],
+  };
+  vehicles.set(v.uuid, v);
+  drawVehicle(dimension, v);
+  saveVehicle(v);
+  return v;
+}
+
+function removeVehicle(v) {
+  const dimension = world.getDimension(v.dimensionId);
+  eraseVehicle(dimension, v);
+  vehicles.delete(v.uuid);
+  deleteVehicleData(v.uuid);
+}
+
+/** Lowest seat index not taken by a rider, or -1 when full. */
+function firstFreeSeat(v) {
+  const def = DEFS[v.definitionId];
+  const taken = new Set(Object.values(v.riders));
+  for (let i = 0; i < def.seats.length; i++) if (!taken.has(i)) return i;
+  return -1;
+}
+
+// ---------------------------------------------------------------------------
+// Simulation tick (runs every game tick; work capped for the watchdog).
+// Vehicles move in whole-block steps: speed (m/s) is accumulated and each
+// full block of travel re-places the pattern. Followers of a consist copy
+// the head's movement delta.
+// ---------------------------------------------------------------------------
+const MAX_MOVES_PER_TICK = 8;
+let tickCount = 0;
+
+system.runInterval(() => {
+  tickCount++;
+  let moves = 0;
+  // Road autopilot (insert-session port) writes throttle/yaw first,
+  // exactly like a driver's form input would.
+  for (const v of vehicles.values()) if (v.autoDrive) tickAutoDrive(v);
+  // Session 5: the taxi service and smartphone summoning drive
+  // unmanned vehicles the same way.
+  for (const v of vehicles.values()) if (v.taxi) tickTaxi(v);
+  for (const v of vehicles.values()) if (v.summon) tickSummon(v);
+  // Group consist followers by consist id.
+  const byConsist = new Map();
+  for (const v of vehicles.values()) {
+    if (v.consistId) {
+      if (!byConsist.has(v.consistId)) byConsist.set(v.consistId, []);
+      byConsist.get(v.consistId).push(v);
+    }
+  }
+  for (const group of byConsist.values()) group.sort((a, b) => a.consistIndex - b.consistIndex);
+
+  for (const v of vehicles.values()) {
+    const def = DEFS[v.definitionId];
+    if (!def) continue;
+    const isFollower = v.consistId && v.consistIndex > 0;
+    if (isFollower) continue; // moved together with the head below
+
+    // Physics (same model as the shared core).
+    // EV gate (insert-session port, mirrors the Java VehicleState):
+    // a battery road vehicle with a flat battery produces no drive.
+    const thr = def.powerType === "battery" && v.energy <= 0 ? 0 : v.throttle;
+    let accel = 0;
+    if (thr > 0) accel += def.acceleration * thr;
+    else if (thr < 0) accel += def.brake * thr;
+    if (v.brake > 0 && v.speed > 0) accel -= def.brake;
+    if (v.brake > 0 && v.speed < 0) accel += def.brake;
+    accel -= 0.02 * Math.abs(v.speed) * v.speed;
+    v.speed += accel * 0.05;
+    if (v.brake > 0 && thr === 0) {
+      if (accel < 0 && v.speed < 0) v.speed = 0;
+      if (accel > 0 && v.speed > 0) v.speed = 0;
+    }
+    v.speed = Math.max(-def.maxSpeed * 0.3, Math.min(def.maxSpeed, v.speed));
+    // Battery drain: 0.005/s at full throttle (Java rate), per tick.
+    if (def.powerType === "battery" && thr !== 0) {
+      v.energy = Math.max(0, v.energy - 0.005 * 0.05 * Math.abs(thr));
+    }
+
+    v.stepAccumulator += Math.abs(v.speed) * 0.05;
+    while (v.stepAccumulator >= 1 && moves < MAX_MOVES_PER_TICK) {
+      v.stepAccumulator -= 1;
+      moves++;
+      stepVehicle(v, Math.sign(v.speed));
+    }
+  }
+
+  // EV charging (insert-session port): a stopped battery vehicle on a
+  // parking spot with a charger nearby regains charge (Java rate:
+  // full in ~25 s). Persist at most once per second while charging.
+  for (const v of vehicles.values()) {
+    const def = DEFS[v.definitionId];
+    if (!def || def.powerType !== "battery" || Math.abs(v.speed) > 0.01 || v.energy >= 1) continue;
+    const dim = world.getDimension(v.dimensionId);
+    if (chargeStep((x, y, z) => blockTypeAt(dim, x, y, z), v).charging) {
+      v.energy = Math.min(1, v.energy + CHARGE_PER_SECOND * 0.05);
+      if (tickCount % 20 === 0) saveVehicle(v);
+    }
+  }
+
+  // Platform-door panels follow the fleet (once per second is plenty
+  // for a dwell-length event).
+  if (tickCount % 20 === 0) updatePlatformDoors();
+}, 1);
+
+function stepVehicle(head, dirSign) {
+  const group = [head];
+  for (const v of vehicles.values()) {
+    if (v.consistId && v.consistId === head.consistId && v !== head) group.push(v);
+  }
+  group.sort((a, b) => a.consistIndex - b.consistIndex);
+  const [fx, fz] = rotate(0, dirSign, head.yawSteps);
+  // Road terrain following + simple collision (Java session 15 port):
+  // sample the ground in the target centre cell, ignoring the head's
+  // own pattern cells. A wall (surface rising more than 1 block above
+  // the current base) or a fluid surface cancels the step and stops
+  // the vehicle; otherwise the base y follows the sampled surface.
+  let targetY;
+  const headDef = DEFS[head.definitionId];
+  if (headDef && headDef.category === "road") {
+    const dim = world.getDimension(head.dimensionId);
+    const own = new Set();
+    for (const [dx, dy, dz] of headDef.pattern) {
+      const [rx, rz] = rotate(dx, dz, head.yawSteps);
+      own.add(`${Math.floor(head.position.x) + rx},${Math.floor(head.position.y) + dy},${Math.floor(head.position.z) + rz}`);
+    }
+    const res = roadStepTarget(
+      (x, y, z) => (own.has(`${x},${y},${z}`) ? "minecraft:air" : blockTypeAt(dim, x, y, z)),
+      Math.floor(head.position.x) + fx, head.position.y, Math.floor(head.position.z) + fz);
+    if (res.blocked) {
+      head.speed = 0;
+      head.stepAccumulator = 0;
+      // Stuck recovery escalation (session 5; Java sessions 3/4):
+      // after 3 consecutive terrain-blocked steps the vehicle is
+      // teleported to the first surveyed landing (straight up,
+      // then widening rings). Only a vehicle actually trying to
+      // move counts — a parked vehicle against a wall is not stuck.
+      if (head.throttle !== 0 || head.autoDrive || head.taxi || head.summon) {
+        head.stuckSteps = (head.stuckSteps ?? 0) + 1;
+        if (head.stuckSteps >= 3) {
+          const landing = findRecoveryLanding(
+            (x, y, z) => (own.has(`${x},${y},${z}`) ? "minecraft:air" : blockTypeAt(dim, x, y, z)),
+            headDef, head.position, head.yawSteps);
+          if (landing) {
+            applyVehicleTeleport(head, landing);
+            for (const pid of Object.keys(head.riders)) {
+              pushNotice(pid, "車両が埋没から復旧しました（テレポート）");
+            }
+          }
+        }
+      }
+      saveVehicle(head);
+      return;
+    }
+    targetY = res.y;
+    head.stuckSteps = 0;
+  }
+  // Erase followers first (tail to head), then move, then draw head first.
+  for (let i = group.length - 1; i >= 0; i--) {
+    eraseVehicle(world.getDimension(group[i].dimensionId), group[i]);
+  }
+  for (const v of group) {
+    v.position.x += fx;
+    v.position.z += fz;
+    if (v === head && targetY !== undefined) v.position.y = targetY;
+    v.speed = head.speed;
+    v.yawSteps = head.yawSteps;
+  }
+  for (const v of group) {
+    drawVehicle(world.getDimension(v.dimensionId), v);
+    saveVehicle(v);
+    followRiders(v);
+  }
+}
+
+function followRiders(v) {
+  const def = DEFS[v.definitionId];
+  for (const [playerId, seatIndex] of Object.entries(v.riders)) {
+    const player = world.getAllPlayers().find((p) => p.id === playerId);
+    if (!player) continue;
+    const seat = def.seats[seatIndex];
+    if (!seat) continue;
+    const [rx, rz] = rotate(seat.offset[0], seat.offset[2], v.yawSteps);
+    player.teleport({
+      x: Math.floor(v.position.x) + rx + 0.5,
+      y: Math.floor(v.position.y) + seat.offset[1],
+      z: Math.floor(v.position.z) + rz + 0.5,
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Routes, timetable, live service simulation and signals.
+//
+// Route geometry mirrors common/routes-example.json; the loop line's stop
+// arc lengths and scheduled travel offsets match the Java RouteNetwork
+// (arc-proportional split of the 300 s end-to-end run), so all platforms
+// show the same board. Timetable math (nextDepartures / departureBoard-
+// Lines) is the same pure computation as ut-core's `signal` module.
+//
+// Bedrock has no route autopilot driving a physical train, so the "live"
+// layer is deterministic simulation in two layers:
+//   1. simulatedService — the timetable layer: where the current
+//      timetable service is (one-way run from the origin, repeated every
+//      headway). Used for the timetable itself.
+//   2. simulatedFleet — the live layer (follow-up update): a shuttle
+//      fleet per route (route.fleetOffsetsS phase offsets). Trains run
+//      end to end and back with station dwells, like the Java autopilot
+//      shuttles, and a block-conflict pass holds a train back when it
+//      would close to within FLEET_MIN_GAP_M of another train — the
+//      deterministic counterpart of Java session 16's block spacing.
+//      Departure-board live status, signal aspects and delay figures
+//      are derived from the fleet.
+// ---------------------------------------------------------------------------
+function routeWithArcs(path, stops) {
+  const cumulative = [0];
+  for (let i = 1; i < path.length; i++) {
+    cumulative.push(cumulative[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z));
+  }
+  return {
+    lengthM: cumulative[cumulative.length - 1],
+    path,
+    stops: stops.map((s) => ({ ...s, arcM: cumulative[s.pathIndex], pos: path[s.pathIndex] })),
+  };
+}
+
+const ROUTES = {
+  "ut:loop_line": {
+    name: "Central Loop Line",
+    category: "rail",
+    headwayS: 1200,
+    firstDepartureS: 0,
+    endToEndS: 300,
+    dwellS: 20,
+    // Two shuttle trains, phase-shifted by 240 service seconds — the
+    // Java world runs 2 autopilot trains on this line (session 16).
+    fleetOffsetsS: [0, 240],
+    // Extra shuttle services (session 22): the tram runs on this line
+    // in the Java world (session 19). Simulated as an independent
+    // single-train shuttle — it feeds signal occupancy and the
+    // service-status form but does not interact with the fleet's
+    // conflict pass (documented approximation).
+    extraServices: [{ type: "ut:tram", offsetsS: [120] }],
+    ...routeWithArcs(
+      [
+        { x: 0, y: 64, z: 0 }, { x: 60, y: 64, z: 20 }, { x: 120, y: 64, z: 40 },
+        { x: 180, y: 64, z: 20 }, { x: 240, y: 64, z: 0 },
+      ],
+      [
+        { name: "Central Station", pathIndex: 0, travelOffsetS: 0 },
+        { name: "Harbor Station", pathIndex: 2, travelOffsetS: 150 },
+        { name: "Airport Station", pathIndex: 4, travelOffsetS: 300 },
+      ]),
+  },
+  "ut:airport_express": {
+    name: "Airport Express Line",
+    category: "rail",
+    headwayS: 900,
+    firstDepartureS: 0,
+    endToEndS: 240,
+    dwellS: 20,
+    // One shuttle train, as in the Java world (session 13/16).
+    fleetOffsetsS: [0],
+    // Extra shuttle service (session 22): the maglev as an additional
+    // express shuttle (independent simulation; see the loop line note).
+    extraServices: [{ type: "ut:maglev_shinkansen", offsetsS: [450] }],
+    // Geometry mirrors common/routes-example.json: nonstop
+    // Central<->Airport on the north side (z<=0), 243.2 m end to end.
+    ...routeWithArcs(
+      [
+        { x: 0, y: 64, z: 0 }, { x: 80, y: 64, z: -16 },
+        { x: 160, y: 64, z: -16 }, { x: 240, y: 64, z: 0 },
+      ],
+      [
+        { name: "Central Station", pathIndex: 0, travelOffsetS: 0 },
+        { name: "Airport Station", pathIndex: 3, travelOffsetS: 240 },
+      ]),
+  },
+  "ut:city_bus_1": {
+    name: "City Bus Route 1",
+    category: "road",
+    headwayS: 900,
+    firstDepartureS: 0,
+    endToEndS: 120,
+    dwellS: 0,
+    fleetOffsetsS: [0],
+    ...routeWithArcs(
+      [{ x: 8, y: 64, z: 12 }, { x: 60, y: 64, z: 30 }],
+      [
+        { name: "Central Bus Stop", pathIndex: 0, travelOffsetS: 0 },
+        { name: "Station Front", pathIndex: 1, travelOffsetS: 120 },
+      ]),
+  },
+};
+
+/** Next `count` departure times (service-clock seconds) at a stop. Pure. */
+function nextDepartures(firstS, headwayS, travelOffsetS, nowS, count) {
+  if (headwayS <= 0 || count <= 0) return [];
+  const base = firstS + travelOffsetS;
+  const k0 = nowS <= base ? 0 : Math.ceil((nowS - base) / headwayS);
+  return Array.from({ length: count }, (_, i) => base + (k0 + i) * headwayS);
+}
+
+/** Formatted departure-board lines for one stop of one route. Pure. */
+function departureBoardLines(route, stopIndex, nowS, count = 3) {
+  const stop = route.stops[stopIndex];
+  const dest = route.stops[route.stops.length - 1].name;
+  return nextDepartures(route.firstDepartureS, route.headwayS, stop.travelOffsetS, nowS, count)
+    .map((t) => {
+      const mins = Math.floor((t - nowS) / 60);
+      return `${stop.name} → ${dest} : ${mins <= 0 ? "まもなく" : `約${mins}分後`}`;
+    });
+}
+
+/**
+ * Simulated position of the current service on a route at service time
+ * nowS. The service departs the origin every headwayS, runs each leg in
+ * arc-proportional time (total running time = endToEndS) and dwells
+ * dwellS at intermediate stops. Returns { active:false } when no service
+ * is between departure and final arrival. Pure.
+ */
+function simulatedService(route, nowS) {
+  if (nowS < route.firstDepartureS) return { active: false };
+  const k = Math.floor((nowS - route.firstDepartureS) / route.headwayS);
+  const phase = nowS - (route.firstDepartureS + k * route.headwayS);
+  let t = 0;
+  for (let i = 0; i < route.stops.length - 1; i++) {
+    const a = route.stops[i], b = route.stops[i + 1];
+    const legS = route.endToEndS * (b.arcM - a.arcM) / route.lengthM;
+    if (phase < t + legS) {
+      const frac = legS <= 0 ? 1 : (phase - t) / legS;
+      return { active: true, arcM: a.arcM + frac * (b.arcM - a.arcM), dwelling: false, stopIndex: -1, legIndex: i };
+    }
+    t += legS;
+    if (i + 1 < route.stops.length - 1 && route.dwellS > 0) {
+      if (phase < t + route.dwellS) {
+        return { active: true, arcM: b.arcM, dwelling: true, stopIndex: i + 1, legIndex: i };
+      }
+      t += route.dwellS;
+    }
+  }
+  return { active: false };
+}
+
+/**
+ * Segment timeline of one shuttle cycle: out-legs with intermediate
+ * dwells, terminus dwell, back-legs with intermediate dwells, origin
+ * dwell. Leg durations are arc-proportional (total running time per
+ * direction = route.endToEndS), matching simulatedService's model.
+ * Pure.
+ */
+function shuttleSegments(route) {
+  const segs = [];
+  const n = route.stops.length;
+  const legS = (a, b) => route.endToEndS * Math.abs(b.arcM - a.arcM) / route.lengthM;
+  for (let i = 0; i < n - 1; i++) {
+    segs.push({ type: "run", from: route.stops[i].arcM, to: route.stops[i + 1].arcM, durS: legS(route.stops[i], route.stops[i + 1]) });
+    if (i + 1 < n - 1 && route.dwellS > 0) {
+      segs.push({ type: "dwell", at: route.stops[i + 1].arcM, stopIndex: i + 1, durS: route.dwellS });
+    }
+  }
+  if (route.dwellS > 0) segs.push({ type: "dwell", at: route.stops[n - 1].arcM, stopIndex: n - 1, durS: route.dwellS });
+  for (let i = n - 1; i > 0; i--) {
+    segs.push({ type: "run", from: route.stops[i].arcM, to: route.stops[i - 1].arcM, durS: legS(route.stops[i], route.stops[i - 1]) });
+    if (i - 1 > 0 && route.dwellS > 0) {
+      segs.push({ type: "dwell", at: route.stops[i - 1].arcM, stopIndex: i - 1, durS: route.dwellS });
+    }
+  }
+  if (route.dwellS > 0) segs.push({ type: "dwell", at: route.stops[0].arcM, stopIndex: 0, durS: route.dwellS });
+  return segs;
+}
+
+/** Unimpeded state of one shuttle train at service time nowS. Pure. */
+function shuttleState(route, nowS) {
+  const segs = shuttleSegments(route);
+  const cycleS = segs.reduce((a, s) => a + s.durS, 0);
+  let phase = (nowS - route.firstDepartureS) % cycleS;
+  if (phase < 0) phase += cycleS;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    if (phase < s.durS || i === segs.length - 1) {
+      const elapsed = Math.min(phase, s.durS);
+      if (s.type === "dwell") {
+        return { arcM: s.at, dwelling: true, stopIndex: s.stopIndex, dir: 0, segIndex: i, segElapsedS: elapsed, segs };
+      }
+      const frac = s.durS <= 0 ? 1 : elapsed / s.durS;
+      return {
+        arcM: s.from + frac * (s.to - s.from), dwelling: false, stopIndex: -1,
+        dir: Math.sign(s.to - s.from), segIndex: i, segElapsedS: elapsed, segs,
+      };
+    }
+    phase -= s.durS;
+  }
+  return { arcM: 0, dwelling: false, stopIndex: -1, dir: 1, segIndex: 0, segElapsedS: 0, segs };
+}
+
+/**
+ * Minimum centre-to-centre spacing between two simulated trains:
+ * a 2-car consist span (~41.6 m, Java session 16) + the 3 m gap the
+ * Java autopilot keeps to the preceding consist (MIN_GAP), rounded.
+ */
+const FLEET_MIN_GAP_M = 45;
+
+/**
+ * The route's shuttle fleet at service time nowS, with the
+ * block-conflict pass applied: trains are placed in priority order
+ * (dwelling trains first, then by fleet index) and any train that
+ * would close to within FLEET_MIN_GAP_M of an already-placed train is
+ * held back along its own line of travel. The arc distance lost is
+ * converted to delayS at the route's average speed — the same "time
+ * actually lost to conflicts" definition the Java delay display uses
+ * (session 18), here as a stateless deterministic approximation.
+ * Returns [{ index, arcM, dwelling, stopIndex, dir, delayS, ... }].
+ * Pure.
+ */
+function simulatedFleet(route, nowS) {
+  const offsets = route.fleetOffsetsS && route.fleetOffsetsS.length ? route.fleetOffsetsS : [0];
+  const avgSpeed = route.lengthM / route.endToEndS;
+  const trains = offsets.map((off, i) => ({ index: i, ...shuttleState(route, nowS + off), delayS: 0, retreating: false }));
+  const order = [...trains].sort((a, b) => (Number(b.dwelling) - Number(a.dwelling)) || (a.index - b.index));
+  const placed = [];
+  for (const t of order) {
+    let arc = t.arcM;
+    let delayS = 0;
+    let rec = null;
+    if (!t.dwelling) {
+      for (const p of placed) {
+        if (Math.abs(arc - p.arcM) >= FLEET_MIN_GAP_M) continue;
+        const dir = t.dir === 0 ? 1 : t.dir;
+        // Retreat/yield (Java session 16, session-22 port): when the
+        // conflicting train is ONCOMING, retreat to the previous
+        // station behind the direction of travel — provided that
+        // platform is clear of every already-placed train. The
+        // retreated distance counts as delay, as in Java. When no
+        // clear platform exists (or the conflict is with a dwelling /
+        // same-direction train), fall back to holding in place.
+        if (!p.dwelling && p.dir !== 0 && dir !== 0 && p.dir === -dir) {
+          let target = null;
+          route.stops.forEach((s, si) => {
+            const behind = dir > 0 ? s.arcM <= arc + 0.001 : s.arcM >= arc - 0.001;
+            if (!behind || Math.abs(s.arcM - arc) < 0.5) return;
+            if (target === null || Math.abs(s.arcM - arc) < Math.abs(target.arcM - arc)) {
+              target = { arcM: s.arcM, stopIndex: si };
+            }
+          });
+          if (target && placed.every((q) => Math.abs(target.arcM - q.arcM) >= FLEET_MIN_GAP_M)) {
+            rec = {
+              ...t, arcM: target.arcM, dwelling: true, stopIndex: target.stopIndex,
+              retreating: true, delayS: Math.abs(arc - target.arcM) / avgSpeed,
+            };
+            break;
+          }
+        }
+        arc = Math.max(0, Math.min(route.lengthM, p.arcM - dir * FLEET_MIN_GAP_M));
+        delayS = Math.abs(arc - t.arcM) / avgSpeed;
+      }
+    }
+    if (!rec) rec = { ...t, arcM: arc, delayS };
+    placed.push(rec);
+    trains[t.index] = rec;
+  }
+  return trains;
+}
+
+/**
+ * Extra shuttle services of a route (session 22): vehicle types that
+ * share the line in the Java world (tram on the loop line, maglev on
+ * the express) as independent single-train shuttles. Their positions
+ * feed signal occupancy and the service-status form; they do not take
+ * part in the fleet conflict pass (documented approximation). Pure.
+ */
+function simulatedExtras(route, nowS) {
+  const out = [];
+  for (const svc of route.extraServices ?? []) {
+    for (const off of svc.offsetsS ?? [0]) {
+      out.push({ type: svc.type, ...shuttleState(route, nowS + off) });
+    }
+  }
+  return out;
+}
+
+/**
+ * Service seconds until the train in `state` next reaches stop
+ * `stopIndex`, following its shuttle cycle (0 when already dwelling
+ * there). Walks at most one full cycle. Pure.
+ */
+function arrivalEtaS(route, state, stopIndex) {
+  const target = route.stops[stopIndex].arcM;
+  if (state.dwelling && state.stopIndex === stopIndex) return 0;
+  const segs = state.segs;
+  const cur = segs[state.segIndex];
+  let eta = 0;
+  if (cur.type === "run") {
+    const total = Math.abs(cur.to - cur.from);
+    const ahead = cur.to > cur.from
+      ? (target >= state.arcM && target <= cur.to)
+      : (target <= state.arcM && target >= cur.to);
+    if (ahead) return total <= 0 ? 0 : cur.durS * Math.abs(target - state.arcM) / total;
+    eta += cur.durS - state.segElapsedS;
+  } else {
+    eta += cur.durS - state.segElapsedS;
+  }
+  for (let k = 1; k <= segs.length; k++) {
+    const s = segs[(state.segIndex + k) % segs.length];
+    if (s.type === "dwell") {
+      if (s.at === target) return eta;
+      eta += s.durS;
+    } else {
+      const lo = Math.min(s.from, s.to), hi = Math.max(s.from, s.to);
+      if (target >= lo && target <= hi) {
+        const total = Math.abs(s.to - s.from);
+        return eta + (total <= 0 ? 0 : s.durS * Math.abs(target - s.from) / total);
+      }
+      eta += s.durS;
+    }
+  }
+  return null;
+}
+
+/** Fleet train with the smallest ETA to a stop, or null. Pure. */
+function nextArrival(route, stopIndex, nowS) {
+  let best = null;
+  for (const t of simulatedFleet(route, nowS)) {
+    const eta = arrivalEtaS(route, t, stopIndex);
+    if (eta !== null && (best === null || eta < best.eta)) best = { eta, train: t };
+  }
+  return best;
+}
+
+/**
+ * Live status line for one stop, from the shuttle fleet. Mirrors the
+ * Java liveStatus stages (session 18): dwelling here, then
+ * "まもなく到着します" when the next arrival is within 10 service
+ * seconds, then the distance-based approach line within 150 m, then
+ * dwelling elsewhere. Pure.
+ */
+function liveStatusLine(route, stopIndex, nowS) {
+  const stop = route.stops[stopIndex];
+  const trains = simulatedFleet(route, nowS);
+  if (trains.length === 0) return `${stop.name}: 現在運行中の便はありません`;
+  if (trains.some((t) => t.dwelling && t.stopIndex === stopIndex)) return `${stop.name}: 停車中`;
+  const next = nextArrival(route, stopIndex, nowS);
+  if (next && next.eta <= 10) return `${stop.name}: まもなく到着します`;
+  if (next && Math.abs(stop.arcM - next.train.arcM) <= 150) {
+    return `${stop.name}: 列車接近中 約${Math.round(Math.abs(stop.arcM - next.train.arcM))}m`;
+  }
+  const dw = trains.find((t) => t.dwelling);
+  if (dw) return `${stop.name}: ${route.stops[dw.stopIndex].name} に停車中`;
+  return `${stop.name}: 通過済み（終点へ走行中）`;
+}
+
+/**
+ * Departure-board rows for one stop: the timetable rows, with
+ * " 遅延 +N min" appended to the first row when the train that will
+ * serve this stop next has lost at least one service minute to block
+ * conflicts (Java session 18 format; on-time trains get no suffix).
+ * Pure.
+ */
+function boardRows(route, stopIndex, nowS, count = 3) {
+  const rows = departureBoardLines(route, stopIndex, nowS, count);
+  const next = nextArrival(route, stopIndex, nowS);
+  const delayMin = next ? Math.floor(next.train.delayS / 60) : 0;
+  if (rows.length > 0 && delayMin >= 1) rows[0] += ` 遅延 +${delayMin} min`;
+  return rows;
+}
+
+/**
+ * Platform-door state line for one stop: open exactly when a fleet
+ * train is dwelling at this stop (its doors are open). Since session
+ * 22 the built station structures also carry physical glass-pane
+ * door panels driven by the same state (see updatePlatformDoors);
+ * this line remains the board's text representation. Pure.
+ */
+function platformDoorLine(route, stopIndex, nowS) {
+  const open = simulatedFleet(route, nowS).some((t) => t.dwelling && t.stopIndex === stopIndex);
+  return `ホームドア: ${open ? "開" : "閉"}`;
+}
+
+/**
+ * Transfer guidance lines for a station (Java session 13): for every
+ * other station shared by at least two rail routes serving this
+ * station, compare the next timetable departure on each such route
+ * and name the earliest. Pure.
+ */
+function transferGuidance(stationName, nowS) {
+  const railRoutes = Object.values(ROUTES).filter((r) => r.category === "rail");
+  const here = railRoutes.filter((r) => r.stops.some((s) => s.name === stationName));
+  if (here.length < 2) return [];
+  const lines = [];
+  const destNames = new Set();
+  for (const r of here) for (const s of r.stops) if (s.name !== stationName) destNames.add(s.name);
+  for (const dest of destNames) {
+    const options = [];
+    for (const r of here) {
+      const fromIdx = r.stops.findIndex((s) => s.name === stationName);
+      if (!r.stops.some((s) => s.name === dest)) continue;
+      const dep = nextDepartures(r.firstDepartureS, r.headwayS, r.stops[fromIdx].travelOffsetS, nowS, 1)[0];
+      if (dep !== undefined) options.push({ route: r, dep });
+    }
+    if (options.length < 2) continue;
+    options.sort((a, b) => a.dep - b.dep);
+    const mins = Math.floor((options[0].dep - nowS) / 60);
+    lines.push(`乗換案内: ${dest.replace(/ Station$/, "")} 行き次発は ${options[0].route.name} (${mins} min)`);
+  }
+  return lines;
+}
+
+// ---------------------------------------------------------------------------
+// Railway block signalling — direct port of the shared logic (Java
+// dev.ut.infra.SignalLogic / Rust ut-core `signal`). Blocks are stretches
+// of route arc length; occupancy derives from train head positions.
+// ---------------------------------------------------------------------------
+function uniformBlocks(prefix, lengthM, blockLengthM) {
+  const blocks = [];
+  if (lengthM <= 0 || blockLengthM <= 0) return blocks;
+  let i = 0;
+  for (let start = 0; start < lengthM; start += blockLengthM, i++) {
+    blocks.push({ id: `${prefix}-${i}`, startM: start, endM: Math.min(lengthM, start + blockLengthM) });
+  }
+  return blocks;
+}
+
+function blockOccupancy(blocks, trainPositionsM) {
+  return blocks.map((b) => trainPositionsM.some((p) => p >= b.startM && p < b.endM));
+}
+
+/** Aspect for a train about to enter block `index`: "RED"|"YELLOW"|"GREEN". */
+function aspectFor(index, occupied) {
+  if (index >= 0 && index < occupied.length && occupied[index]) return "RED";
+  if (index + 1 < occupied.length && occupied[index + 1]) return "YELLOW";
+  return "GREEN";
+}
+
+/** Signal status lines for a route, from the fleet + extra-service positions. */
+function signalLines(route, nowS) {
+  const blocks = uniformBlocks("ut-block", route.lengthM, 60);
+  const trains = simulatedFleet(route, nowS);
+  const extras = simulatedExtras(route, nowS);
+  const occupied = blockOccupancy(blocks, [...trains, ...extras].map((t) => t.arcM));
+  const aspectJa = { RED: "赤（停止）", YELLOW: "黄（注意）", GREEN: "青（進行）" };
+  return blocks.map((b, i) =>
+    `Signal ${i + 1} [${b.startM.toFixed(0)}–${b.endM.toFixed(0)}m): ${aspectJa[aspectFor(i, occupied)]}${occupied[i] ? "（列車在線）" : ""}`);
+}
+
+/** Service clock: world absolute time in seconds (20 ticks = 1 s). */
+function serviceNowS() {
+  return (typeof world.getAbsoluteTime === "function" ? world.getAbsoluteTime() : 0) / 20;
+}
+
+// ---------------------------------------------------------------------------
+// Block-based systems (session 22 ports). Java's insert session added
+// custom blocks (road / parking / charger) and a key item; Bedrock
+// has no stable-API way to ship matching custom blocks in this pack,
+// so vanilla stand-ins are used (documented approximation):
+//   road    = black_concrete   (asphalt)
+//   parking = cyan_concrete    (parking spot marker)
+//   charger = lightning_rod    (charging equipment)
+//   key     = tripwire_hook with "UT-KEY:<uuid>" lore
+// ---------------------------------------------------------------------------
+const UT_ROAD_BLOCK_ID = "minecraft:black_concrete";
+const UT_PARKING_BLOCK_ID = "minecraft:cyan_concrete";
+const UT_CHARGER_BLOCK_ID = "minecraft:lightning_rod";
+const KEY_ITEM_ID = "minecraft:tripwire_hook";
+const CHARGE_PER_SECOND = 0.04; // Java VehicleManager rate (full ~25 s)
+
+function blockTypeAt(dimension, x, y, z) {
+  try {
+    const b = dimension.getBlock({ x, y, z });
+    return b ? b.typeId : undefined;
+  } catch { return undefined; }
+}
+
+function isFluidId(id) {
+  return !!id && (id.includes("water") || id.includes("lava"));
+}
+
+function isSolidId(id) {
+  return !!id && id !== "minecraft:air" && !isFluidId(id);
+}
+
+/**
+ * Terrain sampling for one road step (Java session 15 port). Scans
+ * the target column from y+2 down to y-6: the first fluid surface
+ * blocks the step (vehicles do not enter water), the first solid
+ * surface becomes the new base height, and a surface rising more
+ * than 1 block above the current base is a wall (blocked). When no
+ * surface is found the height is kept. `blockAt(x, y, z)` returns a
+ * block type id or undefined (unknown / unloaded = keep scanning).
+ * Pure given blockAt.
+ */
+function roadStepTarget(blockAt, cellX, y, cellZ) {
+  const y0 = Math.floor(y);
+  for (let yy = y0 + 2; yy >= y0 - 6; yy--) {
+    const id = blockAt(cellX, yy, cellZ);
+    if (id === undefined) continue;
+    if (isFluidId(id)) return { blocked: true, reason: "fluid" };
+    if (isSolidId(id)) {
+      const top = yy + 1;
+      if (top - y > 1.0) return { blocked: true, reason: "wall" };
+      return { y: top };
+    }
+  }
+  return { y };
+}
+
+/**
+ * One tick of EV charging (Java VehicleManager.tryCharge port): the
+ * vehicle charges while stopped on a parking block with a charger
+ * block within 2 blocks horizontally. Pure given blockAt.
+ */
+function chargeStep(blockAt, v) {
+  const cx = Math.floor(v.position.x), cy = Math.floor(v.position.y), cz = Math.floor(v.position.z);
+  if (blockAt(cx, cy - 1, cz) !== UT_PARKING_BLOCK_ID) return { charging: false };
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (blockAt(cx + dx, cy + dy, cz + dz) === UT_CHARGER_BLOCK_ID) return { charging: true };
+      }
+    }
+  }
+  return { charging: false };
+}
+
+// ---------------------------------------------------------------------------
+// Vehicle keys (insert-session port). A key is a tripwire hook whose
+// lore carries "UT-KEY:<vehicle uuid>". A locked vehicle can only be
+// driven (via its control form — the only driving path on Bedrock)
+// by a player holding its key.
+// ---------------------------------------------------------------------------
+function keyLoreFor(uuid) {
+  return `UT-KEY:${uuid}`;
+}
+
+/** Pure: does an item list ({typeId, lore[]}) contain the key for uuid? */
+function hasKeyFor(items, uuid) {
+  return items.some((it) => it && it.typeId === KEY_ITEM_ID && Array.isArray(it.lore) &&
+    it.lore.some((l) => typeof l === "string" && l.includes(uuid)));
+}
+
+function playerKeyItems(player) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return [];
+    const out = [];
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (!it) continue;
+      let lore = [];
+      try { lore = it.getLore() ?? []; } catch { /* no lore */ }
+      out.push({ typeId: it.typeId, lore });
+    }
+    return out;
+  } catch { return []; }
+}
+
+function playerHasKey(player, uuid) {
+  return hasKeyFor(playerKeyItems(player), uuid);
+}
+
+function giveKey(player, v) {
+  try {
+    const inv = player.getComponent("minecraft:inventory")?.container;
+    if (!inv) return false;
+    const stack = new ItemStack(KEY_ITEM_ID, 1);
+    stack.nameTag = "UT Vehicle Key";
+    stack.setLore([keyLoreFor(v.uuid), DEFS[v.definitionId]?.displayName ?? v.definitionId]);
+    inv.addItem(stack);
+    return true;
+  } catch { return false; }
+}
+
+function notifyPlayer(playerId, msg) {
+  const p = world.getAllPlayers().find((pl) => pl.id === playerId);
+  if (p) p.sendMessage(msg);
+}
+
+// ---------------------------------------------------------------------------
+// Road autopilot (insert-session port of Java's RoadDriveManager).
+// Destinations are parking spots (cyan_concrete) found by scanning
+// around the vehicle. The route prefers the road network: A* over
+// road/parking cells, waypoints shifted one cell to the LEFT of the
+// direction of travel (left-hand traffic) where that cell is also
+// road. Without a road path the vehicle drives straight at the
+// target in Manhattan steps (movement is 90-degree block steps).
+// Terrain following / wall / water stops apply via stepVehicle.
+// ---------------------------------------------------------------------------
+function packCell(x, z) {
+  return `${x},${z}`;
+}
+
+function unpackCell(key) {
+  const [x, z] = key.split(",").map(Number);
+  return { x, z };
+}
+
+/** Road + parking cells in a box; a column counts once (topmost hit). */
+function scanRoadCells(blockAt, minX, maxX, minZ, maxZ, yRef) {
+  const cells = new Set();
+  for (let x = minX; x <= maxX; x++) {
+    for (let z = minZ; z <= maxZ; z++) {
+      for (let y = yRef + 6; y >= yRef - 10; y--) {
+        const id = blockAt(x, y, z);
+        if (id === UT_ROAD_BLOCK_ID || id === UT_PARKING_BLOCK_ID) {
+          cells.add(packCell(x, z));
+          break;
+        }
+      }
+    }
+  }
+  return cells;
+}
+
+/** Parking spot cells (topmost per column) within radius of pos. */
+function findParkingCells(blockAt, pos, radius) {
+  const out = [];
+  const cx = Math.floor(pos.x), cz = Math.floor(pos.z), cy = Math.floor(pos.y);
+  for (let x = cx - radius; x <= cx + radius; x++) {
+    for (let z = cz - radius; z <= cz + radius; z++) {
+      for (let y = cy + 10; y >= cy - 10; y--) {
+        if (blockAt(x, y, z) === UT_PARKING_BLOCK_ID) {
+          out.push({ x, z });
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** A* over a Set of "x,z" cells, 4-directional. Returns key array or null. Pure. */
+function astarCells(cells, startKey, goalKey) {
+  if (!cells.has(startKey) || !cells.has(goalKey)) return null;
+  if (startKey === goalKey) return [startKey];
+  const goal = unpackCell(goalKey);
+  const came = new Map();
+  const g = new Map([[startKey, 0]]);
+  const open = [{ key: startKey, f: 0 }];
+  const closed = new Set();
+  let iter = 0;
+  while (open.length > 0 && iter++ < 200000) {
+    let bi = 0;
+    for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
+    const cur = open.splice(bi, 1)[0].key;
+    if (cur === goalKey) {
+      const path = [cur];
+      let c = cur;
+      while (came.has(c)) { c = came.get(c); path.unshift(c); }
+      return path;
+    }
+    if (closed.has(cur)) continue;
+    closed.add(cur);
+    const { x, z } = unpackCell(cur);
+    const gc = g.get(cur) ?? Infinity;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nk = packCell(x + dx, z + dz);
+      if (!cells.has(nk)) continue;
+      const ng = gc + 1;
+      if (ng < (g.get(nk) ?? Infinity)) {
+        g.set(nk, ng);
+        came.set(nk, cur);
+        const n = unpackCell(nk);
+        open.push({ key: nk, f: ng + Math.abs(n.x - goal.x) + Math.abs(n.z - goal.z) });
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Convert an A* cell path to drive waypoints: direction-change
+ * points only, each intermediate point shifted one cell to the left
+ * of travel when that cell is also road (left-hand traffic). The
+ * final point is never shifted (it is the parking target). Pure.
+ */
+function leftLaneWaypoints(path, cells) {
+  const pts = path.map(unpackCell);
+  if (pts.length <= 2) return pts;
+  const simplified = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const pdx = Math.sign(pts[i].x - pts[i - 1].x), pdz = Math.sign(pts[i].z - pts[i - 1].z);
+    const ndx = Math.sign(pts[i + 1].x - pts[i].x), ndz = Math.sign(pts[i + 1].z - pts[i].z);
+    if (pdx !== ndx || pdz !== ndz) simplified.push(pts[i]);
+  }
+  simplified.push(pts[pts.length - 1]);
+  return simplified.map((p, i) => {
+    if (i === 0 || i === simplified.length - 1) return p;
+    // Left of the incoming segment direction (dx, dz) is (dz, -dx).
+    const prev = simplified[i - 1];
+    const dx = Math.sign(p.x - prev.x), dz = Math.sign(p.z - prev.z);
+    const lx = p.x + dz, lz = p.z - dx;
+    return cells.has(packCell(lx, lz)) ? { x: lx, z: lz } : p;
+  });
+}
+
+function nearestRoadCell(cells, x, z, maxDist) {
+  let best = null;
+  let bestSq = maxDist * maxDist;
+  for (const key of cells) {
+    const c = unpackCell(key);
+    const dx = c.x + 0.5 - x, dz = c.z + 0.5 - z;
+    const sq = dx * dx + dz * dz;
+    if (sq < bestSq) { bestSq = sq; best = key; }
+  }
+  return best;
+}
+
+function startAutoDrive(player, v) {
+  const dim = player.dimension;
+  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const parkings = findParkingCells(blockAt, v.position, 64);
+  if (parkings.length === 0) {
+    player.sendMessage("§c[UT] 64m以内に駐車スポット（シアンのコンクリート）が見つかりません");
+    return;
+  }
+  const manhattan = (a) => Math.abs(a.x - v.position.x) + Math.abs(a.z - v.position.z);
+  parkings.sort((a, b) => manhattan(a) - manhattan(b));
+  const target = parkings[0];
+  let minX = Math.min(Math.floor(v.position.x), target.x) - 28;
+  let maxX = Math.max(Math.floor(v.position.x), target.x) + 28;
+  let minZ = Math.min(Math.floor(v.position.z), target.z) - 28;
+  let maxZ = Math.max(Math.floor(v.position.z), target.z) + 28;
+  if (maxX - minX > 384) { minX = Math.floor(v.position.x) - 192; maxX = Math.floor(v.position.x) + 192; }
+  if (maxZ - minZ > 384) { minZ = Math.floor(v.position.z) - 192; maxZ = Math.floor(v.position.z) + 192; }
+  const cells = scanRoadCells(blockAt, minX, maxX, minZ, maxZ, Math.floor(v.position.y));
+  cells.add(packCell(target.x, target.z)); // the parking cell itself is drivable
+  const start = nearestRoadCell(cells, v.position.x, v.position.z, 64);
+  let waypoints = null;
+  if (start) {
+    const path = astarCells(cells, start, packCell(target.x, target.z));
+    if (path) waypoints = leftLaneWaypoints(path, cells);
+  }
+  const viaRoad = !!waypoints && waypoints.length > 1;
+  if (!waypoints) waypoints = [{ x: target.x, z: target.z }];
+  v.autoDrive = {
+    driverId: player.id, waypoints, wpIndex: 0,
+    label: `駐車スポット (${target.x}, ${target.z})`,
+    stuckTicks: 0, lastX: Math.floor(v.position.x), lastZ: Math.floor(v.position.z),
+  };
+  saveVehicle(v);
+  player.sendMessage(`§a[UT] 自動運転を開始しました: 駐車スポット (${target.x}, ${target.z})${viaRoad ? "（道路ブロック経由・左側通行）" : "（道路なし: 直行します）"}`);
+}
+
+function cancelAutoDrive(v, msg) {
+  const ad = v.autoDrive;
+  v.autoDrive = undefined;
+  v.throttle = 0;
+  v.brake = DEFS[v.definitionId]?.brake ?? 1;
+  saveVehicle(v);
+  if (ad && msg) notifyPlayer(ad.driverId, "§e[UT] " + msg);
+}
+
+/**
+ * Stop the unit that actually integrates physics for vehicle v: v
+ * itself, or the head of its consist when v is a follower (followers
+ * never integrate their own throttle — the head's step moves them).
+ * Called when the seat-0 driver gets out (control form or world
+ * leave): the form sets a PERSISTENT throttle, so without this the
+ * vehicle kept its last throttle and ran on driverless — the same
+ * unmanned-acceleration bug the Java edition found in session 21,
+ * present here too until this fix. Mirrors the Java VehicleManager
+ * disembark fix (throttle 0 + brake applied on the drive unit).
+ */
+function stopDriveUnit(v) {
+  let drive = v;
+  if (v.consistId && v.consistIndex > 0) {
+    drive = [...vehicles.values()].find(
+      (o) => o.consistId === v.consistId && o.consistIndex === 0) ?? v;
+  }
+  drive.throttle = 0;
+  drive.brake = DEFS[drive.definitionId]?.brake ?? 1;
+  saveVehicle(drive);
+}
+
+/** Per-tick autopilot control; writes throttle/yaw like a driver. */
+function tickAutoDrive(v) {
+  const def = DEFS[v.definitionId];
+  const ad = v.autoDrive;
+  if (!def || !ad) { v.autoDrive = undefined; return; }
+  const driverId = Object.keys(v.riders).find((pid) => v.riders[pid] === 0);
+  if (!driverId || driverId !== ad.driverId) {
+    cancelAutoDrive(v, "運転席を離れたため自動運転を終了しました");
+    return;
+  }
+  if (def.powerType === "battery" && v.energy <= 0) {
+    cancelAutoDrive(v, "バッテリー切れのため自動運転を終了しました");
+    return;
+  }
+  const cx = Math.floor(v.position.x), cz = Math.floor(v.position.z);
+  let wp = ad.waypoints[ad.wpIndex];
+  while (wp && cx === wp.x && cz === wp.z) { ad.wpIndex++; wp = ad.waypoints[ad.wpIndex]; }
+  if (!wp) {
+    v.throttle = 0;
+    v.brake = def.brake;
+    v.autoDrive = undefined;
+    saveVehicle(v);
+    notifyPlayer(ad.driverId, `§a[UT] 到着しました: ${ad.label}`);
+    return;
+  }
+  const dx = wp.x - cx, dz = wp.z - cz;
+  let yaw = v.yawSteps;
+  if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) yaw = dx > 0 ? 1 : 3;
+  else if (dz !== 0) yaw = dz > 0 ? 0 : 2;
+  if (yaw !== v.yawSteps) {
+    const dim = world.getDimension(v.dimensionId);
+    eraseVehicle(dim, v);
+    v.yawSteps = yaw;
+    drawVehicle(dim, v);
+  }
+  v.throttle = 0.6;
+  v.brake = 0;
+  if (ad.lastX === cx && ad.lastZ === cz) ad.stuckTicks++;
+  else { ad.stuckTicks = 0; ad.lastX = cx; ad.lastZ = cz; }
+  if (ad.stuckTicks > 120) {
+    cancelAutoDrive(v, "障害物で進行できないため自動運転を終了しました");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Session 5 additions: settings, per-player stores (notices /
+// messages), the SNS feed, surveyed landings (stuck recovery +
+// teleport hops), an unmanned waypoint driver shared by the taxi
+// system and vehicle summoning, the taxi system itself, and the
+// vehicle-chest storage data. Pure logic is kept separate from the
+// world-touching wrappers so the logic harness can test it.
+// ---------------------------------------------------------------------------
+
+// --- Settings (Java session 5 also moved settings into the GUI;
+// here the 設定 form edits this object). Stored as one small JSON.
+const DP_SETTINGS = "ut:settings";
+
+function loadSettings() {
+  try {
+    const raw = world.getDynamicProperty(DP_SETTINGS);
+    const s = raw ? JSON.parse(raw) : {};
+    return { tpMode: s.tpMode === true };
+  } catch { return { tpMode: false }; }
+}
+
+function saveSettings(s) {
+  world.setDynamicProperty(DP_SETTINGS, JSON.stringify({ tpMode: s.tpMode === true }));
+}
+
+/** Pure: settings copy with the teleport-mode flag set. */
+function settingsWithTpMode(settings, on) {
+  return { ...settings, tpMode: on === true };
+}
+
+// --- Player directory (id -> display name), for messages / SNS.
+const DP_PLAYERS = "ut:players";
+
+function loadPlayerDirectory() {
+  try {
+    const raw = world.getDynamicProperty(DP_PLAYERS);
+    return raw ? JSON.parse(raw) : {};
+  } catch { return {}; }
+}
+
+function rememberPlayer(player) {
+  try {
+    const dir = loadPlayerDirectory();
+    if (dir[player.id] !== player.name) {
+      dir[player.id] = player.name;
+      world.setDynamicProperty(DP_PLAYERS, JSON.stringify(dir));
+    }
+  } catch { /* directory is best-effort */ }
+}
+
+// --- Notices （お知らせ）: per-player list, newest last, cap 30.
+// Entries: { text, timeS, seen }. Opening the notices tab marks all
+// seen (the Java session-4 unread-badge behaviour).
+const NOTICE_CAP = 30;
+
+function loadNotices(playerId) {
+  try {
+    const raw = world.getDynamicProperty("ut:notices:" + playerId);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+function saveNotices(playerId, list) {
+  world.setDynamicProperty("ut:notices:" + playerId, JSON.stringify(list.slice(-NOTICE_CAP)));
+}
+
+/** Pure: list with a new unseen notice appended (capped). */
+function noticePush(list, text, timeS) {
+  return [...list, { text, timeS, seen: false }].slice(-NOTICE_CAP);
+}
+
+/** Pure: number of unseen notices. */
+function noticeUnread(list) {
+  return list.filter((n) => !n.seen).length;
+}
+
+/** Pure: copy of the list with every notice marked seen. */
+function noticeSeen(list) {
+  return list.map((n) => ({ ...n, seen: true }));
+}
+
+function pushNotice(playerId, text) {
+  saveNotices(playerId, noticePush(loadNotices(playerId), text, serviceNowS()));
+  notifyPlayer(playerId, "§b[UT] お知らせ: " + text);
+}
+
+// --- Messages: per-player inbox, cap 50. Entries:
+// { fromId, fromName, text, timeS, read }.
+const INBOX_CAP = 50;
+
+function loadInbox(playerId) {
+  try {
+    const raw = world.getDynamicProperty("ut:inbox:" + playerId);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+function saveInbox(playerId, list) {
+  world.setDynamicProperty("ut:inbox:" + playerId, JSON.stringify(list.slice(-INBOX_CAP)));
+}
+
+/** Pure: inbox with a message appended (capped). */
+function inboxPush(inbox, msg) {
+  return [...inbox, { ...msg, read: false }].slice(-INBOX_CAP);
+}
+
+/** Pure: number of unread messages. */
+function inboxUnread(inbox) {
+  return inbox.filter((m) => !m.read).length;
+}
+
+/** Pure: copy of the inbox with every message marked read. */
+function inboxSeen(inbox) {
+  return inbox.map((m) => ({ ...m, read: true }));
+}
+
+// --- SNS feed (session 5; semantics aligned to the final Java
+// design in the second pass — reports/session5-sns.md plus the
+// integration change that removed the Java history cap entirely).
+// Posts have an author (always the player object the form was
+// shown to — never anything the client supplies), a timestamp on
+// the service clock, and a set of liking player ids. Posts live in
+// chunked dynamic properties like vehicle states. Stored history
+// is UNLIMITED (the Java cap was abolished by user directive);
+// only the feed projection is windowed, to the newest 50 posts
+// (Java SnsService.MAX_FEED_SHOWN).
+const SNS_MAX_TEXT = 140;
+const SNS_FEED_LIMIT = 50;
+const SNS_POST_INTERVAL_S = 5;
+const DP_SNS_PREFIX = "ut:sns:";
+let snsCache = null;
+// Runtime-only last-post timestamps (playerId -> service seconds),
+// mirroring Java's runtime-only rate-limit map (never persisted).
+const snsLastPostAtS = new Map();
+
+function loadSnsPosts() {
+  if (snsCache) return snsCache;
+  const parts = world.getDynamicProperty(DP_SNS_PREFIX + "parts");
+  if (!parts) { snsCache = []; return snsCache; }
+  let json = "";
+  for (let i = 0; i < parts; i++) json += world.getDynamicProperty(DP_SNS_PREFIX + i) ?? "";
+  try { snsCache = JSON.parse(json); } catch { snsCache = []; }
+  return snsCache;
+}
+
+function saveSnsPosts() {
+  const json = JSON.stringify(snsCache ?? []);
+  const parts = Math.ceil(json.length / CHUNK) || 1;
+  for (let i = 0; i < parts; i++) {
+    world.setDynamicProperty(DP_SNS_PREFIX + i, json.slice(i * CHUNK, (i + 1) * CHUNK));
+  }
+  world.setDynamicProperty(DP_SNS_PREFIX + "parts", parts);
+}
+
+/**
+ * Pure: post body as Java stores it — trimmed, then truncated to
+ * SNS_MAX_TEXT characters. Whitespace-only input normalizes to ""
+ * (and is rejected by the caller, like Java).
+ */
+function snsNormalizeText(text) {
+  const t = String(text ?? "").trim();
+  return t.length > SNS_MAX_TEXT ? t.slice(0, SNS_MAX_TEXT) : t;
+}
+
+/** Pure: posts with a new post appended. History is unlimited. */
+function snsAddPost(posts, post) {
+  return [...posts, post];
+}
+
+/**
+ * Pure: seconds the player must still wait before posting again
+ * (Java SnsService: 1 post per SNS_POST_INTERVAL_S per player).
+ * 0 means posting is allowed. lastPostS may be undefined.
+ */
+function snsRateLimitWait(lastPostS, nowS) {
+  if (lastPostS === undefined || lastPostS === null) return 0;
+  const remaining = SNS_POST_INTERVAL_S - (nowS - lastPostS);
+  return remaining > 0 ? Math.ceil(remaining) : 0;
+}
+
+/**
+ * Pure: posts with postId removed — only when the post exists and
+ * playerId is its author (Java: author-only delete, enforced
+ * server-side; here the check lives in the data function itself,
+ * so no caller can delete someone else's post).
+ */
+function snsDeletePost(posts, postId, playerId) {
+  return posts.filter((p) => !(p.id === postId && p.authorId === playerId));
+}
+
+/** Pure: posts with playerId's like toggled on postId. */
+function snsToggleLike(posts, postId, playerId) {
+  return posts.map((p) => {
+    if (p.id !== postId) return p;
+    const likes = Array.isArray(p.likes) ? p.likes : [];
+    return { ...p, likes: likes.includes(playerId) ? likes.filter((x) => x !== playerId) : [...likes, playerId] };
+  });
+}
+
+/**
+ * Pure: newest-first timeline, at most `limit` posts (default:
+ * the 50-post feed window). Ties on the service-clock second keep
+ * insertion order reversed — Java orders by its monotonically
+ * increasing post id, which is insertion order.
+ */
+function snsTimeline(posts, limit = SNS_FEED_LIMIT) {
+  return posts
+    .map((p, i) => [p, i])
+    .sort((a, b) => (b[0].timeS - a[0].timeS) || (b[1] - a[1]))
+    .slice(0, limit)
+    .map(([p]) => p);
+}
+
+// --- Surveyed landings: stuck recovery + teleport hops.
+// A landing is valid when the vehicle's whole block pattern fits
+// (every pattern cell is air) and the centre column has solid
+// ground under the pattern base. blockAt returns a type id, or
+// undefined for unknown/unloaded (treated as NOT clear).
+function footprintClear(blockAt, def, cx, cy, cz, yawSteps) {
+  for (const [dx, dy, dz] of def.pattern) {
+    const [rx, rz] = rotate(dx, dz, yawSteps);
+    const id = blockAt(cx + rx, cy + dy, cz + rz);
+    if (id !== "minecraft:air") return false;
+  }
+  return isSolidId(blockAt(cx, cy - 1, cz));
+}
+
+/**
+ * Recovery landing search (Java sessions 3/4 escalation): straight
+ * up first (1..16 blocks), then widening rings (radius 2..24) using
+ * the road terrain sampler for the base height. Returns
+ * { x, y, z } (pattern-base position) or null. Pure given blockAt.
+ */
+function findRecoveryLanding(blockAt, def, pos, yawSteps) {
+  const cx = Math.floor(pos.x), cy = Math.floor(pos.y), cz = Math.floor(pos.z);
+  for (let dy = 1; dy <= 16; dy++) {
+    if (footprintClear(blockAt, def, cx, cy + dy, cz, yawSteps)) return { x: cx, y: cy + dy, z: cz };
+  }
+  for (let r = 2; r <= 24; r += 2) {
+    for (const [ox, oz] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [r, -r], [-r, r], [-r, -r]]) {
+      const nx = cx + ox, nz = cz + oz;
+      const res = roadStepTarget(blockAt, nx, cy, nz);
+      if (res.blocked) continue;
+      if (footprintClear(blockAt, def, nx, res.y, nz, yawSteps)) return { x: nx, y: res.y, z: nz };
+    }
+  }
+  return null;
+}
+
+/** Furthest teleport-hop distance (Java TeleportRescue: 48 m). */
+const TP_HOP_MAX_M = 48;
+
+/**
+ * One teleport hop toward a target (Java session 4 TeleportRescue):
+ * candidate landings at growing distances toward the target (3 m,
+ * then every 2 m, up to 48 m), each with lateral offsets
+ * 0/±2/±4/±8; the first surveyed landing STRICTLY closer to the
+ * target than the current position wins. Pure given blockAt.
+ */
+function findTeleportHop(blockAt, def, pos, yawSteps, target) {
+  const cx = Math.floor(pos.x), cy = Math.floor(pos.y), cz = Math.floor(pos.z);
+  const distNow = Math.hypot(target.x - (cx + 0.5), target.z - (cz + 0.5));
+  const ang = Math.atan2(target.z - (cz + 0.5), target.x - (cx + 0.5));
+  const ux = Math.cos(ang), uz = Math.sin(ang);
+  const px = -uz, pz = ux; // perpendicular
+  for (let d = 3; d <= TP_HOP_MAX_M; d += 2) {
+    for (const lat of [0, 2, -2, 4, -4, 8, -8]) {
+      const nx = Math.round(cx + ux * d + px * lat);
+      const nz = Math.round(cz + uz * d + pz * lat);
+      if (Math.hypot(target.x - (nx + 0.5), target.z - (nz + 0.5)) >= distNow) continue;
+      const res = roadStepTarget(blockAt, nx, cy, nz);
+      if (res.blocked) continue;
+      if (footprintClear(blockAt, def, nx, res.y, nz, yawSteps)) return { x: nx, y: res.y, z: nz };
+    }
+  }
+  return null;
+}
+
+/** Teleport a vehicle (and its consist) by a delta to a landing. */
+function applyVehicleTeleport(v, landing) {
+  const dim = world.getDimension(v.dimensionId);
+  const group = [v];
+  for (const o of vehicles.values()) {
+    if (o.consistId && o.consistId === v.consistId && o !== v) group.push(o);
+  }
+  const dx = landing.x - Math.floor(v.position.x);
+  const dy = landing.y - Math.floor(v.position.y);
+  const dz = landing.z - Math.floor(v.position.z);
+  for (const o of group) eraseVehicle(dim, o);
+  for (const o of group) {
+    o.position.x += dx; o.position.y += dy; o.position.z += dz;
+    o.speed = 0; o.stepAccumulator = 0; o.stuckSteps = 0;
+  }
+  for (const o of group) { drawVehicle(dim, o); saveVehicle(o); followRiders(o); }
+}
+
+/** Try one teleport hop toward a target; true when the vehicle moved. */
+function tryTeleportHop(v, target) {
+  const def = DEFS[v.definitionId];
+  if (!def) return false;
+  const dim = world.getDimension(v.dimensionId);
+  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const landing = findTeleportHop(blockAt, def, v.position, v.yawSteps, target);
+  if (!landing) return false;
+  applyVehicleTeleport(v, landing);
+  return true;
+}
+
+// --- Route planning shared by the taxi / summon drivers: the same
+// road-network preference as startAutoDrive (A* over road cells
+// with the left-lane offset), falling back to a direct target.
+function planDriveWaypoints(blockAt, fromPos, targetCell) {
+  const minX = Math.min(Math.floor(fromPos.x), targetCell.x) - 28;
+  const maxX = Math.max(Math.floor(fromPos.x), targetCell.x) + 28;
+  const minZ = Math.min(Math.floor(fromPos.z), targetCell.z) - 28;
+  const maxZ = Math.max(Math.floor(fromPos.z), targetCell.z) + 28;
+  const cells = scanRoadCells(blockAt,
+    Math.max(minX, Math.floor(fromPos.x) - 192), Math.min(maxX, Math.floor(fromPos.x) + 192),
+    Math.max(minZ, Math.floor(fromPos.z) - 192), Math.min(maxZ, Math.floor(fromPos.z) + 192),
+    Math.floor(fromPos.y));
+  cells.add(packCell(targetCell.x, targetCell.z));
+  const start = nearestRoadCell(cells, fromPos.x, fromPos.z, 64);
+  if (start) {
+    const path = astarCells(cells, start, packCell(targetCell.x, targetCell.z));
+    if (path) {
+      const wps = leftLaneWaypoints(path, cells);
+      if (wps.length > 1) return { waypoints: wps, viaRoad: true };
+    }
+  }
+  return { waypoints: [{ x: targetCell.x, z: targetCell.z }], viaRoad: false };
+}
+
+function newDriveState(waypoints, targetCell) {
+  return { waypoints, wpIndex: 0, stuckTicks: 0, lastX: null, lastZ: null, target: { x: targetCell.x, z: targetCell.z } };
+}
+
+/**
+ * One tick of the unmanned waypoint driver (taxi / summon). Sets
+ * throttle/yaw exactly like tickAutoDrive does for the manned
+ * autopilot. Returns "moving" | "arrived" | "stuck" (no progress
+ * for >120 ticks). Arrival is exact-cell: block steps cannot
+ * overshoot a waypoint (the Java session-4 overshoot class does
+ * not exist in this movement model).
+ */
+function tickUnmannedDrive(v, st) {
+  const def = DEFS[v.definitionId];
+  if (!def || !st) return "arrived";
+  const cx = Math.floor(v.position.x), cz = Math.floor(v.position.z);
+  let wp = st.waypoints[st.wpIndex];
+  while (wp && cx === wp.x && cz === wp.z) { st.wpIndex++; wp = st.waypoints[st.wpIndex]; }
+  if (!wp) {
+    v.throttle = 0;
+    v.brake = def.brake;
+    return "arrived";
+  }
+  const dx = wp.x - cx, dz = wp.z - cz;
+  let yaw = v.yawSteps;
+  if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) yaw = dx > 0 ? 1 : 3;
+  else if (dz !== 0) yaw = dz > 0 ? 0 : 2;
+  if (yaw !== v.yawSteps) {
+    const dim = world.getDimension(v.dimensionId);
+    eraseVehicle(dim, v);
+    v.yawSteps = yaw;
+    drawVehicle(dim, v);
+  }
+  v.throttle = 0.6;
+  v.brake = 0;
+  if (st.lastX === cx && st.lastZ === cz) st.stuckTicks++;
+  else { st.stuckTicks = 0; st.lastX = cx; st.lastZ = cz; }
+  return st.stuckTicks > 120 ? "stuck" : "moving";
+}
+
+// --- Taxi system (Java session 2 + bug-fix round, as simulation
+// logic). Phases: toPickup -> waitingPickup -> toDest -> unloading
+// -> returning -> (state cleared). The decision core is pure.
+const TAXI_WAIT_TIMEOUT_TICKS = 600; // 30 s, then the taxi returns
+
+/**
+ * Pure taxi phase transition. ev: { arrived, gaveUp, aboard,
+ * destSet, waitTicks, leftRide }. Returns the next phase, the same
+ * phase when nothing changes, or "done" (service finished).
+ */
+function nextTaxiPhase(taxi, ev) {
+  switch (taxi.phase) {
+    case "toPickup":
+      if (ev.gaveUp) return "returning";
+      return ev.arrived ? "waitingPickup" : "toPickup";
+    case "waitingPickup":
+      if (ev.aboard && ev.destSet) return "toDest";
+      if (ev.waitTicks > TAXI_WAIT_TIMEOUT_TICKS) return "returning";
+      return "waitingPickup";
+    case "toDest":
+      if (ev.leftRide) return "returning";
+      if (ev.arrived || ev.gaveUp) return "unloading";
+      return "toDest";
+    case "unloading":
+      return ev.aboard ? "unloading" : "returning";
+    case "returning":
+      return ev.arrived || ev.gaveUp ? "done" : "returning";
+    default:
+      return "done";
+  }
+}
+
+/**
+ * Pure: choose the return spot from parking cells
+ * [{ x, z, dist, hasCharger }] (any order): a charging spot wins
+ * over a plain one (Java charges while parked after returning);
+ * within the same class the nearest wins. Null when empty.
+ */
+function chooseReturnSpot(cells) {
+  if (!cells || cells.length === 0) return null;
+  const sorted = [...cells].sort((a, b) =>
+    (Number(b.hasCharger) - Number(a.hasCharger)) || (a.dist - b.dist));
+  return sorted[0];
+}
+
+/** Plan (or replan) the taxi's current drive leg toward a cell. */
+function planTaxiLeg(v, targetCell) {
+  const dim = world.getDimension(v.dimensionId);
+  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const { waypoints } = planDriveWaypoints(blockAt, v.position, targetCell);
+  v.taxi.drive = newDriveState(waypoints, targetCell);
+}
+
+/** Plan the return leg: nearest parking spot (charger preferred), else home. */
+function planTaxiReturn(v) {
+  const dim = world.getDimension(v.dimensionId);
+  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const cells = findParkingCells(blockAt, v.position, 64).map((c) => ({
+    x: c.x, z: c.z,
+    dist: Math.abs(c.x - v.position.x) + Math.abs(c.z - v.position.z),
+    hasCharger: chargeStep(blockAt, { position: { x: c.x + 0.5, y: v.position.y, z: c.z + 0.5 } }).charging,
+  }));
+  const spot = chooseReturnSpot(cells);
+  planTaxiLeg(v, spot ? { x: spot.x, z: spot.z } : { x: Math.floor(v.taxi.home.x), z: Math.floor(v.taxi.home.z) });
+}
+
+function playerCell(player) {
+  return { x: Math.floor(player.location.x), z: Math.floor(player.location.z) };
+}
+
+function tickTaxi(v) {
+  const t = v.taxi;
+  if (!t) return;
+  const def = DEFS[v.definitionId];
+  const passenger = world.getAllPlayers().find((p) => p.id === t.passengerId);
+  const aboard = v.riders[t.passengerId] !== undefined;
+  if (aboard) t.wasAboard = true;
+
+  // Flat battery: the service cannot continue (Java EV gate).
+  if (def.powerType === "battery" && v.energy <= 0 && t.phase !== "returning") {
+    pushNotice(t.passengerId, "タクシーがバッテリー切れのため運行を終了しました");
+    v.taxi = undefined;
+    v.throttle = 0; v.brake = def.brake;
+    saveVehicle(v);
+    return;
+  }
+
+  const ev = { arrived: false, gaveUp: false, aboard, destSet: !!t.dest, waitTicks: t.waitTicks ?? 0, leftRide: false };
+  if (t.phase === "toDest" && t.wasAboard && !aboard) ev.leftRide = true;
+
+  // Drive the current leg, replanning the pickup leg when the
+  // passenger has moved away from the planned target.
+  if (t.phase === "toPickup" || t.phase === "toDest" || t.phase === "returning") {
+    if (t.phase === "toPickup" && passenger) {
+      const cell = playerCell(passenger);
+      if (!t.drive || Math.abs(cell.x - t.drive.target.x) + Math.abs(cell.z - t.drive.target.z) >= 8) {
+        planTaxiLeg(v, cell);
+      }
+    }
+    if (!t.drive) { ev.gaveUp = true; }
+    else {
+      const status = tickUnmannedDrive(v, t.drive);
+      if (status === "arrived") ev.arrived = true;
+      else if (status === "stuck") {
+        const targetPos = t.phase === "toDest" && t.dest ? t.dest
+          : t.phase === "returning" ? t.drive.target
+          : passenger ? { x: passenger.location.x, z: passenger.location.z } : t.drive.target;
+        if (loadSettings().tpMode && tryTeleportHop(v, { x: targetPos.x + 0.5, z: targetPos.z + 0.5 })) {
+          t.drive = null; // replan from the landing next tick
+          pushNotice(t.passengerId, "タクシーが通行できない区間をテレポートで通過しました");
+        } else ev.gaveUp = true;
+      }
+    }
+  }
+  if (t.phase === "waitingPickup") t.waitTicks = (t.waitTicks ?? 0) + 1;
+
+  const next = nextTaxiPhase(t, ev);
+  if (next === t.phase) { saveVehicle(v); return; }
+  t.phase = next;
+  t.waitTicks = 0;
+  if (next === "done") {
+    v.taxi = undefined;
+    v.throttle = 0; v.brake = def.brake;
+    saveVehicle(v);
+    return;
+  }
+  if (next === "waitingPickup") {
+    v.throttle = 0; v.brake = def.brake;
+    pushNotice(t.passengerId, "タクシーが到着しました。乗車して、スマホで行き先を選んでください");
+  }
+  if (next === "toDest" && t.dest) planTaxiLeg(v, { x: t.dest.x, z: t.dest.z });
+  if (next === "unloading") {
+    v.throttle = 0; v.brake = def.brake;
+    pushNotice(t.passengerId, `目的地に到着しました: ${t.dest?.label ?? ""}`);
+  }
+  if (next === "returning") {
+    t.drive = null;
+    planTaxiReturn(v);
+  }
+  saveVehicle(v);
+}
+
+/** The taxi currently serving a player (as its passenger), if any. */
+function taxiServing(playerId) {
+  for (const v of vehicles.values()) {
+    if (v.taxi && v.taxi.passengerId === playerId) return v;
+  }
+  return undefined;
+}
+
+/**
+ * Dispatch the nearest idle taxi to the player; when the world has
+ * no idle taxi, one is placed nearby first (Java dispatches a fresh
+ * taxi when none is waiting — here it appears 12 blocks east, the
+ * documented Bedrock approximation).
+ */
+function dispatchTaxi(player) {
+  let best = null, bestD = Infinity;
+  for (const v of vehicles.values()) {
+    if (v.definitionId !== "ut:taxi" || v.taxi) continue;
+    const d = Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z);
+    if (d < bestD) { bestD = d; best = v; }
+  }
+  if (!best) {
+    best = spawnVehicle("ut:taxi",
+      { x: Math.floor(player.location.x) + 12, y: Math.floor(player.location.y), z: Math.floor(player.location.z) },
+      player.dimension);
+    if (!best) { player.sendMessage("§c[UT] タクシーを手配できませんでした"); return; }
+  }
+  if (best.energy <= 0.05) {
+    player.sendMessage("§c[UT] 近くのタクシーはバッテリー切れです");
+    return;
+  }
+  best.taxi = {
+    phase: "toPickup", passengerId: player.id,
+    home: { ...best.position }, dest: null, drive: null, waitTicks: 0, wasAboard: false,
+  };
+  saveVehicle(best);
+  player.sendMessage("§a[UT] タクシーを手配しました。迎えに向かっています");
+}
+
+/** Cancel the player's active taxi service (it returns by itself). */
+function cancelTaxiService(player) {
+  const v = taxiServing(player.id);
+  if (!v || !v.taxi) { player.sendMessage("§e[UT] 利用中のタクシーはありません"); return; }
+  v.taxi.phase = "returning";
+  v.taxi.drive = null;
+  planTaxiReturn(v);
+  saveVehicle(v);
+  player.sendMessage("§a[UT] タクシーをキャンセルしました（タクシーは駐車スポットへ戻ります）");
+}
+
+// --- Vehicle summoning (smartphone 車両管理）: an unmanned drive to
+// the owner, road vehicles only, same stuck/teleport behaviour.
+function tickSummon(v) {
+  const s = v.summon;
+  if (!s) return;
+  const player = world.getAllPlayers().find((p) => p.id === s.playerId);
+  if (!player) { v.summon = undefined; saveVehicle(v); return; }
+  const cell = playerCell(player);
+  if (!s.drive || Math.abs(cell.x - s.drive.target.x) + Math.abs(cell.z - s.drive.target.z) >= 8) {
+    const dim = world.getDimension(v.dimensionId);
+    const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+    const { waypoints } = planDriveWaypoints(blockAt, v.position, cell);
+    s.drive = newDriveState(waypoints, cell);
+  }
+  const status = tickUnmannedDrive(v, s.drive);
+  if (status === "arrived") {
+    v.summon = undefined;
+    saveVehicle(v);
+    pushNotice(s.playerId, "車両が到着しました");
+  } else if (status === "stuck") {
+    if (loadSettings().tpMode && tryTeleportHop(v, { x: player.location.x, z: player.location.z })) {
+      s.drive = null;
+    } else {
+      v.summon = undefined;
+      v.throttle = 0;
+      saveVehicle(v);
+      pushNotice(s.playerId, "車両の呼び寄せが障害物で中止されました");
+    }
+  }
+}
+
+// --- Vehicle chest equivalent (Java session 4): per-vehicle
+// storage data, 27 stacks of at most 64, persisted with the
+// vehicle state. Bedrock has no container screen for a data-only
+// vehicle, so transfers go through the control form (one stack
+// action per tap) — see bedrock/PARITY.md.
+const STORAGE_SLOTS = 27;
+const STACK_MAX = 64;
+
+/** Pure: add count of typeId into storage; returns the leftover. */
+function storageAdd(storage, typeId, count) {
+  let left = count;
+  for (const s of storage) {
+    if (left <= 0) break;
+    if (s.typeId === typeId && s.count < STACK_MAX) {
+      const move = Math.min(STACK_MAX - s.count, left);
+      s.count += move; left -= move;
+    }
+  }
+  while (left > 0 && storage.length < STORAGE_SLOTS) {
+    const move = Math.min(STACK_MAX, left);
+    storage.push({ typeId, count: move });
+    left -= move;
+  }
+  return left;
+}
+
+/** Pure: take up to count from storage[index]; returns the taken stack or null. */
+function storageTake(storage, index, count) {
+  const s = storage[index];
+  if (!s || count <= 0) return null;
+  const take = Math.min(s.count, count);
+  s.count -= take;
+  if (s.count <= 0) storage.splice(index, 1);
+  return { typeId: s.typeId, count: take };
+}
+
+// ---------------------------------------------------------------------------
+// Station structures + platform doors (Java session 14 port).
+// Bedrock route coordinates are world coordinates, so each station
+// gets a fixed-plan structure: platform with a yellow safety line,
+// benches, lamp posts, roof pillars and a slab roof, placed beside
+// the track (south side, +Z). Platform doors are physical glass-pane
+// panels on the platform edge: present = closed, removed = open
+// while a fleet/extra train dwells at the station. Building is an
+// explicit menu action (never automatic), and clearing removes only
+// cells still matching the plan.
+// ---------------------------------------------------------------------------
+const DP_STATIONS = "ut:stations_built";
+
+/** Pure: the structure plan for a station at pos ({x,y,z}). */
+function stationPlan(pos) {
+  const cells = [];
+  const B = "minecraft:stone_bricks", Y = "minecraft:yellow_concrete",
+    W = "minecraft:oak_planks", L = "minecraft:sea_lantern", S = "minecraft:stone_brick_slab";
+  for (let dx = -6; dx <= 5; dx++) {
+    for (let dz = 2; dz <= 4; dz++) {
+      cells.push([pos.x + dx, pos.y - 1, pos.z + dz, dz === 2 ? Y : B]);
+    }
+  }
+  cells.push([pos.x - 4, pos.y, pos.z + 3, W], [pos.x + 2, pos.y, pos.z + 3, W]); // benches
+  for (const lx of [-3, 3]) {
+    cells.push([pos.x + lx, pos.y, pos.z + 4, B], [pos.x + lx, pos.y + 1, pos.z + 4, L]); // lamp posts
+  }
+  for (const px of [-6, 5]) {
+    for (let dy = 0; dy <= 3; dy++) cells.push([pos.x + px, pos.y + dy, pos.z + 4, B]); // roof pillars
+  }
+  for (let dx = -7; dx <= 6; dx++) {
+    for (let dz = 1; dz <= 5; dz++) cells.push([pos.x + dx, pos.y + 4, pos.z + dz, S]); // roof
+  }
+  return cells;
+}
+
+/** Pure: platform-door panel cells (platform edge, 2 high). */
+function platformDoorCells(pos) {
+  const cells = [];
+  for (let dx = -5; dx <= 4; dx++) {
+    cells.push([pos.x + dx, pos.y, pos.z + 2, "minecraft:glass_pane"]);
+    cells.push([pos.x + dx, pos.y + 1, pos.z + 2, "minecraft:glass_pane"]);
+  }
+  return cells;
+}
+
+/**
+ * Unique stations across routes, with their serving routes. With
+ * railOnly, only rail stations are returned — station structures
+ * and platform doors are a rail feature (Java session 14), bus
+ * stops get no structure.
+ */
+function uniqueStations(railOnly = false) {
+  const map = new Map();
+  for (const route of Object.values(ROUTES)) {
+    if (railOnly && route.category !== "rail") continue;
+    route.stops.forEach((s, si) => {
+      if (!map.has(s.name)) map.set(s.name, { name: s.name, pos: s.pos, serves: [] });
+      map.get(s.name).serves.push({ route, stopIndex: si });
+    });
+  }
+  return [...map.values()];
+}
+
+function stationDoorsOpen(st, nowS) {
+  return st.serves.some(({ route, stopIndex }) =>
+    simulatedFleet(route, nowS).some((t) => t.dwelling && t.stopIndex === stopIndex) ||
+    simulatedExtras(route, nowS).some((t) => t.dwelling && t.stopIndex === stopIndex));
+}
+
+function buildStations(dimension) {
+  let placed = 0;
+  for (const st of uniqueStations(true)) {
+    for (const [x, y, z, id] of stationPlan(st.pos)) {
+      try {
+        const b = dimension.getBlock({ x, y, z });
+        if (b) { b.setType(id); placed++; }
+      } catch { /* chunk not loaded: skip cell */ }
+    }
+  }
+  world.setDynamicProperty(DP_STATIONS, true);
+  updatePlatformDoors(dimension);
+  return placed;
+}
+
+function clearStations(dimension) {
+  let removed = 0;
+  for (const st of uniqueStations(true)) {
+    for (const [x, y, z, id] of [...stationPlan(st.pos), ...platformDoorCells(st.pos)]) {
+      try {
+        const b = dimension.getBlock({ x, y, z });
+        if (b && b.typeId === id) { b.setType("minecraft:air"); removed++; }
+      } catch { /* chunk not loaded: skip cell */ }
+    }
+  }
+  world.setDynamicProperty(DP_STATIONS, false);
+  return removed;
+}
+
+function updatePlatformDoors(dimension) {
+  if (!world.getDynamicProperty(DP_STATIONS)) return;
+  const dim = dimension ?? world.getDimension("minecraft:overworld");
+  const nowS = serviceNowS();
+  for (const st of uniqueStations(true)) {
+    const open = stationDoorsOpen(st, nowS);
+    for (const [x, y, z] of platformDoorCells(st.pos)) {
+      try {
+        const b = dim.getBlock({ x, y, z });
+        if (b) b.setType(open ? "minecraft:air" : "minecraft:glass_pane");
+      } catch { /* chunk not loaded: skip cell */ }
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Player interaction: use a stick to open the transport menu. (Scripts
+// cannot register real slash commands without extra manifest machinery,
+// so all management goes through forms.)
+// ---------------------------------------------------------------------------
+world.afterEvents.itemUse.subscribe((ev) => {
+  const player = ev.source;
+  if (!player || ev.itemStack?.typeId !== "minecraft:stick") return;
+  openMainForm(player);
+});
+
+world.afterEvents.playerSpawn.subscribe((ev) => {
+  rememberPlayer(ev.player);
+  if (!ev.initialSpawn) return;
+  ev.player.sendMessage("§b[UT]§r ULTIMATE TRANSPORTATION loaded. Use a stick to open the transport menu. Vehicles are data + blocks — no entities.");
+});
+
+world.afterEvents.playerLeave.subscribe((ev) => {
+  // A player leaving the world is a rider who got out: drop their
+  // seat everywhere, and if they were driving, stop the drive unit —
+  // otherwise the vehicle keeps their last throttle and runs on
+  // driverless (same fix as the control form's alight button).
+  for (const v of vehicles.values()) {
+    if (v.riders[ev.playerId] === undefined) continue;
+    const wasDriver = v.riders[ev.playerId] === 0;
+    delete v.riders[ev.playerId];
+    if (wasDriver) stopDriveUnit(v);
+    saveVehicle(v);
+  }
+});
+
+function nearestVehicle(player, maxDist) {
+  let best;
+  let bestD = maxDist;
+  for (const v of vehicles.values()) {
+    const d = Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z);
+    if (d < bestD) { bestD = d; best = v; }
+  }
+  return best;
+}
+
+async function openMainForm(player) {
+  const form = new ActionFormData()
+    .title("ULTIMATE TRANSPORTATION")
+    .body("エンティティを使わない交通システム。車両はデータ+ブロックで表現されます。")
+    .button("車両をスポーン")
+    .button("近くの車両を操作")
+    .button("車両一覧")
+    .button("発車案内（全駅・路線別・乗換案内つき）")
+    .button("信号現示（鉄道路線）")
+    .button("運行状況（複数列車シミュレーション）")
+    .button("スマートフォン")
+    .button("設定")
+    .button("駅構造物を建築（全駅）")
+    .button("駅構造物を解体（全駅）");
+  const res = await form.show(player);
+  if (res.canceled) return;
+  if (res.selection === 0) return openSpawnForm(player);
+  if (res.selection === 1) {
+    const v = nearestVehicle(player, 24);
+    if (!v) { player.sendMessage("§c[UT] 24m以内に車両がありません"); return; }
+    return openControlForm(player, v);
+  }
+  if (res.selection === 2) {
+    const lines = [...vehicles.values()].map(
+      (v) => `- ${DEFS[v.definitionId]?.displayName ?? v.definitionId} (${v.uuid}) speed=${v.speed.toFixed(1)}m/s`);
+    player.sendMessage("§b[UT] 車両一覧§r\n" + (lines.join("\n") || "(なし)"));
+  }
+  if (res.selection === 3) {
+    // Station-centric board (Java session 13 layout): per station, a
+    // section per serving route with board rows (incl. delay), the
+    // live status line and the platform-door state, then transfer
+    // guidance at shared stations.
+    const nowS = serviceNowS();
+    const lines = [];
+    const stationNames = [...new Set(Object.values(ROUTES).flatMap((r) => r.stops.map((s) => s.name)))];
+    for (const name of stationNames) {
+      lines.push(`— ${name} —`);
+      for (const route of Object.values(ROUTES)) {
+        const si = route.stops.findIndex((s) => s.name === name);
+        if (si < 0) continue;
+        lines.push(`[${route.name}]`);
+        lines.push(...boardRows(route, si, nowS, 2));
+        lines.push("  " + liveStatusLine(route, si, nowS));
+        lines.push("  " + platformDoorLine(route, si, nowS));
+      }
+      lines.push(...transferGuidance(name, nowS));
+    }
+    player.sendMessage("§b[UT] 発車案内§r\n" + lines.join("\n"));
+  }
+  if (res.selection === 4) {
+    const nowS = serviceNowS();
+    const lines = [];
+    for (const route of Object.values(ROUTES)) {
+      if (route.category !== "rail") continue;
+      lines.push(`— ${route.name} —`);
+      lines.push(...signalLines(route, nowS));
+    }
+    player.sendMessage("§b[UT] 信号現示（フリートシミュレーションの位置から算出）§r\n" + lines.join("\n"));
+  }
+  if (res.selection === 5) {
+    const nowS = serviceNowS();
+    const lines = [];
+    for (const route of Object.values(ROUTES)) {
+      const trains = simulatedFleet(route, nowS);
+      trains.forEach((t, i) => {
+        lines.push(`${route.name} 列車${i + 1}: 起点から ${t.arcM.toFixed(0)}m` +
+          `${t.dwelling ? `、${route.stops[t.stopIndex].name} に${t.retreating ? "退避" : ""}停車中` : ""}` +
+          `${t.delayS >= 60 ? `（遅延 +${Math.floor(t.delayS / 60)} min）` : ""}`);
+      });
+      for (const ex of simulatedExtras(route, nowS)) {
+        lines.push(`${route.name} ${DEFS[ex.type]?.displayName ?? ex.type}: 起点から ${ex.arcM.toFixed(0)}m` +
+          `${ex.dwelling ? `、${route.stops[ex.stopIndex].name} に停車中` : ""}（追加シミュレーション）`);
+      }
+    }
+    player.sendMessage("§b[UT] 運行状況（複数列車シミュレーション）§r\n" + lines.join("\n"));
+  }
+  if (res.selection === 6) return openPhoneForm(player);
+  if (res.selection === 7) return openSettingsForm(player);
+  if (res.selection === 8) {
+    const placed = buildStations(player.dimension);
+    player.sendMessage(`§a[UT] 駅構造物を建築しました（${placed} ブロック）。ホームドアは列車の停車に連動します`);
+  }
+  if (res.selection === 9) {
+    const removed = clearStations(player.dimension);
+    player.sendMessage(`§a[UT] 駅構造物を解体しました（${removed} ブロック）`);
+  }
+}
+
+async function openSpawnForm(player) {
+  const ids = Object.keys(DEFS);
+  const form = new ActionFormData().title("車両スポーン").body("生成する車両を選んでください（ブロックで描画されます。フェリーは水面の高さで使ってください）");
+  for (const id of ids) form.button(DEFS[id].displayName);
+  const res = await form.show(player);
+  if (res.canceled) return;
+  const defId = ids[res.selection];
+  const loc = {
+    x: Math.floor(player.location.x),
+    y: Math.floor(player.location.y),
+    z: Math.floor(player.location.z) + 4,
+  };
+  const v = spawnVehicle(defId, loc, player.dimension);
+  if (v) player.sendMessage(`§a[UT] ${DEFS[defId].displayName} を生成しました (${v.uuid})`);
+}
+
+async function openControlForm(player, v) {
+  const def = DEFS[v.definitionId];
+  // Vehicle-key gate (insert-session port): a locked vehicle can
+  // only be operated by the holder of its key. All Bedrock driving
+  // goes through this form, so the gate lives here.
+  if (v.locked && !playerHasKey(player, v.uuid)) {
+    const lockForm = new ActionFormData()
+      .title(def.displayName)
+      .body("この車両は施錠されています。操作するには対応する鍵（UT Vehicle Key）が必要です。")
+      .button("閉じる");
+    await lockForm.show(player);
+    return;
+  }
+  const riderCount = Object.keys(v.riders).length;
+  const consistInfo = v.consistId ? `\n編成: ${v.consistId} の ${v.consistIndex + 1} 両目` : "";
+  const mySeat = v.riders[player.id];
+  const seatInfo = mySeat !== undefined ? `\nあなたの座席: ${def.seats[mySeat]?.name ?? mySeat}` : "";
+  const actions = [];
+  const add = (label, run) => actions.push({ label, run });
+  // Manual driving input cancels the road autopilot (Java behaviour).
+  const manual = () => { v.autoDrive = undefined; };
+  add("加速", () => { manual(); v.throttle = Math.min(1, v.throttle + 0.25); v.brake = 0; });
+  add("減速", () => { manual(); v.throttle = Math.max(-1, v.throttle - 0.25); });
+  add("停止", () => { manual(); v.throttle = 0; v.brake = def.brake; });
+  add("右を向く", () => { eraseVehicle(player.dimension, v); v.yawSteps += 1; drawVehicle(player.dimension, v); });
+  add("左を向く", () => { eraseVehicle(player.dimension, v); v.yawSteps -= 1; drawVehicle(player.dimension, v); });
+  if (def.category === "air") {
+    add("上昇（1ブロック）", () => moveVehicleY(v, 1));
+    add("下降（1ブロック）", () => moveVehicleY(v, -1));
+  }
+  add("ドア開閉", () => { v.doorsOpen = !v.doorsOpen; });
+  add("ライト切替", () => { v.lightsOn = !v.lightsOn; });
+  add("収納を開く", () => { openChestForm(player, v); });
+  add(mySeat !== undefined ? "降車" : "乗車", () => {
+    if (v.riders[player.id] !== undefined) {
+      const wasDriver = v.riders[player.id] === 0;
+      delete v.riders[player.id];
+      // The driver got out: stop the drive unit so the vehicle does
+      // not keep the driver's last throttle (see stopDriveUnit).
+      if (wasDriver) stopDriveUnit(v);
+      player.sendMessage("§a[UT] 降車しました");
+    } else {
+      const seat = firstFreeSeat(v);
+      if (seat < 0) { player.sendMessage("§c[UT] 空席がありません"); return; }
+      v.riders[player.id] = seat;
+      followRiders(v);
+      player.sendMessage(`§a[UT] ${def.seats[seat].name} 席に乗車しました`);
+    }
+  });
+  if (def.couplable && !v.consistId) {
+    add("連結（近くの列車）", () => {
+      // Couple all couplable vehicles within 30 m into one consist.
+      const cars = [...vehicles.values()]
+        .filter((o) => DEFS[o.definitionId]?.couplable &&
+          Math.hypot(o.position.x - v.position.x, o.position.z - v.position.z) < 30)
+        .sort((a, b) => b.position.z - a.position.z);
+      if (cars.length >= 2) {
+        const cid = "consist-" + nextUuid();
+        cars.forEach((c, i) => { c.consistId = cid; c.consistIndex = i; saveVehicle(c); });
+        player.sendMessage(`§a[UT] ${cars.length}両を連結しました`);
+      } else player.sendMessage("§c[UT] 連結できる車両が近くに2両以上ありません");
+    });
+  }
+  if (v.consistId) {
+    add("連結を解除", () => {
+      for (const o of vehicles.values()) {
+        if (o.consistId === v.consistId) { o.consistId = undefined; o.consistIndex = 0; saveVehicle(o); }
+      }
+      player.sendMessage("§a[UT] 連結を解除しました");
+    });
+  }
+  // Vehicle key (insert-session port).
+  if (!playerHasKey(player, v.uuid)) {
+    add("鍵を発行", () => {
+      if (giveKey(player, v)) player.sendMessage("§a[UT] この車両の鍵を発行しました");
+      else player.sendMessage("§c[UT] 鍵の発行に失敗しました");
+    });
+  }
+  if (!v.locked) {
+    add("施錠", () => {
+      // Issue a key first so the owner is never locked out.
+      if (!playerHasKey(player, v.uuid)) giveKey(player, v);
+      v.locked = true;
+      player.sendMessage("§a[UT] 施錠しました（鍵を持つ人だけが操作できます）");
+    });
+  } else {
+    add("解錠", () => { v.locked = false; player.sendMessage("§a[UT] 解錠しました"); });
+  }
+  // Road autopilot (insert-session port): drive to the nearest
+  // parking spot, preferring the road-block network.
+  if (def.category === "road") {
+    if (v.autoDrive) {
+      add("自動運転を停止", () => cancelAutoDrive(v, "自動運転を停止しました"));
+    } else {
+      add("自動運転: 近くの駐車スポットへ", () => {
+        if (v.riders[player.id] !== 0) {
+          player.sendMessage("§c[UT] 自動運転は運転席に座ってから開始してください");
+          return;
+        }
+        startAutoDrive(player, v);
+      });
+    }
+  }
+  add("削除", () => { removeVehicle(v); player.sendMessage("§a[UT] 車両を削除しました"); });
+
+  const batteryInfo = def.powerType === "battery" ? `\nバッテリー: ${Math.round((v.energy ?? 1) * 100)}%` : "";
+  const lockInfo = `\n施錠: ${v.locked ? "ロック中" : "解除"}`;
+  const form = new ActionFormData()
+    .title(def.displayName)
+    .body(`速度: ${v.speed.toFixed(1)} / ${def.maxSpeed} m/s\n位置: ${Math.floor(v.position.x)}, ${Math.floor(v.position.y)}, ${Math.floor(v.position.z)}\nドア: ${v.doorsOpen ? "開" : "閉"} / ライト: ${v.lightsOn ? "ON" : "OFF"}${batteryInfo}${lockInfo}\n乗車中: ${riderCount} / ${def.seats.length} 席${consistInfo}${seatInfo}`);
+  for (const a of actions) form.button(a.label);
+  const res = await form.show(player);
+  if (res.canceled) return;
+  const action = actions[res.selection];
+  if (!action) return;
+  action.run();
+  if (vehicles.has(v.uuid)) saveVehicle(v);
+}
+
+// ---------------------------------------------------------------------------
+// Smartphone forms (session 5; Java sessions 2-4 feature set as
+// script forms). The Java phone is an item with screens; here the
+// same feature set hangs off the main menu's スマートフォン entry.
+// ---------------------------------------------------------------------------
+async function openPhoneForm(player) {
+  const notices = noticeUnread(loadNotices(player.id));
+  const unread = inboxUnread(loadInbox(player.id));
+  const form = new ActionFormData()
+    .title("スマートフォン")
+    .body("アプリを選んでください")
+    .button("タクシー")
+    .button("車両管理")
+    .button(notices > 0 ? `お知らせ（未読 ${notices}）` : "お知らせ")
+    .button(unread > 0 ? `メッセージ（未読 ${unread}）` : "メッセージ")
+    .button("SNS")
+    .button("ブラウザについて")
+    .button("戻る");
+  const res = await form.show(player);
+  if (res.canceled) return;
+  if (res.selection === 0) return openPhoneTaxiForm(player);
+  if (res.selection === 1) return openPhoneVehiclesForm(player);
+  if (res.selection === 2) return openPhoneNoticesForm(player);
+  if (res.selection === 3) return openPhoneMessagesForm(player);
+  if (res.selection === 4) return openSnsForm(player);
+  if (res.selection === 5) {
+    const info = new ActionFormData()
+      .title("ブラウザについて")
+      .body("Bedrock 版にはブラウザアプリはありません。\n\nJava 版のスマホ内ブラウザ（Web表示＋テキストブラウザ）は、ゲーム内から HTTP 通信する手段が Realms 対応の安定 API に存在しないため移植できません（server-net は Realms で無効）。Web の閲覧はゲーム外のブラウザをご利用ください。")
+      .button("戻る");
+    await info.show(player);
+    return openPhoneForm(player);
+  }
+}
+
+async function openPhoneTaxiForm(player) {
+  const v = taxiServing(player.id);
+  if (!v || !v.taxi) {
+    const form = new ActionFormData()
+      .title("タクシー")
+      .body("タクシーを呼びます（近くの空車が迎えに来ます。空車がなければ近くに手配されます）")
+      .button("タクシーを呼ぶ")
+      .button("戻る");
+    const res = await form.show(player);
+    if (res.canceled) return;
+    if (res.selection === 0) dispatchTaxi(player);
+    return;
+  }
+  const phaseJa = {
+    toPickup: "迎えに向かっています", waitingPickup: "到着しました（乗車してください）",
+    toDest: "目的地へ走行中", unloading: "到着しました", returning: "帰投中",
+  }[v.taxi.phase] ?? v.taxi.phase;
+  const form = new ActionFormData()
+    .title("タクシー")
+    .body(`状態: ${phaseJa}\n行き先: ${v.taxi.dest ? v.taxi.dest.label : "（未設定）"}\nバッテリー: ${Math.round((v.energy ?? 1) * 100)}%`)
+    .button("行き先: 最寄りの駐車スポット")
+    .button("行き先: 駅から選ぶ")
+    .button("行き先: 座標を入力")
+    .button("タクシーをキャンセル")
+    .button("戻る");
+  const res = await form.show(player);
+  if (res.canceled) return;
+  if (res.selection === 0) {
+    const blockAt = (x, y, z) => blockTypeAt(player.dimension, x, y, z);
+    const cells = findParkingCells(blockAt, player.location, 64);
+    if (cells.length === 0) { player.sendMessage("§c[UT] 64m以内に駐車スポットがありません"); return; }
+    cells.sort((a, b) =>
+      (Math.abs(a.x - player.location.x) + Math.abs(a.z - player.location.z)) -
+      (Math.abs(b.x - player.location.x) + Math.abs(b.z - player.location.z)));
+    setTaxiDest(player, v, { x: cells[0].x, z: cells[0].z, label: `駐車スポット (${cells[0].x}, ${cells[0].z})` });
+  }
+  if (res.selection === 1) {
+    const stations = uniqueStations();
+    const sf = new ActionFormData().title("行き先の駅").body("駅を選んでください");
+    for (const st of stations) sf.button(st.name);
+    const sr = await sf.show(player);
+    if (sr.canceled) return;
+    const st = stations[sr.selection];
+    if (st) setTaxiDest(player, v, { x: Math.floor(st.pos.x), z: Math.floor(st.pos.z), label: st.name });
+  }
+  if (res.selection === 2) {
+    const mf = new ModalFormData()
+      .title("座標で行き先を指定")
+      .textField("X 座標", "例: 120")
+      .textField("Z 座標", "例: -45");
+    const mr = await mf.show(player);
+    if (mr.canceled) return;
+    const x = parseInt(mr.formValues[0], 10);
+    const z = parseInt(mr.formValues[1], 10);
+    if (Number.isNaN(x) || Number.isNaN(z)) { player.sendMessage("§c[UT] 座標は整数で入力してください"); return; }
+    setTaxiDest(player, v, { x, z, label: `座標 (${x}, ${z})` });
+  }
+  if (res.selection === 3) cancelTaxiService(player);
+}
+
+function setTaxiDest(player, v, dest) {
+  if (!v.taxi) return;
+  v.taxi.dest = dest;
+  // Already aboard with no destination: start the ride now.
+  if (v.taxi.phase === "waitingPickup" && v.riders[player.id] !== undefined) {
+    v.taxi.phase = "toDest";
+    planTaxiLeg(v, { x: dest.x, z: dest.z });
+  }
+  saveVehicle(v);
+  player.sendMessage(`§a[UT] 行き先を設定しました: ${dest.label}`);
+}
+
+async function openPhoneVehiclesForm(player) {
+  const mine = [...vehicles.values()]
+    .filter((v) => !v.locked || playerHasKey(player, v.uuid))
+    .sort((a, b) =>
+      Math.hypot(a.position.x - player.location.x, a.position.z - player.location.z) -
+      Math.hypot(b.position.x - player.location.x, b.position.z - player.location.z))
+    .slice(0, 12);
+  if (mine.length === 0) {
+    player.sendMessage("§e[UT] 管理できる車両がありません（施錠中の車両は鍵が必要です）");
+    return;
+  }
+  const form = new ActionFormData().title("車両管理").body("車両を選んでください");
+  for (const v of mine) {
+    const def = DEFS[v.definitionId];
+    const d = Math.round(Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z));
+    const batt = def?.powerType === "battery" ? ` ・ バッテリー${Math.round((v.energy ?? 1) * 100)}%` : "";
+    form.button(`${def?.displayName ?? v.definitionId} — ${d}m${batt} ・ ${v.locked ? "施錠中" : "解錠中"}`);
+  }
+  const res = await form.show(player);
+  if (res.canceled) return;
+  const v = mine[res.selection];
+  if (!v) return;
+  const def = DEFS[v.definitionId];
+  const sub = new ActionFormData()
+    .title(def?.displayName ?? v.definitionId)
+    .body(`位置: ${Math.floor(v.position.x)}, ${Math.floor(v.position.y)}, ${Math.floor(v.position.z)}\n収納: ${(v.storage ?? []).length} スタック`)
+    .button(def?.category === "road" ? "呼び寄せる（自動運転）" : "呼び寄せは道路車両のみ")
+    .button(v.locked ? "解錠" : "施錠")
+    .button("収納を開く")
+    .button("戻る");
+  const sr = await sub.show(player);
+  if (sr.canceled) return;
+  if (sr.selection === 0) {
+    if (def?.category !== "road") { player.sendMessage("§c[UT] 呼び寄せは道路車両のみ対応です"); return; }
+    if (Object.keys(v.riders).length > 0) { player.sendMessage("§c[UT] 乗車中の車両は呼び寄せできません"); return; }
+    if (v.taxi) { player.sendMessage("§c[UT] 運行中のタクシーは呼び寄せできません"); return; }
+    v.summon = { playerId: player.id, drive: null };
+    saveVehicle(v);
+    player.sendMessage("§a[UT] 車両を呼び寄せています");
+  }
+  if (sr.selection === 1) {
+    if (!v.locked && !playerHasKey(player, v.uuid)) giveKey(player, v);
+    v.locked = !v.locked;
+    saveVehicle(v);
+    player.sendMessage(`§a[UT] ${v.locked ? "施錠" : "解錠"}しました`);
+  }
+  if (sr.selection === 2) return openChestForm(player, v);
+}
+
+async function openPhoneNoticesForm(player) {
+  const list = loadNotices(player.id);
+  const lines = [...list].reverse().slice(0, 15)
+    .map((n) => `・${n.text}`).join("\n");
+  const form = new ActionFormData()
+    .title("お知らせ")
+    .body(lines || "お知らせはありません")
+    .button("戻る");
+  saveNotices(player.id, noticeSeen(list)); // opening the tab marks all seen
+  await form.show(player);
+}
+
+async function openPhoneMessagesForm(player) {
+  const inbox = loadInbox(player.id);
+  const lines = [...inbox].reverse().slice(0, 15)
+    .map((m) => `${m.fromName}: ${m.text}`).join("\n");
+  const form = new ActionFormData()
+    .title("メッセージ")
+    .body(lines || "メッセージはありません")
+    .button("メッセージを送る")
+    .button("戻る");
+  saveInbox(player.id, inboxSeen(inbox));
+  const res = await form.show(player);
+  if (res.canceled || res.selection !== 0) return;
+  const dir = loadPlayerDirectory();
+  const others = Object.entries(dir).filter(([id]) => id !== player.id);
+  if (others.length === 0) { player.sendMessage("§e[UT] 送信先のプレイヤーがまだいません"); return; }
+  const pf = new ActionFormData().title("送信先").body("プレイヤーを選んでください");
+  for (const [, name] of others) pf.button(name);
+  const pr = await pf.show(player);
+  if (pr.canceled) return;
+  const [toId, toName] = others[pr.selection];
+  const mf = new ModalFormData()
+    .title(`${toName} へのメッセージ`)
+    .textField("本文", "メッセージを入力");
+  const mr = await mf.show(player);
+  if (mr.canceled) return;
+  const text = String(mr.formValues[0] ?? "").trim();
+  if (!text) { player.sendMessage("§c[UT] 本文が空です"); return; }
+  saveInbox(toId, inboxPush(loadInbox(toId),
+    { fromId: player.id, fromName: player.name, text, timeS: serviceNowS() }));
+  pushNotice(toId, `${player.name} からメッセージが届きました`);
+  player.sendMessage(`§a[UT] ${toName} にメッセージを送りました`);
+}
+
+// --- SNS forms (session 5; second pass aligned to the final Java
+// semantics): timeline (newest 50) with like buttons, posting with
+// the 5-second rate limit, and author-only deletion. Tapping your
+// own post opens a small action form (like / delete / back);
+// tapping someone else's post toggles your like directly. The
+// author of a post is always the player object this form was
+// shown to — Bedrock forms run server-side, so there is no
+// client-supplied author to distrust (Java takes it from the
+// connection the same way).
+async function openSnsForm(player) {
+  const posts = snsTimeline(loadSnsPosts());
+  const form = new ActionFormData()
+    .title("SNS")
+    .body(posts.length === 0 ? "まだ投稿がありません" : "タイムライン（新しい順・タップで いいね 切替、自分の投稿はタップで削除も可）")
+    .button("投稿する");
+  for (const p of posts) {
+    const liked = (p.likes ?? []).includes(player.id);
+    const text = p.text.length > 40 ? p.text.slice(0, 40) + "…" : p.text;
+    form.button(`${liked ? "♥" : "♡"} ${(p.likes ?? []).length} ${p.authorName}: ${text}`);
+  }
+  const res = await form.show(player);
+  if (res.canceled) return;
+  if (res.selection === 0) {
+    const mf = new ModalFormData()
+      .title("SNSに投稿")
+      .textField("本文（140文字まで）", "いま何してる？");
+    const mr = await mf.show(player);
+    if (mr.canceled) return;
+    const text = snsNormalizeText(mr.formValues[0]);
+    if (!text) { player.sendMessage("§c[UT] 投稿が空です"); return; }
+    const nowS = serviceNowS();
+    const wait = snsRateLimitWait(snsLastPostAtS.get(player.id), nowS);
+    if (wait > 0) {
+      player.sendMessage(`§c[UT] 投稿が早すぎます。あと${wait}秒待ってください`);
+      return;
+    }
+    snsCache = snsAddPost(loadSnsPosts(), {
+      id: nextUuid(), authorId: player.id, authorName: player.name,
+      text, timeS: nowS, likes: [],
+    });
+    snsLastPostAtS.set(player.id, nowS);
+    saveSnsPosts();
+    player.sendMessage("§a[UT] 投稿しました");
+    return openSnsForm(player);
+  }
+  const post = posts[res.selection - 1];
+  if (!post) return;
+  if (post.authorId !== player.id) {
+    snsCache = snsToggleLike(loadSnsPosts(), post.id, player.id);
+    saveSnsPosts();
+    return openSnsForm(player);
+  }
+  // Own post: choose like toggle or delete (Java shows both
+  // actions on your own posts; deletion is author-only).
+  const liked = (post.likes ?? []).includes(player.id);
+  const sub = new ActionFormData()
+    .title("自分の投稿")
+    .body(`${post.authorName}: ${post.text}`)
+    .button(liked ? "♥ いいねを取り消す" : "♡ いいね")
+    .button("この投稿を削除")
+    .button("戻る");
+  const sr = await sub.show(player);
+  if (sr.canceled || sr.selection === 2) return openSnsForm(player);
+  if (sr.selection === 0) {
+    snsCache = snsToggleLike(loadSnsPosts(), post.id, player.id);
+    saveSnsPosts();
+    return openSnsForm(player);
+  }
+  if (sr.selection === 1) {
+    const current = loadSnsPosts().find((p) => p.id === post.id);
+    if (current && current.authorId !== player.id) {
+      player.sendMessage("§c[UT] 自分の投稿だけ削除できます");
+      return openSnsForm(player);
+    }
+    snsCache = snsDeletePost(loadSnsPosts(), post.id, player.id);
+    saveSnsPosts();
+    player.sendMessage("§a[UT] 投稿を削除しました");
+    return openSnsForm(player);
+  }
+}
+
+// --- Settings form (session 5): the teleport mode toggle.
+async function openSettingsForm(player) {
+  const s = loadSettings();
+  const mf = new ModalFormData()
+    .title("設定")
+    .toggle("自動運転テレポートモード（通れない区間をテレポートで通過）", s.tpMode);
+  const res = await mf.show(player);
+  if (res.canceled) return;
+  const next = settingsWithTpMode(s, res.formValues[0] === true);
+  saveSettings(next);
+  player.sendMessage(`§a[UT] テレポートモードを ${next.tpMode ? "ON" : "OFF"} にしました`);
+}
+
+// --- Vehicle chest form (session 5): form-based item transfer
+// against the vehicle's storage data. One stack action per tap.
+async function openChestForm(player, v) {
+  if (!Array.isArray(v.storage)) v.storage = [];
+  const def = DEFS[v.definitionId];
+  const inv = player.getComponent("minecraft:inventory")?.container;
+  const lines = v.storage.length === 0
+    ? "収納は空です"
+    : v.storage.map((s, i) => `${i + 1}. ${s.typeId.replace("minecraft:", "")} x${s.count}`).join("\n");
+  const form = new ActionFormData()
+    .title(`車両収納（${def?.displayName ?? v.definitionId}）`)
+    .body(lines)
+    .button("アイテムを預ける")
+    .button("アイテムを取り出す")
+    .button("戻る");
+  const res = await form.show(player);
+  if (res.canceled) return;
+  if (res.selection === 2) return;
+  if (!inv) { player.sendMessage("§c[UT] インベントリにアクセスできません"); return; }
+  if (res.selection === 0) {
+    // Deposit: pick one of the player's stacks.
+    const slots = [];
+    for (let i = 0; i < inv.size; i++) {
+      const it = inv.getItem(i);
+      if (it) slots.push({ slot: i, typeId: it.typeId, count: it.amount });
+    }
+    if (slots.length === 0) { player.sendMessage("§e[UT] 預けられるアイテムがありません"); return; }
+    const df = new ActionFormData().title("預けるアイテム").body("スタックごと預けます");
+    for (const s of slots) df.button(`${s.typeId.replace("minecraft:", "")} x${s.count}`);
+    const dr = await df.show(player);
+    if (dr.canceled) return;
+    const pick = slots[dr.selection];
+    if (!pick) return;
+    const leftover = storageAdd(v.storage, pick.typeId, pick.count);
+    const moved = pick.count - leftover;
+    if (moved <= 0) { player.sendMessage("§c[UT] 収納がいっぱいです"); return; }
+    inv.setItem(pick.slot, leftover > 0 ? new ItemStack(pick.typeId, leftover) : undefined);
+    saveVehicle(v);
+    player.sendMessage(`§a[UT] ${pick.typeId.replace("minecraft:", "")} x${moved} を預けました`);
+    return openChestForm(player, v);
+  }
+  if (res.selection === 1) {
+    if (v.storage.length === 0) { player.sendMessage("§e[UT] 収納は空です"); return; }
+    const wf = new ActionFormData().title("取り出すアイテム").body("スタックごと取り出します");
+    v.storage.forEach((s) => wf.button(`${s.typeId.replace("minecraft:", "")} x${s.count}`));
+    const wr = await wf.show(player);
+    if (wr.canceled) return;
+    const idx = wr.selection;
+    const stack = v.storage[idx];
+    if (!stack) return;
+    const leftoverItem = inv.addItem(new ItemStack(stack.typeId, stack.count));
+    const added = stack.count - (leftoverItem ? leftoverItem.amount : 0);
+    if (added <= 0) { player.sendMessage("§c[UT] インベントリがいっぱいです"); return; }
+    storageTake(v.storage, idx, added);
+    saveVehicle(v);
+    player.sendMessage(`§a[UT] ${stack.typeId.replace("minecraft:", "")} x${added} を取り出しました`);
+    return openChestForm(player, v);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Restore persisted vehicles on script load.
+// ---------------------------------------------------------------------------
+system.run(() => {
+  for (const uuid of loadIndex()) {
+    const v = loadVehicle(uuid);
+    if (v) {
+      // Saves from pack <= 0.3.0 have no EV / key / autopilot fields.
+      if (v.energy === undefined) v.energy = 1;
+      if (v.locked === undefined) v.locked = false;
+      v.autoDrive = undefined; // autopilot never resumes across loads
+      // Saves from pack <= 0.4.0 have no session-5 fields. Taxi and
+      // summon drives are transient: a taxi restored mid-ride simply
+      // becomes idle again (documented approximation).
+      if (v.stuckSteps === undefined) v.stuckSteps = 0;
+      if (!Array.isArray(v.storage)) v.storage = [];
+      v.taxi = undefined;
+      v.summon = undefined;
+      vehicles.set(v.uuid, v);
+    }
+  }
+  world.sendMessage(`§b[UT]§r restored ${vehicles.size} vehicle(s) from dynamic properties.`);
+});
