@@ -1,0 +1,9 @@
+[package]
+name = "ut-horizon-adapter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ut-core = { path = "../ut-core" }
+ut-render = { path = "../ut-render" }
