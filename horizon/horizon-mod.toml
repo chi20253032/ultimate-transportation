@@ -1,0 +1,30 @@
+# ULTIMATE TRANSPORTATION — Horizon native mod manifest (skeleton)
+#
+# Shape checked against the public mod documentation on 2026-11-19
+# (https://arismoko.github.io/horizon/reference/manifest.html):
+# top-level `id` / `name` / `version` / `api`, plus a `[native]` or
+# `[wasm]` table. Unknown fields are REFUSED by the loader, so this file
+# carries only documented fields.
+#
+# STATUS: not loadable as-is — the `[native]` table requires the exact
+# Horizon and horizon-mixins commit hashes of the target build, which are
+# packaging-time values (placeholders below). Loading inside a real
+# Horizon build is UNVERIFIED.
+
+id = "ultimate_transportation"
+name = "ULTIMATE TRANSPORTATION"
+version = "0.1.0"
+api = "0.2"
+description = "Integrated rail/road/air/water transportation with zero game entities: vehicles are pure data, rendered through the mod API rendering hooks."
+authors = ["ULTIMATE TRANSPORTATION project"]
+license = "MIT"
+
+# Native code mod: the launcher compiles the crate at the package root
+# (Cargo.toml + src/) against the pinned prebuilt game. The same Rust
+# sources can instead ship as a sandboxed mod.wasm by replacing this
+# table with a `[wasm]` table; a package is [native] or [wasm], never
+# both. The transport core (ut-core) is platform independent either way.
+[native]
+game = "26.3"
+horizon = "0000000000000000000000000000000000000000" # TODO(packaging): exact Horizon commit, 40 lowercase hex
+mixins = "0000000000000000000000000000000000000000" # TODO(packaging): exact horizon-mixins commit, 40 lowercase hex
