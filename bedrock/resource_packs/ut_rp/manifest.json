@@ -1,0 +1,36 @@
+{
+  "format_version": 2,
+  "header": {
+    "description": "ULTIMATE TRANSPORTATION resource pack. Uses vanilla block textures only; no custom entities are defined anywhere in this pack.",
+    "min_engine_version": [
+      1,
+      21,
+      80
+    ],
+    "name": "UT Resource Pack",
+    "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000101",
+    "version": [
+      0,
+        5,
+        1
+    ]
+  },
+  "metadata": {
+    "authors": [
+      "ULTIMATE TRANSPORTATION project"
+    ],
+    "license": "MIT"
+  },
+  "modules": [
+    {
+      "description": "Resources module",
+      "type": "resources",
+      "uuid": "7d3b1a2e-4c5f-4a01-9e01-000000000102",
+      "version": [
+        0,
+        5,
+        1
+      ]
+    }
+  ]
+}
