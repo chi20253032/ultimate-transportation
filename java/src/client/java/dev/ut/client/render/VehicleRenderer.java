@@ -806,19 +806,44 @@ public final class VehicleRenderer {
             }
         }
         // Instrument panel + glareshield (top below the pilot's eye line).
+        // Local +z is the nose, so the pilot (seat z=1.2) faces the
+        // panel's REAR face at z=1.87. Root cause of the long-standing
+        // "gauge plates never photograph" issue (2026-12-15): the sloped
+        // face plate sat at z=2.17 and the gauge plates at z=2.31, i.e.
+        // on the nose side of the opaque panel box (z 1.87..2.17) and
+        // behind the glareshield (z 1.87..2.25, y 1.87..1.93) from the
+        // pilot's eye (~y=2.42, z=1.2) — fully occluded. The earlier
+        // "move plates forward z 2.15 -> 2.31" attempt moved them
+        // further behind the panel. The face plate and gauges therefore
+        // belong on the rear face, at z < 1.87.
         box(buffer, entry, 0, 1.62, 2.02, 1.66, 0.5, 0.3, 0x2B2F36);
         box(buffer, entry, 0, 1.90, 2.06, 1.66, 0.06, 0.38, TRIM);
-        boxT(buffer, entry, 0, 1.68, 2.17, 1.58, 0.44, 0.05, 0x14161A, 1f, -16);
-        double[][] gauges = {{-0.58, 0x9FD8FF}, {-0.30, 0x9FD8FF}, {0.02, 0xE8E8E8},
-                {0.34, 0x9FD8FF}, {0.60, 0xFFB300}};
+        // Sloped face plate on the pilot side: top leaning toward the
+        // nose (+z, pitch +12 in boxT's X-rotation) so the faces tilt
+        // up toward the pilot's eye. Its top tip embeds in the panel
+        // box; the visible surface stays rear of z=1.87.
+        boxT(buffer, entry, 0, 1.63, 1.855, 1.58, 0.48, 0.04, 0x14161A, 1f, 12);
+        // Two rows of gauges on that plate. Centres are the plate
+        // centre offset along the plate's up vector (0, cos12, sin12)
+        // and its rear normal (0, sin12, -cos12): main row up +0.09,
+        // lower row up -0.13; bezel/face/needle step out along the
+        // normal so nothing is coplanar with the plate or panel.
+        // Main row top (y~1.83) stays below the glareshield (y>=1.87),
+        // and the lower row clears the yokes' sightline from the eye.
+        double[][] gauges = {{-0.60, 0x9FD8FF}, {-0.30, 0x9FD8FF}, {0.0, 0xE8E8E8},
+                {0.30, 0x9FD8FF}, {0.60, 0xFFB300}};
         for (double[] g : gauges) {
-            // Polish-session note: in close-up cockpit screenshots the
-            // gauge faces are not distinctly visible (the panel, yokes
-            // and throttle next to them photograph fine). Moving the
-            // plates forward (z 2.15 -> 2.31, size 0.17 -> 0.19) did not
-            // change that; the cause (panel plate / windshield glass
-            // overlap) was not definitively identified. See TESTS.md.
-            box(buffer, entry, g[0], 1.85, 2.31, 0.19, 0.19, 0.02, (int) g[1]);
+            boxT(buffer, entry, g[0], 1.723, 1.852, 0.26, 0.26, 0.03, 0x0E1013, 1f, 12);
+            boxT(buffer, entry, g[0], 1.727, 1.830, 0.21, 0.21, 0.025, (int) g[1], 1f, 12);
+            boxT(buffer, entry, g[0], 1.731, 1.814, 0.03, 0.15, 0.015, 0x14161A, 1f, 12);
+            boxT(buffer, entry, g[0], 1.727, 1.810, 0.06, 0.06, 0.015, 0x0E1013, 1f, 12);
+        }
+        double[][] lowerGauges = {{-0.60, 0x2AFF5A}, {-0.30, 0xE8E8E8}, {0.0, 0x9FD8FF},
+                {0.30, 0xE8E8E8}, {0.60, 0xE53935}};
+        for (double[] g : lowerGauges) {
+            boxT(buffer, entry, g[0], 1.508, 1.806, 0.17, 0.17, 0.03, 0x0E1013, 1f, 12);
+            boxT(buffer, entry, g[0], 1.512, 1.784, 0.13, 0.13, 0.025, (int) g[1], 1f, 12);
+            boxT(buffer, entry, g[0], 1.516, 1.768, 0.02, 0.09, 0.015, 0x14161A, 1f, 12);
         }
         // Dual control yokes.
         for (double sx : new double[]{-0.3, 0.3}) {
