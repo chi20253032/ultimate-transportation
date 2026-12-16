@@ -41,6 +41,17 @@ import java.util.UUID;
  *     passenger as its bookkeeping driver. While aboard a taxi the
  *     passenger cannot drive or reconfigure the vehicle (enforced
  *     server-side in the input/action receivers).
+ *  Pickup-leg robustness (2026-12-15 improvement, item 6): the
+ *  pickup target is not frozen at call time. If the caller moves
+ *  more than {@link #RETARGET_MIN_MOVE_M} from the target while the
+ *  taxi is en route (or walks far away from a waiting taxi), the
+ *  taxi is re-dispatched to the caller's current position. Boarding
+ *  while the taxi is still approaching completes the pickup instead
+ *  of cancelling the session, and a progress watchdog re-dispatches
+ *  a pickup whose drive ended without a callback or made no
+ *  progress, so a session can no longer sit in TO_PICKUP forever.
+ *  The phone status line shows the live distance / rough ETA.
+ *
  *  4. When the caller gets out (after a ride or mid-ride), the
  *     session ends and the taxi drives ITSELF back: to the nearest
  *     reachable parking block, or — when no parking block can be
@@ -65,6 +76,16 @@ public class TaxiService {
     private static final long RETURN_TIMEOUT_MS = 300_000;
     /** Radius of the supplementary parking-block scan (see below). */
     private static final int PARKING_SCAN_RADIUS = 160;
+    /** Caller moved this far from the pickup target: re-dispatch. */
+    static final double RETARGET_MIN_MOVE_M = 12.0;
+    /** Do not re-plan the pickup more often than this. */
+    static final long RETARGET_COOLDOWN_MS = 5_000;
+    /** Caller this far from a waiting taxi: it follows (re-dispatch). */
+    static final double WAITING_FOLLOW_DIST_M = 24.0;
+    /** No pickup progress (taxi moved < 2 m) for this long: restart. */
+    static final long PICKUP_STUCK_MS = 120_000;
+    /** Watchdog re-dispatch budget before the taxi gives up/returns. */
+    static final int MAX_PICKUP_RESTARTS = 3;
 
     private enum Phase {TO_PICKUP, WAITING, IN_SERVICE, RETURNING}
 
@@ -98,6 +119,20 @@ public class TaxiService {
         boolean returnViaHome;
         /** When the return phase began (safety timeout). */
         long returnSinceMs;
+        /** Current pickup target (updated when re-dispatched). */
+        Vec3d pickupTarget;
+        /** Last pickup (re)dispatch time, for the cooldown. */
+        long lastDispatchMs;
+        /** How many times the pickup was re-targeted to a moved caller. */
+        int retargets;
+        /** Watchdog: where the taxi last demonstrably made progress. */
+        Vec3d progressPos;
+        /** Watchdog: when it last made progress. */
+        long progressSinceMs;
+        /** Watchdog re-dispatches used for this pickup. */
+        int pickupRestarts;
+        /** True once the caller was told a stranger boarded. */
+        boolean strangerNotified;
 
         Session(UUID taxiUuid, UUID callerUuid) {
             this.taxiUuid = taxiUuid;
@@ -134,6 +169,12 @@ public class TaxiService {
         }
         ServerWorld world = server.getOverworld();
         if (world == null) return "タクシーを呼べません（ワールドが見つかりません）";
+        if (player.getEntityWorld() != world) {
+            // Taxis drive in the overworld; dispatching to the same
+            // coordinates in another dimension would send the taxi
+            // to a place the caller is not.
+            return "タクシーはオーバーワールドでのみ呼べます。";
+        }
 
         VehicleState taxi = nearestFreeTaxi(player.getEntityPos());
         boolean spawnedHere = false;
@@ -159,33 +200,25 @@ public class TaxiService {
         // The return trip's fallback target: where this taxi was
         // when it was dispatched (for a fresh spawn, the spawn spot).
         session.homePos = taxi.position;
-        // Try the player's exact position first, then nearby offsets —
-        // the planner refuses a target the vehicle cannot physically
-        // reach (e.g. the player is standing on a roof).
-        List<Vec3d> targets = new ArrayList<>();
-        Vec3d p = player.getEntityPos();
-        targets.add(p);
-        targets.add(p.add(4, 0, 0));
-        targets.add(p.add(-4, 0, 0));
-        targets.add(p.add(0, 0, 4));
-        targets.add(p.add(0, 0, -4));
-        String lastResult = "";
-        for (Vec3d target : targets) {
-            RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
-                    "タクシー呼び出し地点", target, false, false);
-            final VehicleState t = taxi;
-            lastResult = RemoteDriveManager.INSTANCE.start(server, taxi, dest, me,
-                    (success, message) -> onPickupDone(server, t.uuid, success, message));
-            if ("出発しました".equals(lastResult)) {
-                byCaller.put(me, session);
-                byTaxi.put(taxi.uuid, session);
-                String msg = spawnedHere
-                        ? "タクシーを手配しました。あなたの場所へ向かっています。"
-                        : "タクシーがあなたの場所へ向かっています。";
-                NotifyLog.push(me, msg);
-                return msg;
-            }
+        session.progressPos = taxi.position;
+        session.progressSinceMs = System.currentTimeMillis();
+        // Register before dispatching so the completion callback
+        // (and the tick watchdog) can always find the session.
+        byCaller.put(me, session);
+        byTaxi.put(taxi.uuid, session);
+        String lastResult = tryDispatchPickup(server, session, taxi,
+                player.getEntityPos());
+        if (lastResult == null) {
+            double dist = taxi.position.distanceTo(player.getEntityPos());
+            String msg = (spawnedHere
+                    ? "タクシーを手配しました。あなたの場所へ向かっています。"
+                    : "タクシーがあなたの場所へ向かっています。")
+                    + String.format("（距離 約%.0fm、到着まで約%d秒）",
+                            dist, etaSeconds(dist));
+            NotifyLog.push(me, msg);
+            return msg;
         }
+        removeSession(session);
         if (spawnedHere) {
             // The freshly spawned taxi cannot reach the player at all;
             // do not leave a stranded taxi behind.
@@ -194,6 +227,65 @@ public class TaxiService {
         String msg = "タクシーが到着できません: " + lastResult;
         NotifyLog.push(me, msg);
         return msg;
+    }
+
+    /**
+     * Start (or restart) the pickup drive toward {@code around}:
+     * the exact spot first, then nearby offsets — the planner
+     * refuses a target the vehicle cannot physically reach (e.g.
+     * the player is standing on a roof). Returns null on success,
+     * else the planner's last refusal message. Caller must have
+     * cancelled any previous remote drive for this taxi.
+     */
+    private String tryDispatchPickup(MinecraftServer server, Session s,
+                                     VehicleState taxi, Vec3d around) {
+        List<Vec3d> targets = new ArrayList<>();
+        targets.add(around);
+        targets.add(around.add(4, 0, 0));
+        targets.add(around.add(-4, 0, 0));
+        targets.add(around.add(0, 0, 4));
+        targets.add(around.add(0, 0, -4));
+        String lastResult = "";
+        for (Vec3d target : targets) {
+            RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
+                    "タクシー呼び出し地点", target, false, false);
+            final UUID taxiUuid = taxi.uuid;
+            lastResult = RemoteDriveManager.INSTANCE.start(server, taxi, dest,
+                    s.callerUuid,
+                    (success, message) -> onPickupDone(server, taxiUuid, success, message));
+            if ("出発しました".equals(lastResult)) {
+                s.pickupTarget = target;
+                s.lastDispatchMs = System.currentTimeMillis();
+                s.phase = Phase.TO_PICKUP;
+                s.phaseSinceMs = s.lastDispatchMs;
+                taxi.doorsOpen = false;
+                return null;
+            }
+        }
+        return lastResult;
+    }
+
+    /** Rough pickup ETA. Remote cruise is 9 m/s on roads, 6.5 off,
+     *  but measured end-to-end pickup average (2026-12-15 E2E:
+     *  60.1 m in 23.9 s incl. turn-around and approach slowdown)
+     *  was ~2.5 m/s, so 3 m/s is the honest divisor shown to the
+     *  caller. Pure, for the numeric harness. */
+    static int etaSeconds(double distanceM) {
+        return Math.max(1, (int) Math.ceil(distanceM / 3.0));
+    }
+
+    /** Pure re-target decision (numeric harness): the caller moved
+     *  far enough from the frozen target, the taxi is not already
+     *  about to arrive, and the re-plan cooldown has elapsed. */
+    static boolean shouldRetarget(double callerMovedM, double taxiToCallerM,
+                                  long sinceLastDispatchMs) {
+        return callerMovedM > RETARGET_MIN_MOVE_M
+                && taxiToCallerM > 8.0
+                && sinceLastDispatchMs >= RETARGET_COOLDOWN_MS;
+    }
+
+    static double horizontalDist(Vec3d a, Vec3d b) {
+        return Math.hypot(a.x - b.x, a.z - b.z);
     }
 
     /** Cancel this player's pending pickup (en route or waiting). */
@@ -214,8 +306,33 @@ public class TaxiService {
                               boolean success, String message) {
         Session s = byTaxi.get(taxiUuid);
         if (s == null) return;
+        // A stale callback (e.g. from a drive superseded by a
+        // re-target) must not disturb a later phase.
+        if (s.phase != Phase.TO_PICKUP) return;
         VehicleState taxi = VehicleManager.INSTANCE.get(taxiUuid);
         ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+        if (taxi != null && taxi.riders.containsKey(s.callerUuid)) {
+            // The caller boarded while the taxi was still
+            // approaching (the remote drive ends on any boarding).
+            // That IS the pickup completing — previously this fell
+            // into the failure branch and deleted the session, so
+            // the destination list / H-key start stopped working.
+            completePickupBoarded(server, s, taxi);
+            return;
+        }
+        if (!success && taxi != null && !taxi.riders.isEmpty()) {
+            // A stranger boarded the approaching taxi. Keep the
+            // session: the tick watchdog re-dispatches the pickup
+            // once the taxi is empty again.
+            if (!s.strangerNotified) {
+                s.strangerNotified = true;
+                String msg = "別のプレイヤーがタクシーに乗車したため、空き次第あなたの場所へ向かいます。";
+                NotifyLog.push(s.callerUuid, msg);
+                if (caller != null) caller.sendMessage(Text.literal(msg), false);
+            }
+            s.progressSinceMs = System.currentTimeMillis();
+            return;
+        }
         if (success) {
             s.phase = Phase.WAITING;
             s.phaseSinceMs = System.currentTimeMillis();
@@ -240,6 +357,32 @@ public class TaxiService {
         }
     }
 
+    /** Pickup completed by the caller boarding (en route or waiting). */
+    private void completePickupBoarded(MinecraftServer server, Session s,
+                                       VehicleState taxi) {
+        s.phase = Phase.IN_SERVICE;
+        s.phaseSinceMs = System.currentTimeMillis();
+        taxi.doorsOpen = false;
+        if (RoadDriveManager.INSTANCE.isDriving(taxi.uuid)) {
+            // Ride already started (H key raced the tick): do not
+            // recompute destinations under a running ride.
+            s.rideDriving = true;
+            return;
+        }
+        ServerWorld world = server.getOverworld();
+        if (world != null) {
+            s.destinations = computeTaxiDestinations(world, taxi);
+        }
+        String msg = s.chosen != null
+                ? "乗車を確認しました。Hキー長押しで発進します（行き先: "
+                        + s.chosen.label() + "）。"
+                : "乗車を確認しました。スマホで行き先を選んで、Hキー長押しで発進してください。";
+        NotifyLog.push(s.callerUuid, msg);
+        ServerPlayerEntity caller =
+                server.getPlayerManager().getPlayer(s.callerUuid);
+        if (caller != null) caller.sendMessage(Text.literal(msg), false);
+    }
+
     // ------------------------------------------------------------------
     // Per-tick session upkeep
     // ------------------------------------------------------------------
@@ -254,14 +397,14 @@ public class TaxiService {
                 continue;
             }
             switch (s.phase) {
-                case TO_PICKUP -> {
-                    // Transitions are driven by the remote-drive callback.
-                }
+                case TO_PICKUP -> tickPickup(server, s, taxi, now);
                 case WAITING -> {
                     if (taxi.riders.containsKey(s.callerUuid)) {
-                        s.phase = Phase.IN_SERVICE;
-                        s.phaseSinceMs = now;
-                        taxi.doorsOpen = false;
+                        completePickupBoarded(server, s, taxi);
+                    } else if (callerMovedAway(server, s, taxi, now)) {
+                        // Caller walked far from the waiting taxi:
+                        // follow to their current position instead
+                        // of waiting out the timeout at an empty spot.
                     } else if (now - s.phaseSinceMs > WAIT_TIMEOUT_MS) {
                         // Nobody boarded: the taxi gives up waiting
                         // and drives itself back like after a ride.
@@ -326,6 +469,109 @@ public class TaxiService {
                 }
             }
         }
+    }
+
+    /**
+     * TO_PICKUP upkeep: boarding completion, re-targeting to a
+     * moved caller, and the progress watchdog. The remote-drive
+     * callback alone used to own this phase, which froze the pickup
+     * point at call time and left the session stuck forever if the
+     * drive ended without a callback (admin cancel, stranger
+     * boarding) or wedged in unlimited replans.
+     */
+    private void tickPickup(MinecraftServer server, Session s,
+                            VehicleState taxi, long now) {
+        if (taxi.riders.containsKey(s.callerUuid)) {
+            RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
+            completePickupBoarded(server, s, taxi);
+            return;
+        }
+        // Progress tracking for the watchdog.
+        if (s.progressPos == null
+                || horizontalDist(taxi.position, s.progressPos) >= 2.0) {
+            s.progressPos = taxi.position;
+            s.progressSinceMs = now;
+        }
+        ServerPlayerEntity caller =
+                server.getPlayerManager().getPlayer(s.callerUuid);
+        boolean callerHere = caller != null
+                && caller.getEntityWorld() == server.getOverworld();
+        Vec3d target = callerHere ? caller.getEntityPos() : s.pickupTarget;
+        boolean driveActive = RemoteDriveManager.INSTANCE.isActive(taxi.uuid)
+                || RoadDriveManager.INSTANCE.isDriving(taxi.uuid);
+
+        // Caller moved: re-dispatch to where they actually are.
+        if (callerHere && driveActive && s.pickupTarget != null
+                && shouldRetarget(horizontalDist(caller.getEntityPos(), s.pickupTarget),
+                        horizontalDist(taxi.position, caller.getEntityPos()),
+                        now - s.lastDispatchMs)) {
+            Vec3d oldTarget = s.pickupTarget;
+            RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
+            if (tryDispatchPickup(server, s, taxi, caller.getEntityPos()) == null) {
+                s.retargets++;
+                s.progressPos = taxi.position;
+                s.progressSinceMs = now;
+                NotifyLog.push(s.callerUuid,
+                        "呼び出し地点が変わったため、タクシーはあなたの現在地へ向かいます。");
+            } else if (tryDispatchPickup(server, s, taxi, oldTarget) != null) {
+                // Neither spot is reachable right now; the watchdog
+                // below retries, then gives up honestly.
+                s.lastDispatchMs = now;
+            }
+            return;
+        }
+
+        // Watchdog: drive gone without a callback (and taxi empty
+        // and stopped), or active but making no progress.
+        boolean orphaned = !driveActive && taxi.riders.isEmpty()
+                && Math.abs(taxi.speed) < 0.5
+                && now - s.lastDispatchMs >= RETARGET_COOLDOWN_MS;
+        boolean wedged = driveActive && taxi.riders.isEmpty()
+                && now - s.progressSinceMs > PICKUP_STUCK_MS;
+        if (!orphaned && !wedged) return;
+        if (target == null || s.pickupRestarts >= MAX_PICKUP_RESTARTS) {
+            RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
+            beginReturn(server, s, taxi, now,
+                    "タクシーが迎車地点へ到達できなかったため、帰還します。もう一度呼んでください。");
+            return;
+        }
+        s.pickupRestarts++;
+        RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
+        if (tryDispatchPickup(server, s, taxi, target) == null) {
+            s.progressPos = taxi.position;
+            s.progressSinceMs = now;
+        } else {
+            s.lastDispatchMs = now;
+            if (s.pickupRestarts >= MAX_PICKUP_RESTARTS) {
+                beginReturn(server, s, taxi, now,
+                        "タクシーが迎車地点へ到達できなかったため、帰還します。もう一度呼んでください。");
+            }
+        }
+    }
+
+    /** WAITING follow: true when a follow dispatch was started. */
+    private boolean callerMovedAway(MinecraftServer server, Session s,
+                                    VehicleState taxi, long now) {
+        if (!taxi.riders.isEmpty()) return false;
+        if (now - s.phaseSinceMs < 10_000
+                || now - s.lastDispatchMs < RETARGET_COOLDOWN_MS) return false;
+        ServerPlayerEntity caller =
+                server.getPlayerManager().getPlayer(s.callerUuid);
+        if (caller == null
+                || caller.getEntityWorld() != server.getOverworld()) return false;
+        if (horizontalDist(taxi.position, caller.getEntityPos())
+                <= WAITING_FOLLOW_DIST_M) return false;
+        if (tryDispatchPickup(server, s, taxi, caller.getEntityPos()) != null) {
+            s.lastDispatchMs = now; // unreachable: retry after cooldown
+            return false;
+        }
+        s.retargets++;
+        s.progressPos = taxi.position;
+        s.progressSinceMs = now;
+        String msg = "呼び出し地点が変わったため、タクシーはあなたの現在地へ移動します。";
+        NotifyLog.push(s.callerUuid, msg);
+        caller.sendMessage(Text.literal(msg), false);
+        return true;
     }
 
     // ------------------------------------------------------------------
@@ -573,9 +819,17 @@ public class TaxiService {
     public String statusFor(ServerPlayerEntity player) {
         Session s = byCaller.get(player.getUuid());
         if (s != null) {
+            VehicleState taxi = VehicleManager.INSTANCE.get(s.taxiUuid);
+            double dist = taxi != null
+                    ? taxi.position.distanceTo(player.getEntityPos()) : -1;
             return switch (s.phase) {
-                case TO_PICKUP -> "タクシーがあなたの場所へ向かっています";
-                case WAITING -> "タクシーが到着しています（乗車してください）";
+                case TO_PICKUP -> dist >= 0
+                        ? String.format("タクシーが向かっています（距離 約%.0fm、到着まで約%d秒）",
+                                dist, etaSeconds(dist))
+                        : "タクシーがあなたの場所へ向かっています";
+                case WAITING -> dist >= 0
+                        ? String.format("タクシーが到着しています（約%.0fm先、乗車してください）", dist)
+                        : "タクシーが到着しています（乗車してください）";
                 case IN_SERVICE -> "タクシーに乗車中です";
                 case RETURNING -> "タクシーが駐車ブロックへ帰還中です";
             };
@@ -668,7 +922,9 @@ public class TaxiService {
                                            String xStr, String zStr) {
         Session s = byCaller.get(player.getUuid());
         if (s == null) return "タクシーの呼び出しがありません。先にタクシーを呼んでください。";
-        if (s.phase == Phase.TO_PICKUP) return "タクシーが到着すると行き先を設定できます。";
+        // TO_PICKUP is allowed: pre-choosing the destination while
+        // the taxi approaches makes board -> H-key depart immediate.
+        // The choice survives arrival (onPickupDone keeps it).
         if (s.phase == Phase.RETURNING) return "タクシーは帰還中です。";
         if (RoadDriveManager.INSTANCE.isDriving(s.taxiUuid)) {
             return "走行中は行き先を変更できません。";
@@ -717,7 +973,9 @@ public class TaxiService {
         }
         if (taxi.energy <= 0.0) return "タクシーのバッテリーが切れています。";
         // Boarding may not have ticked the phase over yet; being
-        // aboard is what counts.
+        // aboard is what counts. A still-running pickup drive must
+        // not fight the ride (its callback would also be stale).
+        RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
         s.phase = Phase.IN_SERVICE;
         s.phaseSinceMs = System.currentTimeMillis();
         taxi.doorsOpen = false;
