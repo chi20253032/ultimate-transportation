@@ -103,16 +103,22 @@ impl VehicleState {
     /// derived from yaw; rail vehicles are additionally constrained by the
     /// consist trail follower (see `consist` module) which overrides position.
     pub fn step(&mut self, def: &VehicleDefinition, dt: f64) {
-        // Drag is calibrated per vehicle so that full-throttle terminal
-        // velocity equals the definition's max speed:
-        //   drag = acceleration * |v| * v / max_speed^2   (signed quadratic)
+        // Drag is calibrated per vehicle so that the full-throttle
+        // terminal velocity is 1.25x the definition's max speed:
+        //   drag = acceleration * |v| * v / (1.25 * max_speed)^2
+        // (signed quadratic). A terminal velocity of exactly max_speed
+        // is an asymptote that is never reached in finite time — the
+        // maglev measured 109.3 m/s against its 138.9 m/s design speed
+        // in the Java edition — so the 1.25 factor makes the clamp at
+        // max_speed reachable. Mirrors VehicleState.step (Java).
         // The previous fixed coefficient (0.02) capped every vehicle far
         // below its max speed — e.g. the plane plateaued at
         // sqrt(2.5/0.02) = 11.2 m/s, below its 21 m/s takeoff speed, which
         // made takeoff impossible (found in session-6 in-world testing of
         // the Java port; this Rust core shares the same step()).
         let drag = if def.max_speed > 0.0 {
-            def.acceleration * self.speed.abs() * self.speed / (def.max_speed * def.max_speed)
+            def.acceleration * self.speed.abs() * self.speed
+                / (1.25 * def.max_speed).powi(2)
         } else {
             0.0
         };
@@ -355,5 +361,43 @@ mod tests {
             "full throttle must exceed takeoff speed {takeoff_speed}, got {}",
             v.speed
         );
+    }
+
+    #[test]
+    fn maglev_reaches_design_max_speed() {
+        // Regression test for the 2026-12-15 improvement item: with drag
+        // calibrated to a terminal velocity of exactly max_speed, the
+        // maglev's 138.9 m/s (500 km/h) was an asymptote — in-game it
+        // measured 109.3 m/s and could never arrive. With the 1.25x
+        // terminal-velocity calibration and 2.0 m/s^2 acceleration it
+        // must reach the clamp in finite time and distance
+        // (measured: ~95 s, ~7.7 km at dt = 1/20).
+        let def = VehicleDefinition {
+            id: "ut:maglev_shinkansen".into(),
+            display_name: "Maglev Shinkansen (Front Car)".into(),
+            category: Category::Rail,
+            max_speed: 138.9,
+            acceleration: 2.0,
+            brake_deceleration: 1.4,
+            length: 28.0,
+            width: 2.9,
+            height: 3.7,
+            couplable: false,
+            is_train_head: true,
+            power_type: "electric".into(),
+            seats: vec![SeatDef { name: "driver".into(), offset: [0.0, 0.7, 5.2] }],
+            model_parts: vec!["body".into()],
+        };
+        let mut v = VehicleState::new("m1", "ut:maglev_shinkansen", Vec3::default(), 0.0);
+        v.throttle = 1.0;
+        let mut ticks = 0;
+        while v.speed < def.max_speed && ticks < 20 * 300 {
+            v.step(&def, 0.05);
+            ticks += 1;
+        }
+        assert_eq!(v.speed, def.max_speed, "maglev must reach 138.9 m/s");
+        assert!(ticks <= 20 * 120, "reached in {} ticks (limit 120 s)", ticks);
+        let dist = v.position.length();
+        assert!(dist < 10_000.0, "reached within {dist} m (limit 10 km)");
     }
 }

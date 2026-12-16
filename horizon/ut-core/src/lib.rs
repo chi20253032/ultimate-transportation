@@ -368,7 +368,7 @@ mod tests {
         assert_eq!(maglev.category, vehicle::Category::Rail);
         assert_eq!(maglev.max_speed, 138.9);
         assert!(maglev.max_speed > world.definitions["ut:shinkansen_front"].max_speed);
-        assert_eq!(maglev.acceleration, 1.0);
+        assert_eq!(maglev.acceleration, 2.0);
         assert_eq!(maglev.brake_deceleration, 1.4);
         assert_eq!(maglev.length, 28.0);
         assert_eq!(maglev.width, 2.9);
