@@ -12,6 +12,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.Uuids;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
@@ -54,11 +55,9 @@ public final class InfraManager {
     /** Autopilot cruise speed cap (m/s). */
     private static final double CRUISE_MPS = 12.0;
     /** Minimum gap (m) an autopilot train keeps to the train ahead (session 16). */
-    private static final double MIN_GAP_M = 3.0;
+    private static final double MIN_GAP_M = ObstacleStopLogic.MIN_GAP_M;
     /** Speed cap (m/s) when the next block shows YELLOW (session 16). */
     private static final double YELLOW_CAP_MPS = 6.0;
-    /** Braking-curve deceleration (m/s^2) for conflict limits (session 16). */
-    private static final double CONFLICT_BRAKE_A = 1.2;
     /**
      * Ticks a train must stay stopped by an opposing conflict before it
      * retreats to the previous station and yields (session 16).
@@ -99,6 +98,12 @@ public final class InfraManager {
         double delayS;
         /** True while a departure from a station is being held. */
         boolean departHeld;
+        /**
+         * Non-null while stopped by a non-train obstacle (vehicle,
+         * player or solid block ahead; improvement 2026-12-15 item
+         * 2): a short label for /ut infra status. Runtime-only.
+         */
+        String obstacleHold;
     }
 
     /**
@@ -126,6 +131,8 @@ public final class InfraManager {
         boolean yellow;
         /** The train causing the binding limit, if identified. */
         Span blocker;
+        /** Label when the binding limit is a non-train obstacle. */
+        String obstacleKind;
     }
 
     /** All per-line operating state. */
@@ -668,17 +675,13 @@ public final class InfraManager {
                 // limit is a hard clamp on top of the braking-curve
                 // profile, so an autopilot train can never pass through
                 // another train or enter an occupied block.
-                Constraint c = constraintFor(line, a, v, spans, myKey);
+                Constraint c = constraintFor(line, a, v, spans, myKey, server);
                 if (c.limitDist < Double.POSITIVE_INFINITY) {
-                    double cd = c.limitDist <= 0.05 ? 0.0
-                            : Math.sqrt(2 * CONFLICT_BRAKE_A
-                                    * Math.max(0, c.limitDist - 0.3));
+                    double cd = ObstacleStopLogic.desiredSpeedForLimit(c.limitDist);
                     if (cd < desired) desired = cd;
                 }
                 if (c.yellow) desired = Math.min(desired, YELLOW_CAP_MPS);
-                double accel = 1.5 * dt;
-                a.speed = a.speed < desired ? Math.min(desired, a.speed + accel)
-                        : Math.max(desired, a.speed - accel);
+                a.speed = ObstacleStopLogic.stepSpeed(a.speed, desired, dt);
                 double prevArc = a.arc;
                 a.arc += a.dir * a.speed * dt;
                 if (c.limitDist < Double.POSITIVE_INFINITY) {
@@ -711,6 +714,7 @@ public final class InfraManager {
                 } else {
                     boolean stoppedByConflict = c.limitDist <= 0.35
                             && remaining > 1.0 && a.speed < 0.05;
+                    a.obstacleHold = stoppedByConflict ? c.obstacleKind : null;
                     if (stoppedByConflict) {
                         a.conflictTicks++;
                         // Session 18: standing at a red aspect / behind
@@ -872,12 +876,20 @@ public final class InfraManager {
 
     /**
      * The binding movement limit for one autopilot train this tick: the
-     * nearer of (a) the boundary of a RED block ahead (aspects computed
-     * with the train's own consist excluded) and (b) MIN_GAP behind the
-     * nearest train ahead. YELLOW on the next block only caps the speed.
+     * nearest of (a) the boundary of a RED block ahead (aspects computed
+     * with the train's own consist excluded), (b) MIN_GAP behind the
+     * nearest train ahead, (c) OBSTACLE_GAP behind a non-rail vehicle
+     * or a player intruding into the train's envelope ahead, and
+     * (d) OBSTACLE_GAP behind a solid block intruding into the track
+     * centre band ahead ((c)/(d): improvement 2026-12-15 item 2, the
+     * previously unimplemented obstacle stop; the math lives in
+     * {@link ObstacleStopLogic}). YELLOW on the next block only caps
+     * the speed. All limits share the session-16 enforcement: braking
+     * curve plus hard position clamp in stepAutopilots.
      */
     private Constraint constraintFor(LineOps line, Auto a, VehicleState head,
-                                     List<Span> spans, UUID myKey) {
+                                     List<Span> spans, UUID myKey,
+                                     MinecraftServer server) {
         Constraint c = new Constraint();
         VehicleDefinition def = VehicleManager.INSTANCE.definition(head.definitionId);
         double headHalf = (def != null ? def.length() : 20.0) / 2.0;
@@ -926,9 +938,147 @@ public final class InfraManager {
             if (d < c.limitDist) {
                 c.limitDist = d;
                 c.blocker = s;
+                c.obstacleKind = null;
+            }
+        }
+        // (c) Non-train obstacles: non-rail vehicles and players whose
+        // body overlaps this train's lateral/vertical envelope ahead.
+        // Rail vehicles are already covered by (a)/(b) with their
+        // consist spans; re-adding them here would resurrect the
+        // foreign-line projection deadlocks session 16/21 removed.
+        if (def != null) {
+            double trainHalfWidth = def.width() / 2.0;
+            for (VehicleState v : VehicleManager.INSTANCE.all()) {
+                VehicleDefinition vd = VehicleManager.INSTANCE.definition(v.definitionId);
+                if (vd == null || "rail".equals(vd.category())) continue;
+                UUID key = v.consistId != null ? v.consistId : v.uuid;
+                if (key.equals(myKey)) continue;
+                Vec3d local = toLocal(v.position);
+                double lateral = line.route.lateralDistance(local);
+                if (lateral > 20.0) continue;
+                double arc = line.route.arcOf(local);
+                Vec3d routeDir = line.route.directionAt(arc);
+                double rad = Math.toRadians(v.yaw);
+                double cos = Math.abs((-Math.sin(rad)) * routeDir.x
+                        + Math.cos(rad) * routeDir.z);
+                double sin = Math.sqrt(Math.max(0.0, 1.0 - cos * cos));
+                double halfAlong = cos * vd.length() / 2.0 + sin * vd.width() / 2.0;
+                double halfLateral = sin * vd.length() / 2.0 + cos * vd.width() / 2.0;
+                double d = ObstacleStopLogic.obstacleLimitDist(
+                        a.arc, a.dir, headHalf, trainHalfWidth,
+                        head.position.y, def.height(),
+                        arc, lateral, halfAlong, halfLateral,
+                        v.position.y, vd.height(),
+                        ObstacleStopLogic.OBSTACLE_GAP_M);
+                if (d < c.limitDist) {
+                    c.limitDist = d;
+                    c.blocker = null;
+                    c.obstacleKind = vd.displayName() + " on the track";
+                }
+            }
+            for (ServerPlayerEntity player
+                    : server.getPlayerManager().getPlayerList()) {
+                Vec3d pos = player.getEntityPos();
+                Vec3d local = toLocal(pos);
+                double lateral = line.route.lateralDistance(local);
+                if (lateral > trainHalfWidth) continue;
+                double d = ObstacleStopLogic.obstacleLimitDist(
+                        a.arc, a.dir, headHalf, trainHalfWidth,
+                        head.position.y, def.height(),
+                        line.route.arcOf(local), lateral,
+                        0.3, 0.0, pos.y, 1.8,
+                        ObstacleStopLogic.OBSTACLE_GAP_M);
+                if (d < c.limitDist) {
+                    c.limitDist = d;
+                    c.blocker = null;
+                    c.obstacleKind = "player on the track";
+                }
+            }
+            // (d) Solid blocks in the track centre band ahead.
+            double blockD = blockObstacleLimit(line, a, head, def, c.limitDist, server);
+            if (blockD < c.limitDist) {
+                c.limitDist = blockD;
+                c.blocker = null;
+                c.obstacleKind = "solid block on the track";
             }
         }
         return c;
+    }
+
+    /**
+     * Movement limit from the nearest solid block intruding into the
+     * track centre band ahead of the train's front face, or INF.
+     * Samples every BLOCK_SCAN_STEP_M of arc at lateral offsets
+     * -0.75/0/+0.75 m and heights +0.7/+1.7/+2.7 m above the train
+     * base (capped below the roof), testing the exact point against
+     * each block's collision shape — the same point-in-shape rule
+     * VehicleManager uses for road collision. The narrow band is
+     * deliberate (see ObstacleStopLogic.BLOCK_SCAN_HALF_WIDTH_M):
+     * the mod's own station platforms can never false-trigger it.
+     * Unloaded chunks are skipped, never force-loaded: an autopilot
+     * train running far from any player keeps its data-only
+     * operation, at the price of not seeing block obstacles there
+     * (documented limitation). Sampling stops once a hit could no
+     * longer beat {@code currentLimit}.
+     */
+    private double blockObstacleLimit(LineOps line, Auto a, VehicleState head,
+                                      VehicleDefinition def, double currentLimit,
+                                      MinecraftServer server) {
+        ServerWorld world = server.getOverworld();
+        if (world == null) return Double.POSITIVE_INFINITY;
+        double headHalf = def.length() / 2.0;
+        double front = a.arc + a.dir * headHalf;
+        double[] lats = {-ObstacleStopLogic.BLOCK_SCAN_HALF_WIDTH_M, 0.0,
+                ObstacleStopLogic.BLOCK_SCAN_HALF_WIDTH_M};
+        double[] heights = {0.7, 1.7, 2.7};
+        int lastChunkX = Integer.MAX_VALUE, lastChunkZ = Integer.MAX_VALUE;
+        boolean lastChunkLoaded = false;
+        for (double d = 0.25; d <= ObstacleStopLogic.BLOCK_SCAN_AHEAD_M;
+             d += ObstacleStopLogic.BLOCK_SCAN_STEP_M) {
+            if (d - ObstacleStopLogic.OBSTACLE_GAP_M >= currentLimit) break;
+            double arc = front + a.dir * d;
+            if (arc < 0.0 || arc > line.route.length()) break;
+            Vec3d centre = line.route.positionAt(arc);
+            Vec3d dirVec = line.route.directionAt(arc);
+            Vec3d side = new Vec3d(dirVec.z, 0, -dirVec.x);
+            for (double lat : lats) {
+                Vec3d local = centre.add(side.multiply(lat));
+                Vec3d w = toWorld(local);
+                int bx = (int) Math.floor(w.x), bz = (int) Math.floor(w.z);
+                if ((bx >> 4) != lastChunkX || (bz >> 4) != lastChunkZ) {
+                    lastChunkX = bx >> 4;
+                    lastChunkZ = bz >> 4;
+                    lastChunkLoaded = world.getChunk(lastChunkX, lastChunkZ,
+                            net.minecraft.world.chunk.ChunkStatus.FULL, false) != null;
+                }
+                if (!lastChunkLoaded) continue;
+                for (double dy : heights) {
+                    if (dy >= def.height()) continue;
+                    if (pointInSolid(world, w.x, head.position.y + dy, w.z)) {
+                        return ObstacleStopLogic.blockLimitDist(
+                                a.arc, a.dir, headHalf, arc);
+                    }
+                }
+            }
+        }
+        return Double.POSITIVE_INFINITY;
+    }
+
+    /** True when the world point lies inside a block's collision shape. */
+    private static boolean pointInSolid(ServerWorld world,
+                                        double x, double y, double z) {
+        BlockPos pos = new BlockPos((int) Math.floor(x),
+                (int) Math.floor(y), (int) Math.floor(z));
+        var shape = world.getBlockState(pos).getCollisionShape(world, pos);
+        if (shape.isEmpty()) return false;
+        double lx = x - pos.getX(), ly = y - pos.getY(), lz = z - pos.getZ();
+        for (var box : shape.getBoundingBoxes()) {
+            if (lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY
+                    && lz >= box.minZ && lz <= box.maxZ) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1503,7 +1653,11 @@ public final class InfraManager {
                                     : a.dwelling ? " dwelling at "
                                     : a.retreating ? " retreating to " : " heading to ")
                             .append(route.stop(a.targetStop).name())
-                            .append(delayText(a.delayS)).append("\n");
+                            .append(delayText(a.delayS))
+                            .append(a.obstacleHold != null
+                                    ? " [stopped: obstacle ahead — " + a.obstacleHold + "]"
+                                    : "")
+                            .append("\n");
                 }
             }
         }
@@ -1613,9 +1767,7 @@ public final class InfraManager {
                 double remaining = (targetArc - arc) * dir;
                 double desired = remaining <= 0.5 ? 0
                         : Math.min(cruise, Math.max(1.0, remaining * 0.4));
-                double accel = 1.5 * dt;
-                speed = speed < desired ? Math.min(desired, speed + accel)
-                        : Math.max(desired, speed - accel);
+                speed = ObstacleStopLogic.stepSpeed(speed, desired, dt);
                 arc += dir * speed * dt;
                 if (remaining <= 0.25 || (targetArc - arc) * dir < 0) {
                     arc = targetArc;
@@ -1665,9 +1817,7 @@ public final class InfraManager {
                 double remaining = (targetArc - arc) * dir;
                 double desired = remaining <= 0.5 ? 0
                         : Math.min(cruise, Math.max(1.0, remaining * 0.4));
-                double accel = 1.5 * dt;
-                speed = speed < desired ? Math.min(desired, speed + accel)
-                        : Math.max(desired, speed - accel);
+                speed = ObstacleStopLogic.stepSpeed(speed, desired, dt);
                 arc += dir * speed * dt;
                 if (remaining <= 0.25 || (targetArc - arc) * dir < 0) {
                     if (target == stopIndex) return t + dt;
