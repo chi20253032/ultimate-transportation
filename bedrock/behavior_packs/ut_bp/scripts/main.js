@@ -394,7 +394,7 @@ const DEFS = {
   },
   "ut:maglev_shinkansen": {
     displayName: "Maglev Shinkansen (Front)", category: "rail",
-    maxSpeed: 138.9, acceleration: 1.0, brake: 1.4,
+    maxSpeed: 138.9, acceleration: 2.0, brake: 1.4,
     powerType: "electric", couplable: false, isTrainHead: true,
     modelParts: ["body", "nose", "doors_left", "doors_right", "lights_front", "lights_rear", "levitation_skirt"],
     length: 14, width: 3, height: 3,
@@ -593,7 +593,12 @@ system.runInterval(() => {
     else if (thr < 0) accel += def.brake * thr;
     if (v.brake > 0 && v.speed > 0) accel -= def.brake;
     if (v.brake > 0 && v.speed < 0) accel += def.brake;
-    accel -= 0.02 * Math.abs(v.speed) * v.speed;
+    // Drag calibrated like Java/Rust: terminal velocity 1.25x maxSpeed,
+    // so maxSpeed itself is reachable in finite time. (The old fixed
+    // 0.02 coefficient capped the maglev at sqrt(1.0/0.02) = 7.1 m/s.)
+    accel -= def.maxSpeed > 0
+      ? def.acceleration * Math.abs(v.speed) * v.speed / Math.pow(1.25 * def.maxSpeed, 2)
+      : 0;
     v.speed += accel * 0.05;
     if (v.brake > 0 && thr === 0) {
       if (accel < 0 && v.speed < 0) v.speed = 0;
