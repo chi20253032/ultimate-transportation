@@ -56,9 +56,15 @@ public class VehicleState {
 
     /** Advance physics by dt seconds. Mirrors ut-core (Rust) step(). */
     public void step(VehicleDefinition def, double dt) {
-        // Drag is calibrated per vehicle so that full-throttle terminal
-        // velocity equals the definition's max speed:
-        //   drag = acceleration * |v| * v / maxSpeed^2   (signed quadratic)
+        // Drag is calibrated per vehicle so that the full-throttle
+        // terminal velocity is 1.25x the definition's max speed:
+        //   drag = acceleration * |v| * v / (1.25 * maxSpeed)^2
+        // Calibrating the terminal velocity to exactly maxSpeed made
+        // maxSpeed an asymptote that is never reached in finite time
+        // (the maglev measured 109.3 m/s against its 138.9 m/s design
+        // speed, and reaching even 99% would need ~37.8 km at its old
+        // 1.0 m/s^2 acceleration). With the 1.25 factor the clamp at
+        // maxSpeed is reached in finite time/distance.
         // The previous fixed coefficient (0.02) capped every vehicle far
         // below its max speed — e.g. the plane plateaued at
         // sqrt(2.5/0.02) = 11.2 m/s, below its 21 m/s takeoff speed, which
@@ -74,7 +80,8 @@ public class VehicleState {
         boolean batteryRoad = "road".equals(def.category()) && "battery".equals(def.powerType());
         double drive = (batteryRoad && energy <= 0.0) ? 0.0 : throttle;
         double drag = def.maxSpeed() > 0
-                ? def.acceleration() * Math.abs(speed) * speed / (def.maxSpeed() * def.maxSpeed())
+                ? def.acceleration() * Math.abs(speed) * speed
+                        / Math.pow(1.25 * def.maxSpeed(), 2)
                 : 0.0;
         double accel = 0.0;
         if (drive > 0) {

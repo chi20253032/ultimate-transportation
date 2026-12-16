@@ -1387,13 +1387,90 @@ public class VehicleManager {
     }
 
     /**
+     * Height (m above the vehicle origin) below which a block beside
+     * the train is treated as platform/step furniture rather than body
+     * intrusion. Station platforms are built from whole blocks whose
+     * centres sit at least 1.65 m from the track centre line
+     * (StationBuilder.LAT_MIN), so a platform block edge can reach
+     * 1.15 m from the centre line — inside the 1.30 m side sample of a
+     * 2.9 m wide train — and its top is about 0.5-1.0 m above the
+     * train origin. The old full-width sample from y+0.3 therefore
+     * counted a correctly berthed train as buried in the platform and
+     * reverted every move (the "manual train cannot move in a specific
+     * direction at a platform" defect; which direction failed depended
+     * on the block alignment and the train's offset along the
+     * platform). 1.35 m clears platform tops while a wall across the
+     * track is still caught by the centre-column low band below.
+     */
+    private static final double RAIL_PLATFORM_BAND_TOP = 1.35;
+
+    /** Body-box block intrusion for a train placed at {@code pos}. */
+    private boolean railBodyBlockedAt(ServerWorld world, Vec3d pos, float yaw,
+                                      VehicleDefinition def) {
+        // Upper band: full width. Low band: centre column only
+        // (inset collapses the side samples onto the centre line), so
+        // platform edges beside the train never count, while a low
+        // wall or terrain rise across the track still does.
+        return countBoxPointsInBlocksAt(world, pos, yaw, def,
+                        RAIL_PLATFORM_BAND_TOP, def.height() - 0.3, 0.15) > 0
+                || countBoxPointsInBlocksAt(world, pos, yaw, def,
+                        0.3, RAIL_PLATFORM_BAND_TOP, def.width() / 2.0 - 0.1) > 0;
+    }
+
+    /**
+     * Swept leading-edge check between the previous and current
+     * positions: the nose (or tail, when reversing) sample points are
+     * walked along the movement segment in steps of at most 0.25 m, so
+     * a 1-block wall cannot slip between the body sample rows of a
+     * fast train (a maglev at 138.9 m/s moves 6.95 m per tick).
+     */
+    private boolean railLeadingEdgeBlocked(ServerWorld world, VehicleState v,
+                                           VehicleDefinition def, Vec3d prevPos) {
+        double dx = v.position.x - prevPos.x;
+        double dz = v.position.z - prevPos.z;
+        double dist = Math.hypot(dx, dz);
+        int n = Math.min(64, Math.max(1, (int) Math.ceil(dist / 0.25)));
+        double hw = Math.max(0.1, def.width() / 2.0 - 0.15);
+        double hl = Math.max(0.1, def.length() / 2.0 - 0.15);
+        double leadZ = v.speed > 0 ? hl : -hl;
+        double[][] points = {
+                {-hw, RAIL_PLATFORM_BAND_TOP}, {0.0, RAIL_PLATFORM_BAND_TOP},
+                {hw, RAIL_PLATFORM_BAND_TOP},
+                {-hw, def.height() - 0.3}, {0.0, def.height() - 0.3},
+                {hw, def.height() - 0.3},
+                {0.0, 0.3},
+        };
+        for (int i = 1; i <= n; i++) {
+            double t = (double) i / n;
+            Vec3d base = new Vec3d(prevPos.x + dx * t, prevPos.y, prevPos.z + dz * t);
+            for (double[] p : points) {
+                Vec3d off = rotateYaw(new Vec3d(p[0], 0, leadZ), v.yaw);
+                if (pointInSolid(world, base.x + off.x, base.y + p[1], base.z + off.z)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
      * Collision stop for a manually driven train (session 3, Team V).
      * Rail keeps its y and follows its heading; what it must not do is
-     * pass through a wall built across the track, a flooded section, or
-     * another vehicle standing on the line. Autopilot trains are
-     * skipped: InfraManager positions them from its own state after
-     * this tick, so a revert here would be overwritten anyway — their
-     * block system owns train separation.
+     * pass through a wall built across the track or another vehicle
+     * standing on the line. Autopilot trains are skipped: InfraManager
+     * positions them from its own state after this tick, so a revert
+     * here would be overwritten anyway — their block system owns train
+     * separation.
+     *
+     * <p>The road centre-line step rule ({@link #pathBlockedFrom}) is
+     * deliberately NOT applied to rail: it samples ground height along
+     * the centre line with a road vehicle's 1.15 m step limit, so
+     * terrain or station furniture ahead of a train read as a wall in
+     * one direction only. The body-box and leading-edge checks above
+     * replace it. A train that already overlaps something at its
+     * previous position is allowed to move (drive out of the overlap)
+     * instead of being reverted forever; the stuck recovery remains
+     * the backstop for genuinely buried vehicles.
      */
     private void applyRailCollision(MinecraftServer server, VehicleState v,
                                     VehicleDefinition def, Vec3d prevPos) {
@@ -1404,11 +1481,11 @@ public class VehicleManager {
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
         if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return;
-        double[] fwd = forwardOf(v.yaw);
-        double dirX = v.speed > 0 ? fwd[0] : -fwd[0];
-        double dirZ = v.speed > 0 ? fwd[1] : -fwd[1];
-        boolean blocked = pathBlockedFrom(world, v.position, dirX, dirZ, def.length() / 2.0 + 0.6)
-                || countBoxPointsInBlocks(world, v, def, 0.3, def.height() - 0.3, 0.15) > 0
+        boolean wasBlocked = railBodyBlockedAt(world, prevPos, v.yaw, def)
+                || vehicleHitAt(v, def, prevPos) != null;
+        if (wasBlocked) return; // already overlapping: let it drive out
+        boolean blocked = railBodyBlockedAt(world, v.position, v.yaw, def)
+                || railLeadingEdgeBlocked(world, v, def, prevPos)
                 || firstVehicleHit(v, def) != null;
         if (blocked) {
             v.position = prevPos;

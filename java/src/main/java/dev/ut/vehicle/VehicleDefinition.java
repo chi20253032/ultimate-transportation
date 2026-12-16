@@ -51,7 +51,7 @@ public record VehicleDefinition(
                         List.of("body", "nose", "wheels", "doors_left", "doors_right",
                                 "lights_front", "lights_rear", "pantograph")),
                 new VehicleDefinition("ut:maglev_shinkansen", "Maglev Shinkansen (Front Car)", "rail",
-                        138.9, 1.0, 1.4, 28.0, 2.9, 3.7, false, true, "electric",
+                        138.9, 2.0, 1.4, 28.0, 2.9, 3.7, false, true, "electric",
                         List.of(new Seat("driver", 0.0, 0.7, 5.2),
                                 new Seat("passenger", 0.8, 0.7, 1.5),
                                 new Seat("passenger", -0.8, 0.7, -3.5)),
