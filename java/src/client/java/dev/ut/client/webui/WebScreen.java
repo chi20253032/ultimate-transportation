@@ -1,0 +1,265 @@
+package dev.ut.client.webui;
+
+import com.google.gson.JsonObject;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.Click;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.input.CharInput;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * A game screen whose entire UI is one of the mod's own web pages
+ * (improvement session 3, team N), hosted through {@link WebUi}.
+ *
+ * The page fills the whole window; its HTML/CSS (assets/.../html/)
+ * owns the layout, this class only:
+ *  - creates the browser view in init() and closes it in removed(),
+ *  - forwards mouse/keyboard input (converted to device pixels),
+ *  - pushes fresh game data into the page whenever
+ *    {@link #buildDataJson()} changes (and once when the page signals
+ *    readiness), and routes page actions to {@link #onWebAction}.
+ *
+ * If the browser cannot be created (built-in CEF engine still
+ * downloading or failed), the screen immediately replaces itself
+ * with the vanilla fallback from the factory. If the texture never
+ * becomes ready, a "従来の画面で開く" button appears so the player
+ * is never stuck.
+ */
+public abstract class WebScreen extends Screen {
+    private final String pageFile;
+    private WebBrowserHandle handle;
+    private String lastPushedJson;
+    private boolean pageReady;
+    private boolean textureReady;
+    private int ticksSinceOpen;
+    private ButtonWidget fallbackButton;
+
+    protected WebScreen(Text title, String pageFile) {
+        super(title);
+        this.pageFile = pageFile;
+    }
+
+    /**
+     * The vanilla screen to open when the web version cannot run.
+     * Built lazily so it sees the subclass's freshest data.
+     */
+    protected Screen createFallback() {
+        return null;
+    }
+
+    /** The current game state for the page as a JSON document, or null. */
+    protected abstract String buildDataJson();
+
+    /** One action message from the page ({"type":"action", ...}). */
+    protected abstract void onWebAction(JsonObject message);
+
+    /** The live browser handle, or null when creation failed. */
+    protected final WebBrowserHandle handle() {
+        return handle;
+    }
+
+    @Override
+    protected void init() {
+        super.init();
+        fallbackButton = addDrawableChild(ButtonWidget.builder(
+                        Text.literal("従来の画面で開く"), b -> openFallback())
+                .dimensions(this.width - 132, this.height - 18, 128, 16).build());
+        fallbackButton.visible = false;
+        if (handle == null) {
+            WebBackend backend = WebUi.backend();
+            WebBrowserHandle created = null;
+            if (backend != null) {
+                try {
+                    created = backend.createBrowser(pageUrl(), this::dispatch);
+                } catch (Throwable t) {
+                    created = null;
+                }
+            }
+            if (created == null) {
+                openFallback();
+                return;
+            }
+            handle = created;
+            resizeHandle();
+        }
+    }
+
+    private String pageUrl() {
+        return "mod://ultimate_transportation/" + pageFile;
+    }
+
+    /** Replace this screen with the vanilla fallback (or close). */
+    protected final void openFallback() {
+        MinecraftClient client = MinecraftClient.getInstance();
+        client.execute(() -> client.setScreen(createFallback()));
+    }
+
+    private void dispatch(JsonObject message) {
+        String type = WebActionHandler.str(message, "type");
+        if ("ready".equals(type)) {
+            pageReady = true;
+            pushData(true);
+            return;
+        }
+        if ("action".equals(type)) {
+            if ("close".equals(WebActionHandler.str(message, "action"))) {
+                close();
+                return;
+            }
+            onWebAction(message);
+        }
+    }
+
+    private void pushData(boolean force) {
+        if (handle == null || !pageReady) return;
+        String json = buildDataJson();
+        if (json == null) return;
+        if (force || !json.equals(lastPushedJson)) {
+            lastPushedJson = json;
+            handle.pushData(json);
+        }
+    }
+
+    private double scale() {
+        return MinecraftClient.getInstance().getWindow().getScaleFactor();
+    }
+
+    private void resizeHandle() {
+        if (handle != null) {
+            double s = scale();
+            handle.resize((int) (this.width * s), (int) (this.height * s));
+        }
+    }
+
+    @Override
+    public void resize(int width, int height) {
+        super.resize(width, height);
+        resizeHandle();
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        ticksSinceOpen++;
+        pushData(false);
+        if (fallbackButton != null) {
+            fallbackButton.visible = handle != null && !textureReady && ticksSinceOpen > 40;
+        }
+    }
+
+    @Override
+    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+        super.render(context, mouseX, mouseY, delta);
+        if (handle != null) {
+            textureReady = handle.draw(context, 0, 0, this.width, this.height);
+            if (!textureReady) {
+                context.drawCenteredTextWithShadow(this.textRenderer,
+                        Text.literal("Web UI を読み込み中…"), this.width / 2,
+                        this.height / 2 - 10, 0xFFFFFFFF);
+                context.drawCenteredTextWithShadow(this.textRenderer,
+                        Text.literal("表示されない場合は右下のボタンで従来の画面を開けます"),
+                        this.width / 2, this.height / 2 + 6, 0xFF9FB4C4);
+            }
+        }
+    }
+
+    @Override
+    public void removed() {
+        if (handle != null) {
+            handle.close();
+            handle = null;
+        }
+        super.removed();
+    }
+
+    // -- input forwarding (GUI coords -> device pixels) -------------
+
+    private int devX(double guiX) {
+        return (int) (guiX * scale());
+    }
+
+    private int devY(double guiY) {
+        return (int) (guiY * scale());
+    }
+
+    @Override
+    public boolean mouseClicked(Click click, boolean doubled) {
+        if (super.mouseClicked(click, doubled)) return true;
+        if (handle == null) return false;
+        handle.mousePress(devX(click.x()), devY(click.y()), click.button());
+        handle.setFocus();
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(Click click) {
+        if (super.mouseReleased(click)) return true;
+        if (handle == null) return false;
+        handle.mouseRelease(devX(click.x()), devY(click.y()), click.button());
+        handle.setFocus();
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+        if (handle != null) {
+            handle.mouseMove(devX(click.x()), devY(click.y()));
+        }
+        return super.mouseDragged(click, deltaX, deltaY);
+    }
+
+    @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        if (handle != null) {
+            handle.mouseMove(devX(mouseX), devY(mouseY));
+        }
+        super.mouseMoved(mouseX, mouseY);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY,
+                                 double horizontalAmount, double verticalAmount) {
+        if (super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) {
+            return true;
+        }
+        if (handle == null) return false;
+        handle.mouseWheel(devX(mouseX), devY(mouseY), verticalAmount);
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyInput input) {
+        if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+            close();
+            return true;
+        }
+        if (handle == null) return super.keyPressed(input);
+        handle.keyPress(input.key(), input.scancode(), input.modifiers());
+        handle.setFocus();
+        return true;
+    }
+
+    @Override
+    public boolean keyReleased(KeyInput input) {
+        if (handle == null) return super.keyReleased(input);
+        handle.keyRelease(input.key(), input.scancode(), input.modifiers());
+        return true;
+    }
+
+    @Override
+    public boolean charTyped(CharInput input) {
+        if (handle == null || !input.isValidChar()) return super.charTyped(input);
+        handle.keyTyped((char) input.codepoint());
+        handle.setFocus();
+        return true;
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return false;
+    }
+}
