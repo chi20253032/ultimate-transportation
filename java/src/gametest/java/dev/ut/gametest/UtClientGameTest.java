@@ -228,7 +228,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             var lines = infra.ownLines();
             return lines.size() + " " + lines.getLast().nodes().size() + " " + infra.routes().getLast().stop(0).id().equals(infra.routes().get(2).stop(1).id());
         });
-        check(made.equals("2 4 true"), "the branch begins at the station of the first line: " + made);
+        check(made.equals("2 7 true"), "the branch begins at the station of the first line: " + made);
         run(world, "ut line train 1 commuter 2");
         run(world, "ut line train 2 tram");
         context.waitTicks(30);

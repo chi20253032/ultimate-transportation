@@ -245,10 +245,29 @@ public final class TrackRenderer {
         }
     }
 
+    /** The points of other lines' tracks that come near a piece: at a fork nothing may stand in the other one's way. */
+    private static List<Vec3> neighbours(Piece piece) {
+        List<Vec3> out = new ArrayList<>();
+        AABB box = new AABB(piece.box.minX - 3, piece.box.minY + 37, piece.box.minZ - 3, piece.box.maxX + 3, piece.box.maxY, piece.box.maxZ + 3);
+        for (TracksPayload.Line line : ClientTracks.lines()) {
+            if (line == piece.line || line.kind() == TracksPayload.DRAFT) continue;
+            for (int i = 0; i < line.size(); i++) if (box.contains(line.at(i))) out.add(line.at(i));
+        }
+        return out;
+    }
+
+    /** Whether something beside the track, so far across it, would stand on none of these other tracks. */
+    private static boolean clear(List<Vec3> others, Vec3 p, double[] s, double across) {
+        double x = p.x + s[0] * across, z = p.z + s[1] * across;
+        for (Vec3 o : others) if ((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z) < 2.3 * 2.3) return false;
+        return true;
+    }
+
     private static Faces above(Piece piece, ClientLevel level) {
         Faces out = new Faces();
         TracksPayload.Line line = piece.line;
         if (piece.draft) return out;
+        List<Vec3> others = neighbours(piece);
         int n = piece.to - piece.from;
         double[] free = new double[n + 1];
         for (int i = 0; i <= n; i++) {
@@ -260,7 +279,7 @@ public final class TrackRenderer {
             if (high > 0.8) {
                 // A viaduct: a deck with low walls, and below it, now and then, a pier.
                 along(piece, out, i, -2.15, 2.15, -1.7, 1.7, -0.95, -0.28, DECK, DECK, 0xFFFFFF, true);
-                for (double x : new double[]{-2.08, 2.08}) along(piece, out, i, x - 0.09, x + 0.09, x - 0.09, x + 0.09, -0.28, 0.55, DECK, DECK, 0xF2F2F2, false);
+                for (double x : new double[]{-2.08, 2.08}) if (clear(others, line.at(i), side(line, i), x) && clear(others, line.at(i + 1), side(line, i + 1), x)) along(piece, out, i, x - 0.09, x + 0.09, x - 0.09, x + 0.09, -0.28, 0.55, DECK, DECK, 0xF2F2F2, false);
             }
             if (i % 8 == 4 && free[i - piece.from] > 1.6) {
                 double down = Math.min(60, free[i - piece.from]);
@@ -274,12 +293,15 @@ public final class TrackRenderer {
             if (i % 12 == 0) {
                 double[] s = side(line, i);
                 Vec3 p = line.at(i);
-                block(piece, out, p, s, -2.55, (WIRE + 1.2) / 2 - 0.3, 0.2, WIRE + 1.8, 0.2, STEEL, 0xC9CED2);
-                block(piece, out, p, s, -1.25, WIRE + 0.75, 2.5, 0.09, 0.09, STEEL, 0xC9CED2);
-                block(piece, out, p, s, -1.35, WIRE + 0.3, 2.3, 0.06, 0.06, STEEL, 0xAEB4B8);
+                // At a fork the mast changes sides, or its neighbours do without it.
+                double way = clear(others, p, s, -2.55) ? 1 : clear(others, p, s, 2.55) ? -1 : 0;
+                if (way == 0) continue;
+                block(piece, out, p, s, -2.55 * way, (WIRE + 1.2) / 2 - 0.3, 0.2, WIRE + 1.8, 0.2, STEEL, 0xC9CED2);
+                block(piece, out, p, s, -1.25 * way, WIRE + 0.75, 2.5, 0.09, 0.09, STEEL, 0xC9CED2);
+                block(piece, out, p, s, -1.35 * way, WIRE + 0.3, 2.3, 0.06, 0.06, STEEL, 0xAEB4B8);
                 block(piece, out, p, s, 0, WIRE + 0.4, 0.05, 0.75, 0.05, STEEL, 0x3A3E45);
                 // A band in the line's colour, so that one sees whose track this is.
-                block(piece, out, p, s, -2.55, 1.9, 0.24, 0.35, 0.24, WHITE, line.color());
+                block(piece, out, p, s, -2.55 * way, 1.9, 0.24, 0.35, 0.24, WHITE, line.color());
             }
         }
         return out;

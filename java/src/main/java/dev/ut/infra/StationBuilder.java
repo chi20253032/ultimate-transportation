@@ -325,9 +325,16 @@ public final class StationBuilder {
 
     public static Result build(ServerLevel world, Vec3 anchor,
                                RouteNetwork route, Station stop) {
+        return build(world, anchor, route, stop, pos -> false);
+    }
+
+    /** @param tracks where trains of other tracks come by: the platform leaves those places free */
+    public static Result build(ServerLevel world, Vec3 anchor,
+                               RouteNetwork route, Station stop, java.util.function.Predicate<BlockPos> tracks) {
         Plan plan = plan(anchor, route, stop);
         int placed = 0;
         for (Map.Entry<BlockPos, Cell> e : plan.cells().entrySet()) {
+            if (tracks.test(e.getKey())) continue;
             BlockState cur = world.getBlockState(e.getKey());
             if (cur.equals(e.getValue().state())) continue;
             if (e.getValue().airOnly() && !cur.isAir()) continue;
@@ -355,6 +362,12 @@ public final class StationBuilder {
 
     public static int clear(ServerLevel world, Vec3 anchor,
                             RouteNetwork route, Station stop) {
+        return clear(world, anchor, route, stop, pos -> true);
+    }
+
+    /** Takes away what was built at some of the places of a station. */
+    public static int clear(ServerLevel world, Vec3 anchor,
+                            RouteNetwork route, Station stop, java.util.function.Predicate<BlockPos> where) {
         Plan plan = plan(anchor, route, stop);
         int removed = 0;
         BlockState air = Blocks.AIR.defaultBlockState();
@@ -362,7 +375,7 @@ public final class StationBuilder {
         List<Map.Entry<BlockPos, Cell>> cells = new java.util.ArrayList<>(plan.cells().entrySet());
         cells.sort(java.util.Comparator.comparingInt(e -> -e.getKey().getY()));
         for (Map.Entry<BlockPos, Cell> e : cells) {
-            if (world.getBlockState(e.getKey()).equals(e.getValue().state())) {
+            if (where.test(e.getKey()) && world.getBlockState(e.getKey()).equals(e.getValue().state())) {
                 world.setBlock(e.getKey(), air, Block.UPDATE_ALL);
                 removed++;
             }

@@ -37,7 +37,7 @@ public final class TrackDrafts {
     }
 
     /** How much track (m) a branch shares with the line it leaves, so that it swings out like at a switch. */
-    private static final double SHARED = 18;
+    private static final double SHARED = 14;
 
     private final Map<UUID, Draft> drafts = new HashMap<>();
     private int version;
@@ -67,6 +67,28 @@ public final class TrackDrafts {
 
     private static void say(ServerPlayer player, String text) {
         player.sendOverlayMessage(Component.literal(text));
+    }
+
+    /** How far along the way to the first clicked point a branch has more points of its own. */
+    private static final double[] SWING = {0.15, 0.35, 0.6};
+
+    /**
+     * Points on an even curve that leaves the other line in its direction. Without them the track would first
+     * swing to the wrong side, onto the platform, and then turn too sharply.
+     */
+    private static List<Vec3> swingOut(Vec3 before, Vec3 lead, Vec3 to) {
+        double dx = lead.x - before.x, dz = lead.z - before.z, d = Math.max(1e-6, Math.hypot(dx, dz));
+        dx /= d;
+        dz /= d;
+        double cx = to.x - lead.x, cz = to.z - lead.z, l = Math.max(1e-6, Math.hypot(cx, cz));
+        // It arrives leaning over the straight way as much as it left it.
+        double dot = 2 * (cx * dx + cz * dz) / l, ex = dot * cx / l - dx, ez = dot * cz / l - dz;
+        List<Vec3> out = new ArrayList<>();
+        for (double u : SWING) {
+            double u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, b = u3 - 2 * u2 + u, c = 3 * u2 - 2 * u3, e = u3 - u2;
+            out.add(new Vec3(a * lead.x + b * l * dx + c * to.x + e * l * ex, lead.y + (to.y - lead.y) * u, a * lead.z + b * l * dz + c * to.z + e * l * ez));
+        }
+        return out;
     }
 
     private static List<Node> with(List<Node> nodes, Node node) {
@@ -125,7 +147,9 @@ public final class TrackDrafts {
                 say(player, "支線は、駅から " + (int) STATION_GAP + " m より先、線路ののびている向きへ始めてください。");
                 return;
             }
-            tryNode(player, draft, with(draft.nodes(), new Node(lead, "")), new Node(at, station ? stationName(draft.nodes()) : ""));
+            List<Node> nodes = with(draft.nodes(), new Node(lead, ""));
+            for (Vec3 p : swingOut(infra.leadFrom(draft.fork(), at, SHARED - 1), lead, at)) nodes.add(new Node(p, ""));
+            tryNode(player, draft, nodes, new Node(at, station ? stationName(draft.nodes()) : ""));
             return;
         }
         Node first = draft.nodes().getFirst(), last = draft.nodes().getLast();
@@ -228,7 +252,7 @@ public final class TrackDrafts {
                 say(player, "線路づくりをやめました。");
             } else {
                 // The shared piece at the beginning of a branch goes with the first point behind it.
-                int left = draft.fork() != null && draft.nodes().size() == 3 ? 1 : draft.nodes().size() - 1;
+                int left = draft.fork() != null && draft.nodes().size() == 3 + SWING.length ? 1 : draft.nodes().size() - 1;
                 set(who, new Draft(draft.id(), draft.nodes().subList(0, left), draft.fork()));
                 say(player, "ひとつ戻しました（残り" + left + "点）。");
             }

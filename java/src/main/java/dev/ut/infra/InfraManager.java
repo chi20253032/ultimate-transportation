@@ -564,7 +564,7 @@ public final class InfraManager {
             if (line == gone || line.own == null) continue;
             for (Station s : line.route.stops()) {
                 if (isStationBuilt(line.route, s) && gone.route.stops().stream().anyMatch(o -> o.position().distanceTo(s.position()) < 30)) {
-                    StationBuilder.build(world, line.anchor(), line.route, s);
+                    StationBuilder.build(world, line.anchor(), line.route, s, tracksBy(line, s, null));
                 }
             }
         }
@@ -616,14 +616,46 @@ public final class InfraManager {
         return true;
     }
 
+    /** Half the width (m) that a platform leaves to a track that is not its own. */
+    private static final double TRACK_HALF_M = 2.15;
+
+    /** The places near a station where trains come by on a track that is not the station's own: one line's, or any with null. */
+    private java.util.function.Predicate<net.minecraft.core.BlockPos> tracksBy(LineOps line, Station stop, LineOps only) {
+        Vec3 here = line.toWorld(stop.position());
+        List<Vec3> by = new ArrayList<>();
+        for (LineOps other : lines) {
+            if (other.own == null || only != null && other != only || only == null && other == line) continue;
+            if (!other.route.near(other.toLocal(here), 25)) continue;
+            for (double arc = 0; arc <= other.route.length(); arc += 0.5) {
+                Vec3 at = other.toWorld(other.route.positionAt(arc));
+                if (at.distanceToSqr(here) < 25 * 25) by.add(at);
+            }
+        }
+        if (by.isEmpty()) return pos -> false;
+        return pos -> {
+            for (Vec3 at : by) {
+                double dx = pos.getX() + 0.5 - at.x, dz = pos.getZ() + 0.5 - at.z;
+                if (dx * dx + dz * dz < TRACK_HALF_M * TRACK_HALF_M && pos.getY() + 1 > at.y + 0.4 && pos.getY() < at.y + 4.6) return true;
+            }
+            return false;
+        };
+    }
+
     /** Builds the platforms of one of the players' lines. Returns the number of blocks placed. */
     public int buildStations(ServerLevel world, String id) {
         LineOps line = linesByRouteId.get(id);
         if (line == null) return 0;
         int placed = 0;
         for (Station stop : line.route.stops()) {
-            placed += StationBuilder.build(world, line.anchor(), line.route, stop).placed();
+            placed += StationBuilder.build(world, line.anchor(), line.route, stop, tracksBy(line, stop, null)).placed();
             builtStations.add(builtKey(line.route, stop));
+        }
+        // And the platforms that stood there before make room for this line.
+        for (LineOps other : lines) {
+            if (other == line || other.own == null) continue;
+            for (Station stop : other.route.stops()) {
+                if (isStationBuilt(other.route, stop)) StationBuilder.clear(world, other.anchor(), other.route, stop, tracksBy(other, stop, line));
+            }
         }
         dirty();
         return placed;
@@ -1366,7 +1398,7 @@ public final class InfraManager {
     }
 
     private static double approach(double remaining, double cruise) {
-        if (remaining <= 0.5) return 0;
+        if (remaining <= 0.25) return 0;
         double gentle = Math.max(1.0, remaining * 0.4);
         return Math.min(cruise, Math.min(gentle, Math.max(1.0, Math.sqrt(2 * 0.9 * ObstacleStopLogic.BRAKE_A * remaining))));
     }
@@ -2257,6 +2289,19 @@ public final class InfraManager {
      * built-station set changed since the last broadcast. The position
      * math is exactly what broadcast() used to redo every 10 ticks.
      */
+    /** The place for a signal: where it belongs, or as near to that as no other line's trains come by. */
+    private Vec3 signalPost(LineOps line, double arc) {
+        for (int i = 0; i < 16; i++) for (int side = 1; side >= -1; side -= 2) for (int dir = -1; dir <= 1; dir += 2) {
+            double at = arc + dir * i * 2;
+            if (line.route.ring()) at = line.route.place(at);
+            else if (at < 0 || at > line.route.length()) continue;
+            Vec3 pos = sidePosition(line, at, side);
+            boolean free = true;
+            for (LineOps other : lines) free &= other == line || other.own == null || other.off(pos, 2.4) > 2.4;
+            if (free) return pos;
+        }
+        return sidePosition(line, arc, 1);
+    }
     private void ensureInfraGeometry() {
         if (geoAnchor != null && geoAnchor.equals(anchor) && geoLines.equals(inUse())
                 && geoBuiltStations != null && geoBuiltStations.equals(builtStations)) {
@@ -2268,7 +2313,7 @@ public final class InfraManager {
         for (LineOps line : lines) {
             for (int i = 0; i < line.blocks.size(); i++) {
                 double arc = line.blocks.get(i).startM();
-                Vec3 pos = sidePosition(line, arc, 1);
+                Vec3 pos = line.own == null ? sidePosition(line, arc, 1) : signalPost(line, arc);
                 float yaw = line.route.yawAt(arc) + 180.0f;
                 signals.add(new InfraSyncPayload.SignalEntry(
                         pos.x, pos.y, pos.z, yaw, 0, globalIndex++));
