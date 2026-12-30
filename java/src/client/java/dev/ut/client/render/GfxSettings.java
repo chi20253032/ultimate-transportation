@@ -1,5 +1,6 @@
 package dev.ut.client.render;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import dev.ut.client.render.fsr.FgRuntime;
 import dev.ut.client.render.fsr.FsrRuntime;
@@ -8,10 +9,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.IOException;
@@ -74,10 +73,10 @@ public final class GfxSettings {
      *  mod's own reprojection generator, never FSR frame generation. */
     private static int fgMode = 0;
 
-    private static KeyBinding enhanceKey;
-    private static KeyBinding rtKey;
-    private static KeyBinding fsrKey;
-    private static KeyBinding fgKey;
+    private static KeyMapping enhanceKey;
+    private static KeyMapping rtKey;
+    private static KeyMapping fsrKey;
+    private static KeyMapping fgKey;
     private static boolean loaded = false;
 
     private GfxSettings() {
@@ -175,22 +174,22 @@ public final class GfxSettings {
     // ------------------------------------------------------------------
     public static void register() {
         load();
-        KeyBinding.Category category =
-                new KeyBinding.Category(Identifier.of("ultimate_transportation", "category"));
-        enhanceKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        KeyMapping.Category category =
+                new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
+        enhanceKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.render_enhance",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F8, category));
-        rtKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, category));
+        rtKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.rtx_toggle",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F7, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F7, category));
         // session4-fsr: F9 cycles the FSR 1 preset, F10 cycles UT
         // frame generation (the mod's own reprojection system).
-        fsrKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        fsrKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.fsr_cycle",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F9, category));
-        fgKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F9, category));
+        fgKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.fg_cycle",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F10, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F10, category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
             if (enhanceKey.wasPressed()) {

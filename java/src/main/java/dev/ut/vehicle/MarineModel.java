@@ -1,6 +1,6 @@
 package dev.ut.vehicle;
 
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Water extension: buoyancy and wave motion for "water" vehicles.
@@ -42,7 +42,7 @@ public final class MarineModel {
                 : 0.0;
         double draft = draftFraction(load) * hullHeight;
         double y = waterY - draft + bobOffset(timeS, ratio);
-        v.position = new Vec3d(v.position.x, y, v.position.z);
+        v.position = new Vec3(v.position.x, y, v.position.z);
         // Slight bow-up trim under power, in degrees, for rendering.
         v.pitch = (float) (ratio * 2.0);
     }

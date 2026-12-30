@@ -1,12 +1,12 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.item.Item;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.util.Identifier;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.item.Item;
 
 /**
  * The smartphone item (improvement session 2, team C).
@@ -36,9 +36,9 @@ public final class PhoneItems {
     public static void register() {
         if (registered) return;
         registered = true;
-        RegistryKey<Item> key = RegistryKey.of(RegistryKeys.ITEM, PHONE_ID);
-        SMARTPHONE = Registry.register(Registries.ITEM, PHONE_ID,
-                new Item(new Item.Settings().registryKey(key).maxCount(1)));
+        ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, PHONE_ID);
+        SMARTPHONE = Registry.register(BuiltInRegistries.ITEM, PHONE_ID,
+                new Item(new Item.Properties().setId(key).stacksTo(1)));
         UltimateTransportation.LOGGER.info("[UT] Registered smartphone item");
     }
 }

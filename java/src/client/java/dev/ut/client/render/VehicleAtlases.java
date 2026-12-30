@@ -1,14 +1,13 @@
 package dev.ut.client.render;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
-
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 // ----------------------------------------------------------------------
 // Session 5 (Team PR2) — procedural per-vehicle-type texture atlases.
@@ -142,7 +141,7 @@ public final class VehicleAtlases {
     public static Identifier atlasId(String defId) {
         String name = defId.substring(defId.indexOf(':') + 1)
                 .replaceAll("[^a-z0-9_]", "_");
-        return Identifier.of("ultimate_transportation", "vehicle_atlas/" + name);
+        return Identifier.fromNamespaceAndPath("ultimate_transportation", "vehicle_atlas/" + name);
     }
 
     /** True when the type's atlas is registered and drawable. */
@@ -150,13 +149,13 @@ public final class VehicleAtlases {
         if (READY.containsKey(defId)) return true;
         if (FAILED.contains(defId)) return false;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client == null || client.getTextureManager() == null) return false;
             NativeImage image = paintAtlas(defId);
-            NativeImageBackedTexture tex =
-                    new NativeImageBackedTexture(() -> "ut_atlas_" + defId, image);
+            DynamicTexture tex =
+                    new DynamicTexture(() -> "ut_atlas_" + defId, image);
             Identifier id = atlasId(defId);
-            client.getTextureManager().registerTexture(id, tex);
+            client.getTextureManager().register(id, tex);
             tex.upload();
             READY.put(defId, id);
             return true;
@@ -187,18 +186,18 @@ public final class VehicleAtlases {
         int x0 = TILES[region][0], y0 = TILES[region][1];
         for (int y = 0; y < TILE_H; y++) {
             for (int x = 0; x < TILE_W; x++) {
-                img.setColorArgb(x0 + x, y0 + y, color);
+                img.setPixel(x0 + x, y0 + y, color);
             }
         }
     }
 
     private static void set(NativeImage img, int region, int x, int y, int color) {
         if (x < 0 || y < 0 || x >= TILE_W || y >= TILE_H) return;
-        img.setColorArgb(TILES[region][0] + x, TILES[region][1] + y, color);
+        img.setPixel(TILES[region][0] + x, TILES[region][1] + y, color);
     }
 
     private static int get(NativeImage img, int region, int x, int y) {
-        return img.getColorArgb(TILES[region][0] + x, TILES[region][1] + y);
+        return img.getPixel(TILES[region][0] + x, TILES[region][1] + y);
     }
 
     private static void noise(NativeImage img, int region, Random rnd, int amp) {
@@ -207,11 +206,11 @@ public final class VehicleAtlases {
             for (int x = 0; x < TILE_W; x++) {
                 int d = rnd.nextInt(amp * 2 + 1) - amp;
                 if (d == 0) continue;
-                int c = img.getColorArgb(x0 + x, y0 + y);
+                int c = img.getPixel(x0 + x, y0 + y);
                 int r = Math.min(255, Math.max(0, ((c >> 16) & 0xFF) + d));
                 int g = Math.min(255, Math.max(0, ((c >> 8) & 0xFF) + d));
                 int b = Math.min(255, Math.max(0, (c & 0xFF) + d));
-                img.setColorArgb(x0 + x, y0 + y, argb(r, g, b));
+                img.setPixel(x0 + x, y0 + y, argb(r, g, b));
             }
         }
     }
@@ -235,7 +234,7 @@ public final class VehicleAtlases {
                 float t = y / (float) (TILE_H - 1);
                 int v = Math.round(248 - 12 * t);
                 for (int x = 0; x < TILE_W; x++) {
-                    img.setColorArgb(x0 + x, y0 + y, argb(v, v, v));
+                    img.setPixel(x0 + x, y0 + y, argb(v, v, v));
                 }
             }
             // Clearcoat sheen: a gentle bright band across the upper
@@ -282,7 +281,7 @@ public final class VehicleAtlases {
                 int g = Math.round(238 - 84 * t);
                 int b = Math.round(246 - 74 * t);
                 for (int x = 0; x < TILE_W; x++) {
-                    img.setColorArgb(x0 + x, y0 + y, argb(r, g, b));
+                    img.setPixel(x0 + x, y0 + y, argb(r, g, b));
                 }
             }
             for (int i = 0; i < TILE_W + TILE_H; i++) {
@@ -367,7 +366,7 @@ public final class VehicleAtlases {
             for (int y = 0; y < TILE_H; y++) {
                 int v = (y % 2 == 0) ? 233 : 226;
                 for (int x = 0; x < TILE_W; x++) {
-                    img.setColorArgb(x0 + x, y0 + y, argb(v, v, v + 2));
+                    img.setPixel(x0 + x, y0 + y, argb(v, v, v + 2));
                 }
             }
             for (int y = 0; y < TILE_H; y++) {
@@ -464,7 +463,7 @@ public final class VehicleAtlases {
             for (int y = 0; y < TILE_H; y++) {
                 for (int x = 0; x < TILE_W; x++) {
                     int v = 236 - ((x / 2 + y / 2) % 2) * 5 - (y % 2) * 2;
-                    img.setColorArgb(x0 + x, y0 + y, argb(v, v, v));
+                    img.setPixel(x0 + x, y0 + y, argb(v, v, v));
                 }
             }
             noise(img, MATTE, rnd, 7);

@@ -1,10 +1,10 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client -> server: one car-navigation request (improvement session 3,
@@ -24,17 +24,17 @@ import net.minecraft.network.packet.CustomPayload;
  *              of the most recent list (session 4; the answer carries
  *              a fresh list with the updated marks).
  */
-public record NaviRequestPayload(String action, int index) implements CustomPayload {
-    public static final Id<NaviRequestPayload> ID =
-            new Id<>(UltimateTransportation.id("navi_request"));
+public record NaviRequestPayload(String action, int index) implements CustomPacketPayload {
+    public static final Type<NaviRequestPayload> ID =
+            new Type<>(UltimateTransportation.id("navi_request"));
 
-    public static final PacketCodec<RegistryByteBuf, NaviRequestPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.STRING, NaviRequestPayload::action,
-            PacketCodecs.INTEGER, NaviRequestPayload::index,
+    public static final StreamCodec<RegistryFriendlyByteBuf, NaviRequestPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, NaviRequestPayload::action,
+            ByteBufCodecs.INT, NaviRequestPayload::index,
             NaviRequestPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

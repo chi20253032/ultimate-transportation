@@ -9,8 +9,8 @@ import dev.ut.phone.PhoneActionPayload;
 import dev.ut.phone.PhoneChatDataPayload;
 import dev.ut.phone.PhoneDataPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 
 /**
  * The smartphone as a web page (improvement session 3, team N):
@@ -31,7 +31,7 @@ public class WebPhoneScreen extends WebScreen {
     private int tab;
 
     public WebPhoneScreen(PhoneDataPayload data, PhoneChatDataPayload chat, int tab) {
-        super(Text.literal("スマートフォン"), "phone.html");
+        super(Component.literal("スマートフォン"), "phone.html");
         this.data = data;
         this.chat = chat;
         this.tab = tab;
@@ -39,7 +39,7 @@ public class WebPhoneScreen extends WebScreen {
 
     /** The vanilla fallback is built from the freshest payloads. */
     @Override
-    protected net.minecraft.client.gui.screen.Screen createFallback() {
+    protected net.minecraft.client.gui.screens.Screen createFallback() {
         return new PhoneScreen(data, chat, tab);
     }
 
@@ -215,7 +215,7 @@ public class WebPhoneScreen extends WebScreen {
                 String url = text.isEmpty() ? "https://example.com" : text;
                 // Pass this screen so closing the browser returns to
                 // the phone instead of dropping into the game.
-                MinecraftClient.getInstance().setScreen(new WebBrowserScreen(url, this));
+                Minecraft.getInstance().setScreen(new WebBrowserScreen(url, this));
             }
             case "open_text_browser" -> {
                 // The lightweight text browser (vanilla phone tab 4).
@@ -238,7 +238,7 @@ public class WebPhoneScreen extends WebScreen {
     public void removed() {
         try {
             if (chat != null && chat.openPartner() != null && !chat.openPartner().isEmpty()
-                    && MinecraftClient.getInstance().getNetworkHandler() != null) {
+                    && Minecraft.getInstance().getConnection() != null) {
                 send("open_thread", "", "");
             }
         } catch (Throwable ignored) {

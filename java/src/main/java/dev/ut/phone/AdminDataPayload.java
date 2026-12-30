@@ -1,12 +1,11 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server -> client: the whole-mod administration snapshot for the
@@ -22,31 +21,31 @@ import java.util.List;
  */
 public record AdminDataPayload(boolean isOp, List<String> summary,
                                List<VehicleEntry> vehicles)
-        implements CustomPayload {
-    public static final Id<AdminDataPayload> ID =
-            new Id<>(UltimateTransportation.id("admin_data"));
+        implements CustomPacketPayload {
+    public static final Type<AdminDataPayload> ID =
+            new Type<>(UltimateTransportation.id("admin_data"));
 
     /** One vehicle row of the admin vehicle list. */
     public record VehicleEntry(String uuid, String label, String category, String state,
                                boolean autopilot, boolean locked) {
-        public static final PacketCodec<RegistryByteBuf, VehicleEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, VehicleEntry::uuid,
-                PacketCodecs.STRING, VehicleEntry::label,
-                PacketCodecs.STRING, VehicleEntry::category,
-                PacketCodecs.STRING, VehicleEntry::state,
-                PacketCodecs.BOOLEAN, VehicleEntry::autopilot,
-                PacketCodecs.BOOLEAN, VehicleEntry::locked,
+        public static final StreamCodec<RegistryFriendlyByteBuf, VehicleEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::uuid,
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::label,
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::category,
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::state,
+                ByteBufCodecs.BOOL, VehicleEntry::autopilot,
+                ByteBufCodecs.BOOL, VehicleEntry::locked,
                 VehicleEntry::new);
     }
 
-    public static final PacketCodec<RegistryByteBuf, AdminDataPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.BOOLEAN, AdminDataPayload::isOp,
-            PacketCodecs.STRING.collect(PacketCodecs.toList()), AdminDataPayload::summary,
-            VehicleEntry.CODEC.collect(PacketCodecs.toList()), AdminDataPayload::vehicles,
+    public static final StreamCodec<RegistryFriendlyByteBuf, AdminDataPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.BOOL, AdminDataPayload::isOp,
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), AdminDataPayload::summary,
+            VehicleEntry.CODEC.apply(ByteBufCodecs.list()), AdminDataPayload::vehicles,
             AdminDataPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

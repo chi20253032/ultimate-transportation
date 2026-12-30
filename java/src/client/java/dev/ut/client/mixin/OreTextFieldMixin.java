@@ -1,8 +1,8 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,13 +14,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * around it — grey normally, OreUI green while focused — drawn after
  * the vanilla pass so editing behaviour is completely untouched.
  */
-@Mixin(TextFieldWidget.class)
+@Mixin(EditBox.class)
 public class OreTextFieldMixin {
-    @Inject(method = "renderWidget(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("TAIL"))
-    private void ut$oreTextField(DrawContext context, int mouseX, int mouseY, float delta,
+    @Inject(method = "renderWidget(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
+    private void ut$oreTextField(GuiGraphics context, int mouseX, int mouseY, float delta,
                                  CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        TextFieldWidget self = (TextFieldWidget) (Object) this;
+        EditBox self = (EditBox) (Object) this;
         int x = self.getX() - 1;
         int y = self.getY() - 1;
         int w = self.getWidth() + 2;

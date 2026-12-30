@@ -8,10 +8,9 @@ import dev.ut.phone.PhoneDataPayload;
 import dev.ut.phone.PhoneItems;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ActionResult;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Client side of the smartphone (improvement session 2, team C).
@@ -153,7 +152,7 @@ public final class PhoneClient {
      */
     public static void openTextBrowser(String url) {
         PhoneBrowser.open(url);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (lastData != null) {
             client.setScreen(new PhoneScreen(lastData, lastChat, 4));
         } else {
@@ -167,15 +166,15 @@ public final class PhoneClient {
 
     private static void registerUseCallback() {
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (!world.isClient()) return ActionResult.PASS;
-            if (player != MinecraftClient.getInstance().player) return ActionResult.PASS;
-            ItemStack stack = player.getStackInHand(hand);
-            if (stack.isOf(PhoneItems.SMARTPHONE)) {
+            if (!world.isClientSide()) return InteractionResult.PASS;
+            if (player != Minecraft.getInstance().player) return InteractionResult.PASS;
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.is(PhoneItems.SMARTPHONE)) {
                 openRequested = true;
                 ClientPlayNetworking.send(new PhoneActionPayload("refresh", "", ""));
-                return ActionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
-            return ActionResult.PASS;
+            return InteractionResult.PASS;
         });
     }
 }

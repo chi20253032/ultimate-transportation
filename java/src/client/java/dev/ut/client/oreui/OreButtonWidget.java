@@ -1,6 +1,6 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.components.Button;
 
 /**
  * A vanilla plain button carrying an OreUI "primary" marker.
@@ -19,25 +19,25 @@ import net.minecraft.client.gui.widget.ButtonWidget;
  * name {@code Text} inside a ButtonWidget subclass resolves to the
  * inherited nested class {@code ButtonWidget.Text}.
  */
-public class OreButtonWidget extends ButtonWidget.Text {
+public class OreButtonWidget extends Button.Plain {
     private final boolean primary;
 
     public OreButtonWidget(int x, int y, int width, int height,
-                           net.minecraft.text.Text message,
-                           PressAction onPress, boolean primary) {
-        super(x, y, width, height, message, onPress, DEFAULT_NARRATION_SUPPLIER);
+                           net.minecraft.network.chat.Component message,
+                           OnPress onPress, boolean primary) {
+        super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
         this.primary = primary;
     }
 
     public static OreButtonWidget of(int x, int y, int width, int height,
-                                     net.minecraft.text.Text message,
-                                     PressAction onPress) {
+                                     net.minecraft.network.chat.Component message,
+                                     OnPress onPress) {
         return new OreButtonWidget(x, y, width, height, message, onPress, false);
     }
 
     public static OreButtonWidget primary(int x, int y, int width, int height,
-                                          net.minecraft.text.Text message,
-                                          PressAction onPress) {
+                                          net.minecraft.network.chat.Component message,
+                                          OnPress onPress) {
         return new OreButtonWidget(x, y, width, height, message, onPress, true);
     }
 

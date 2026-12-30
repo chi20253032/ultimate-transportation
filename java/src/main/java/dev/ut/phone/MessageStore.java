@@ -1,7 +1,7 @@
 package dev.ut.phone;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 
 import java.text.SimpleDateFormat;
@@ -81,7 +81,7 @@ public final class MessageStore {
     }
 
     private static void markDirty() {
-        if (state != null) state.markDirty();
+        if (state != null) state.setDirty();
     }
 
     // ------------------------------------------------------------------
@@ -210,31 +210,31 @@ public final class MessageStore {
     // Persistence (driven by MessagePersistentState)
     // ------------------------------------------------------------------
 
-    static void restoreFromNbt(NbtCompound nbt) {
+    static void restoreFromNbt(CompoundTag nbt) {
         THREADS.clear();
         LAST_READ.clear();
         KNOWN_NAMES.clear();
-        nextId = nbt.getLong("nextId", 1L);
-        NbtList nameList = nbt.getListOrEmpty("names");
+        nextId = nbt.getLongOr("nextId", 1L);
+        ListTag nameList = nbt.getListOrEmpty("names");
         for (int i = 0; i < nameList.size(); i++) {
-            NbtCompound e = nameList.getCompoundOrEmpty(i);
+            CompoundTag e = nameList.getCompoundOrEmpty(i);
             try {
-                KNOWN_NAMES.put(UUID.fromString(e.getString("uuid", "")), e.getString("name", ""));
+                KNOWN_NAMES.put(UUID.fromString(e.getStringOr("uuid", "")), e.getStringOr("name", ""));
             } catch (IllegalArgumentException ignored) {
             }
         }
-        NbtList messageList = nbt.getListOrEmpty("messages");
+        ListTag messageList = nbt.getListOrEmpty("messages");
         for (int i = 0; i < messageList.size(); i++) {
-            NbtCompound e = messageList.getCompoundOrEmpty(i);
+            CompoundTag e = messageList.getCompoundOrEmpty(i);
             try {
                 StoredMessage m = new StoredMessage(
-                        e.getLong("id", 0L),
-                        UUID.fromString(e.getString("from", "")),
-                        e.getString("fromName", ""),
-                        UUID.fromString(e.getString("to", "")),
-                        e.getString("toName", ""),
-                        e.getLong("time", 0L),
-                        e.getString("text", ""));
+                        e.getLongOr("id", 0L),
+                        UUID.fromString(e.getStringOr("from", "")),
+                        e.getStringOr("fromName", ""),
+                        UUID.fromString(e.getStringOr("to", "")),
+                        e.getStringOr("toName", ""),
+                        e.getLongOr("time", 0L),
+                        e.getStringOr("text", ""));
                 THREADS.computeIfAbsent(pairKey(m.from(), m.to()), k -> new ArrayList<>()).add(m);
                 nextId = Math.max(nextId, m.id() + 1);
             } catch (IllegalArgumentException ignored) {
@@ -244,33 +244,33 @@ public final class MessageStore {
             thread.sort(Comparator.comparingLong(StoredMessage::id));
             while (thread.size() > MAX_PER_THREAD) thread.remove(0);
         }
-        NbtList readList = nbt.getListOrEmpty("lastRead");
+        ListTag readList = nbt.getListOrEmpty("lastRead");
         for (int i = 0; i < readList.size(); i++) {
-            NbtCompound e = readList.getCompoundOrEmpty(i);
+            CompoundTag e = readList.getCompoundOrEmpty(i);
             try {
-                LAST_READ.computeIfAbsent(UUID.fromString(e.getString("player", "")),
+                LAST_READ.computeIfAbsent(UUID.fromString(e.getStringOr("player", "")),
                                 k -> new HashMap<>())
-                        .put(UUID.fromString(e.getString("partner", "")), e.getLong("id", 0L));
+                        .put(UUID.fromString(e.getStringOr("partner", "")), e.getLongOr("id", 0L));
             } catch (IllegalArgumentException ignored) {
             }
         }
     }
 
-    static NbtCompound writeToNbt() {
-        NbtCompound nbt = new NbtCompound();
+    static CompoundTag writeToNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putLong("nextId", nextId);
-        NbtList names = new NbtList();
+        ListTag names = new ListTag();
         for (Map.Entry<UUID, String> e : KNOWN_NAMES.entrySet()) {
-            NbtCompound c = new NbtCompound();
+            CompoundTag c = new CompoundTag();
             c.putString("uuid", e.getKey().toString());
             c.putString("name", e.getValue());
             names.add(c);
         }
         nbt.put("names", names);
-        NbtList messages = new NbtList();
+        ListTag messages = new ListTag();
         for (List<StoredMessage> thread : THREADS.values()) {
             for (StoredMessage m : thread) {
-                NbtCompound c = new NbtCompound();
+                CompoundTag c = new CompoundTag();
                 c.putLong("id", m.id());
                 c.putString("from", m.from().toString());
                 c.putString("fromName", m.fromName());
@@ -282,10 +282,10 @@ public final class MessageStore {
             }
         }
         nbt.put("messages", messages);
-        NbtList reads = new NbtList();
+        ListTag reads = new ListTag();
         for (Map.Entry<UUID, Map<UUID, Long>> e : LAST_READ.entrySet()) {
             for (Map.Entry<UUID, Long> r : e.getValue().entrySet()) {
-                NbtCompound c = new NbtCompound();
+                CompoundTag c = new CompoundTag();
                 c.putString("player", e.getKey().toString());
                 c.putString("partner", r.getKey().toString());
                 c.putLong("id", r.getValue());

@@ -1,11 +1,11 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.Element;
-import net.minecraft.client.gui.screen.ChatScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.events.GuiEventListener;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,13 +21,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ChatScreen.class)
 public class OreChatMixin {
-    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"))
-    private void ut$oreChatBar(DrawContext context, int mouseX, int mouseY, float delta,
+    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("HEAD"))
+    private void ut$oreChatBar(GuiGraphics context, int mouseX, int mouseY, float delta,
                                CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         Screen self = (Screen) (Object) this;
-        for (Element child : self.children()) {
-            if (child instanceof TextFieldWidget field) {
+        for (GuiEventListener child : self.children()) {
+            if (child instanceof EditBox field) {
                 int x = field.getX() - 2;
                 int y = field.getY() - 2;
                 int w = field.getWidth() + 4;

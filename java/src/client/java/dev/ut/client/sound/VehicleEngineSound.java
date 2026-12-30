@@ -2,14 +2,11 @@ package dev.ut.client.sound;
 
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.AbstractSoundInstance;
-import net.minecraft.client.sound.TickableSoundInstance;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.math.random.Random;
-
 import java.util.UUID;
+import net.minecraft.client.Minecraft;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 
 /**
  * Looping drive sound for one vehicle. The instance is NOT attached to
@@ -27,7 +24,7 @@ public class VehicleEngineSound extends AbstractSoundInstance implements Tickabl
     private boolean done;
 
     public VehicleEngineSound(SoundEvent event, UUID vehicleUuid, String category, double maxSpeed) {
-        super(event, SoundCategory.NEUTRAL, Random.create());
+        super(event, SoundSource.NEUTRAL, RandomSource.create());
         this.vehicleUuid = vehicleUuid;
         this.category = category;
         this.maxSpeed = maxSpeed;
@@ -45,7 +42,7 @@ public class VehicleEngineSound extends AbstractSoundInstance implements Tickabl
     @Override
     public void tick() {
         VehicleSyncPayload.Entry e = ClientVehicleStore.INSTANCE.get(vehicleUuid);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (e == null || client.player == null) {
             done = true;
             return;

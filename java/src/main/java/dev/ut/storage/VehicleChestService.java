@@ -6,15 +6,14 @@ import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.item.ItemStack;
-import net.minecraft.screen.GenericContainerScreenHandler;
-import net.minecraft.screen.ScreenHandlerType;
-import net.minecraft.screen.SimpleNamedScreenHandlerFactory;
+import net.minecraft.core.NonNullList;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.collection.DefaultedList;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
 import java.util.UUID;
 
 /**
@@ -27,7 +26,7 @@ import java.util.UUID;
  * riding the vehicle — any seat, seated or standing inside — or
  * standing within reach of it, and a locked road vehicle refuses
  * anyone not holding its key. The same check runs again inside
- * {@link VehicleChestInventory#canPlayerUse} for as long as the
+ * {@link VehicleChestInventory#stillValid} for as long as the
  * screen is open, so access cannot be kept by opening the screen and
  * walking away.
  */
@@ -57,12 +56,12 @@ public final class VehicleChestService {
      * access is allowed. Shared by the open request and the open
      * screen's per-tick re-validation.
      */
-    static String accessRefusal(ServerPlayerEntity player, VehicleState v) {
+    static String accessRefusal(ServerPlayer player, VehicleState v) {
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         if (def == null) return "車両データが見つかりません。";
         if (!VehicleManager.INSTANCE.isAboard(player, v)) {
             double maxDist = def.length() / 2.0 + REACH_SLACK;
-            if (player.getEntityPos().distanceTo(v.position) > maxDist) {
+            if (player.position().distanceTo(v.position) > maxDist) {
                 return "車両が遠すぎて収納を開けません。";
             }
         }
@@ -76,7 +75,7 @@ public final class VehicleChestService {
     }
 
     /** Handle one open request (already on the server thread). */
-    public static void open(ServerPlayerEntity player, String vehicleUuidText) {
+    public static void open(ServerPlayer player, String vehicleUuidText) {
         UUID uuid;
         try {
             uuid = UUID.fromString(vehicleUuidText);
@@ -87,16 +86,16 @@ public final class VehicleChestService {
         if (v == null) return;
         String refusal = accessRefusal(player, v);
         if (refusal != null) {
-            player.sendMessage(Text.literal(refusal), true);
+            player.displayClientMessage(Component.literal(refusal), true);
             return;
         }
         VehicleChestStore.notePosition(v.uuid, v.position);
-        DefaultedList<ItemStack> stacks = VehicleChestStore.inventoryFor(v.uuid);
+        NonNullList<ItemStack> stacks = VehicleChestStore.inventoryFor(v.uuid);
         VehicleChestInventory inventory = new VehicleChestInventory(v.uuid, stacks);
-        player.openHandledScreen(new SimpleNamedScreenHandlerFactory(
-                (syncId, playerInventory, p) -> new GenericContainerScreenHandler(
-                        ScreenHandlerType.GENERIC_9X3, syncId, playerInventory, inventory, 3),
-                Text.literal("車両収納（" + v.definitionId + "）")));
+        player.openMenu(new SimpleMenuProvider(
+                (syncId, playerInventory, p) -> new ChestMenu(
+                        MenuType.GENERIC_9x3, syncId, playerInventory, inventory, 3),
+                Component.literal("車両収納（" + v.definitionId + "）")));
     }
 
     /**

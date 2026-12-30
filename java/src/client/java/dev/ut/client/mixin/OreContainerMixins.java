@@ -2,13 +2,13 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.CraftingScreen;
-import net.minecraft.client.gui.screen.ingame.Generic3x3ContainerScreen;
-import net.minecraft.client.gui.screen.ingame.GenericContainerScreen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-import net.minecraft.client.gui.screen.ingame.HopperScreen;
-import net.minecraft.client.gui.screen.ingame.ShulkerBoxScreen;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.DispenserScreen;
+import net.minecraft.client.gui.screens.inventory.HopperScreen;
+import net.minecraft.client.gui.screens.inventory.ShulkerBoxScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -28,19 +28,19 @@ final class OrePanel {
     private OrePanel() {
     }
 
-    static void draw(Object screen, DrawContext context) {
+    static void draw(Object screen, GuiGraphics context) {
         int[] b = OreReflect.handledBounds(screen);
         if (b == null) return;
         OreUi.drawContainerPanel(context, b[0], b[1], b[2], b[3],
-                ((HandledScreen<?>) screen).getScreenHandler());
+                ((AbstractContainerScreen<?>) screen).getMenu());
     }
 }
 
-@Mixin(GenericContainerScreen.class)
+@Mixin(ContainerScreen.class)
 class OreGenericContainerMixin {
-    @Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
+    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(DrawContext context, float delta, int mouseX, int mouseY,
+    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
                              CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
@@ -50,9 +50,9 @@ class OreGenericContainerMixin {
 
 @Mixin(HopperScreen.class)
 class OreHopperMixin {
-    @Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
+    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(DrawContext context, float delta, int mouseX, int mouseY,
+    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
                              CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
@@ -60,11 +60,11 @@ class OreHopperMixin {
     }
 }
 
-@Mixin(Generic3x3ContainerScreen.class)
+@Mixin(DispenserScreen.class)
 class OreGeneric3x3Mixin {
-    @Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
+    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(DrawContext context, float delta, int mouseX, int mouseY,
+    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
                              CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
@@ -74,9 +74,9 @@ class OreGeneric3x3Mixin {
 
 @Mixin(ShulkerBoxScreen.class)
 class OreShulkerMixin {
-    @Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
+    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(DrawContext context, float delta, int mouseX, int mouseY,
+    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
                              CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
@@ -86,9 +86,9 @@ class OreShulkerMixin {
 
 @Mixin(CraftingScreen.class)
 class OreCraftingMixin {
-    @Inject(method = "drawBackground(Lnet/minecraft/client/gui/DrawContext;FII)V",
+    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(DrawContext context, float delta, int mouseX, int mouseY,
+    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
                              CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);

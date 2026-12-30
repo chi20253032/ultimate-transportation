@@ -1,13 +1,13 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ConfirmScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.screen.ScreenTexts;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.CommonComponents;
+import net.minecraft.network.chat.Component;
 
 /**
  * OreUI death screen (session 3, Team U). Replaces the vanilla
@@ -27,14 +27,14 @@ import net.minecraft.text.Text;
  * show the saving screen, open the title screen.
  */
 public class OreDeathScreen extends Screen {
-    private final Text deathMessage;
+    private final Component deathMessage;
     private final boolean hardcore;
     private int ticksSinceDeath;
-    private ButtonWidget respawnButton;
-    private ButtonWidget titleButton;
+    private Button respawnButton;
+    private Button titleButton;
 
-    public OreDeathScreen(Text deathMessage, boolean hardcore) {
-        super(Text.translatable(hardcore ? "deathScreen.title.hardcore" : "deathScreen.title"));
+    public OreDeathScreen(Component deathMessage, boolean hardcore) {
+        super(Component.translatable(hardcore ? "deathScreen.title.hardcore" : "deathScreen.title"));
         this.deathMessage = deathMessage;
         this.hardcore = hardcore;
     }
@@ -45,14 +45,14 @@ public class OreDeathScreen extends Screen {
         int bw = 230;
         int x = this.width / 2 - bw / 2;
         int y = this.height / 4 + 72;
-        this.respawnButton = addDrawableChild(OreButtonWidget.primary(x, y, bw, 20,
-                Text.translatable(hardcore ? "deathScreen.spectate" : "deathScreen.respawn"),
+        this.respawnButton = addRenderableWidget(OreButtonWidget.primary(x, y, bw, 20,
+                Component.translatable(hardcore ? "deathScreen.spectate" : "deathScreen.respawn"),
                 b -> {
-                    this.client.player.requestRespawn();
-                    this.client.setScreen(null);
+                    this.minecraft.player.respawn();
+                    this.minecraft.setScreen(null);
                 }));
-        this.titleButton = addDrawableChild(OreButtonWidget.of(x, y + 24, bw, 20,
-                Text.translatable("deathScreen.titleScreen"),
+        this.titleButton = addRenderableWidget(OreButtonWidget.of(x, y + 24, bw, 20,
+                Component.translatable("deathScreen.titleScreen"),
                 b -> onTitleButtonClicked()));
         this.respawnButton.active = false;
         this.titleButton.active = false;
@@ -76,23 +76,23 @@ public class OreDeathScreen extends Screen {
             if (confirmed) {
                 quitLevel();
             } else {
-                this.client.player.requestRespawn();
-                this.client.setScreen(null);
+                this.minecraft.player.respawn();
+                this.minecraft.setScreen(null);
             }
-        }, Text.translatable("deathScreen.quit.confirm"), ScreenTexts.EMPTY,
-                Text.translatable("deathScreen.titleScreen"),
-                Text.translatable("deathScreen.respawn"));
-        this.client.setScreen(confirm);
-        confirm.disableButtons(20);
+        }, Component.translatable("deathScreen.quit.confirm"), CommonComponents.EMPTY,
+                Component.translatable("deathScreen.titleScreen"),
+                Component.translatable("deathScreen.respawn"));
+        this.minecraft.setScreen(confirm);
+        confirm.setDelay(20);
     }
 
     /** The vanilla DeathScreen quit sequence, unchanged. */
     private void quitLevel() {
-        if (this.client.world != null) {
-            this.client.world.disconnect(ClientWorld.QUITTING_MULTIPLAYER_TEXT);
+        if (this.minecraft.level != null) {
+            this.minecraft.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
         }
-        this.client.disconnectWithSavingScreen();
-        this.client.setScreen(new TitleScreen());
+        this.minecraft.disconnectWithSavingScreen();
+        this.minecraft.setScreen(new TitleScreen());
     }
 
     @Override
@@ -101,17 +101,17 @@ public class OreDeathScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         context.fillGradient(0, 0, this.width, this.height, 0xC8481212, 0xC81A0505);
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title,
+        context.drawCenteredString(this.font, this.title,
                 this.width / 2, this.height / 4, OreUi.TEXT_MAIN);
         if (this.deathMessage != null) {
-            context.drawCenteredTextWithShadow(this.textRenderer, this.deathMessage,
+            context.drawCenteredString(this.font, this.deathMessage,
                     this.width / 2, this.height / 4 + 18, OreUi.TEXT_SUB);
         }
-        if (this.client.player != null) {
-            context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.translatable("deathScreen.score.value", this.client.player.getScore()),
+        if (this.minecraft.player != null) {
+            context.drawCenteredString(this.font,
+                    Component.translatable("deathScreen.score.value", this.minecraft.player.getScore()),
                     this.width / 2, this.height / 4 + 36, OreUi.TEXT_SUB);
         }
         super.render(context, mouseX, mouseY, delta);

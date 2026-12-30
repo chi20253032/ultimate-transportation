@@ -1,10 +1,6 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.SplashOverlay;
-import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -12,6 +8,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.LoadingOverlay;
+import net.minecraft.network.chat.Component;
 
 /**
  * OreUI loading overlay (session 3, Team U): the resource-reload
@@ -35,14 +35,14 @@ import java.lang.reflect.Modifier;
  * booted normally). Drawing after the vanilla render keeps that logic
  * intact while the opaque OreUI background covers the vanilla output.
  */
-@Mixin(SplashOverlay.class)
+@Mixin(LoadingOverlay.class)
 public class OreLoadingMixin {
     private static Field ut$progressField;
 
     private float ut$progress() {
         try {
             if (ut$progressField == null) {
-                for (Field f : SplashOverlay.class.getDeclaredFields()) {
+                for (Field f : LoadingOverlay.class.getDeclaredFields()) {
                     if (!Modifier.isStatic(f.getModifiers()) && f.getType() == float.class) {
                         f.setAccessible(true);
                         ut$progressField = f;
@@ -56,15 +56,15 @@ public class OreLoadingMixin {
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("RETURN"))
-    private void ut$oreLoading(DrawContext context, int mouseX, int mouseY, float delta,
+    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("RETURN"))
+    private void ut$oreLoading(GuiGraphics context, int mouseX, int mouseY, float delta,
                                CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        int w = context.getScaledWindowWidth();
-        int h = context.getScaledWindowHeight();
+        int w = context.guiWidth();
+        int h = context.guiHeight();
         OreUi.drawMenuBackground(context, w, h);
-        context.drawCenteredTextWithShadow(MinecraftClient.getInstance().textRenderer,
-                Text.literal("Minecraft"), w / 2, h / 2 - 26, OreUi.TEXT_MAIN);
+        context.drawCenteredString(Minecraft.getInstance().font,
+                Component.literal("Minecraft"), w / 2, h / 2 - 26, OreUi.TEXT_MAIN);
         int bw = Math.min(300, w - 40);
         int x = w / 2 - bw / 2;
         int y = h / 2 + 8;

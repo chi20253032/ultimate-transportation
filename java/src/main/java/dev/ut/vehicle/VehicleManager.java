@@ -7,19 +7,18 @@ import dev.ut.phone.NotifyLog;
 import dev.ut.phone.RemoteDriveManager;
 import dev.ut.road.RoadDriveManager;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.EntityPosition;
-import net.minecraft.fluid.Fluids;
-import net.minecraft.network.packet.s2c.play.PositionFlag;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.PositionMoveRotation;
+import net.minecraft.world.entity.Relative;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -65,10 +64,10 @@ public class VehicleManager {
 
     private static final class StandState {
         UUID vehicleUuid;
-        Vec3d lastVehiclePos;
+        Vec3 lastVehiclePos;
         float lastYaw;
 
-        StandState(UUID vehicleUuid, Vec3d pos, float yaw) {
+        StandState(UUID vehicleUuid, Vec3 pos, float yaw) {
             this.vehicleUuid = vehicleUuid;
             this.lastVehiclePos = pos;
             this.lastYaw = yaw;
@@ -126,7 +125,7 @@ public class VehicleManager {
     }
 
     private void dirty() {
-        if (persistentState != null) persistentState.markDirty();
+        if (persistentState != null) persistentState.setDirty();
     }
 
     public VehicleDefinition definition(String id) {
@@ -145,7 +144,7 @@ public class VehicleManager {
         return vehicles.get(uuid);
     }
 
-    public VehicleState spawn(String definitionId, Vec3d pos, float yaw) {
+    public VehicleState spawn(String definitionId, Vec3 pos, float yaw) {
         VehicleDefinition def = definitions.get(definitionId);
         if (def == null) return null;
         VehicleState v = new VehicleState(UUID.randomUUID(), definitionId, pos, yaw);
@@ -204,15 +203,15 @@ public class VehicleManager {
      * player holds the key bound to exactly this vehicle's UUID —
      * the same exact-match rule every other key check already used.
      */
-    public String board(ServerPlayerEntity player, VehicleState vehicle, int seatIndex) {
+    public String board(ServerPlayer player, VehicleState vehicle, int seatIndex) {
         VehicleDefinition def = definitions.get(vehicle.definitionId);
         if (def != null && "road".equals(def.category()) && vehicle.locked
                 && !UtBlocks.hasKey(player, vehicle.uuid)) {
             return "施錠されています。対応する車両キーが必要です。";
         }
         // Sitting down anywhere ends a standing session elsewhere.
-        standing.remove(player.getUuid());
-        vehicle.riders.put(player.getUuid(), seatIndex);
+        standing.remove(player.getUUID());
+        vehicle.riders.put(player.getUUID(), seatIndex);
         return null;
     }
 
@@ -239,10 +238,10 @@ public class VehicleManager {
      * seated player's heading rotates WITH the vehicle while any
      * free-look offset they chose is preserved on top.
      */
-    public static void teleportRider(ServerPlayerEntity player, Vec3d pos, float deltaYaw) {
-        player.networkHandler.requestTeleport(
-                new EntityPosition(pos, Vec3d.ZERO, deltaYaw, 0.0f),
-                Set.of(PositionFlag.X_ROT, PositionFlag.Y_ROT));
+    public static void teleportRider(ServerPlayer player, Vec3 pos, float deltaYaw) {
+        player.connection.teleport(
+                new PositionMoveRotation(pos, Vec3.ZERO, deltaYaw, 0.0f),
+                Set.of(Relative.X_ROT, Relative.Y_ROT));
     }
 
     /** Shortest signed arc from {@code from} to {@code to} (degrees, [-180, 180)). */
@@ -250,10 +249,10 @@ public class VehicleManager {
         return (float) (((to - from) % 360.0 + 540.0) % 360.0 - 180.0);
     }
 
-    public void disembark(ServerPlayerEntity player) {
-        standing.remove(player.getUuid());
+    public void disembark(ServerPlayer player) {
+        standing.remove(player.getUUID());
         for (VehicleState v : vehicles.values()) {
-            Integer seat = v.riders.remove(player.getUuid());
+            Integer seat = v.riders.remove(player.getUUID());
             if (seat != null && seat == 0) {
                 parkAssists.remove(v.uuid);
                 // The driver just got out. Never leave the driver's last
@@ -291,11 +290,11 @@ public class VehicleManager {
      *
      * @return the vehicle the player was aboard, or null if not aboard
      */
-    public VehicleState disembarkToGround(ServerPlayerEntity player) {
-        VehicleState v = vehicleAboard(player.getUuid());
+    public VehicleState disembarkToGround(ServerPlayer player) {
+        VehicleState v = vehicleAboard(player.getUUID());
         if (v == null) return null;
         VehicleDefinition def = definitions.get(v.definitionId);
-        Vec3d exit = def != null ? findExitPosition(player, v, def) : null;
+        Vec3 exit = def != null ? findExitPosition(player, v, def) : null;
         disembark(player);
         if (exit != null) {
             teleportRider(player, exit, 0.0f);
@@ -305,8 +304,8 @@ public class VehicleManager {
     }
 
     /** First safe landing beside the vehicle, or null when none qualifies. */
-    private Vec3d findExitPosition(ServerPlayerEntity player, VehicleState v, VehicleDefinition def) {
-        ServerWorld world = (ServerWorld) player.getEntityWorld();
+    private Vec3 findExitPosition(ServerPlayer player, VehicleState v, VehicleDefinition def) {
+        ServerLevel world = (ServerLevel) player.level();
         double[] fwd = forwardOf(v.yaw);
         double rx = fwd[1], rz = -fwd[0]; // right-hand side direction
         double side = def.width() / 2.0 + 1.2;
@@ -318,7 +317,7 @@ public class VehicleManager {
                 {-fwd[0] * frontBack, -fwd[1] * frontBack},
         };
         for (double[] c : candidates) {
-            Vec3d spot = landingAt(world, v.position.x + c[0], v.position.z + c[1], v.position.y);
+            Vec3 spot = landingAt(world, v.position.x + c[0], v.position.z + c[1], v.position.y);
             if (spot != null) return spot;
         }
         return null;
@@ -333,7 +332,7 @@ public class VehicleManager {
      * in flight or over a cliff yields no landing and the caller keeps
      * the historical behaviour.
      */
-    private Vec3d landingAt(ServerWorld world, double x, double z, double refY) {
+    private Vec3 landingAt(ServerLevel world, double x, double z, double refY) {
         int bx = (int) Math.floor(x);
         int bz = (int) Math.floor(z);
         int yTop = (int) Math.floor(refY) + 2;
@@ -343,8 +342,8 @@ public class VehicleManager {
             BlockState state = world.getBlockState(pos);
             if (!state.getFluidState().isEmpty()) {
                 // First fluid met from above is the surface.
-                if (state.getFluidState().isOf(Fluids.WATER)) {
-                    return new Vec3d(x, y + 1.0, z);
+                if (state.getFluidState().is(Fluids.WATER)) {
+                    return new Vec3(x, y + 1.0, z);
                 }
                 return null;
             }
@@ -352,9 +351,9 @@ public class VehicleManager {
             if (shape.isEmpty()) continue;
             // Feet on this block's top: the two blocks above it must
             // be free of collision, or the player lands inside a wall.
-            if (!world.getBlockState(pos.up()).getCollisionShape(world, pos.up()).isEmpty()) continue;
-            if (!world.getBlockState(pos.up(2)).getCollisionShape(world, pos.up(2)).isEmpty()) continue;
-            return new Vec3d(x, y + shape.getMax(Direction.Axis.Y), z);
+            if (!world.getBlockState(pos.above()).getCollisionShape(world, pos.above()).isEmpty()) continue;
+            if (!world.getBlockState(pos.above(2)).getCollisionShape(world, pos.above(2)).isEmpty()) continue;
+            return new Vec3(x, y + shape.max(Direction.Axis.Y), z);
         }
         return null;
     }
@@ -392,8 +391,8 @@ public class VehicleManager {
      * (throttle zeroed, brake applied on the consist head): a vehicle
      * must never keep a live throttle with nobody in the driver's seat.
      */
-    public String toggleStand(ServerPlayerEntity player) {
-        UUID uuid = player.getUuid();
+    public String toggleStand(ServerPlayer player) {
+        UUID uuid = player.getUUID();
         VehicleState seated = vehicleOf(uuid);
         if (seated != null) {
             Integer seat = seated.riders.remove(uuid);
@@ -420,8 +419,8 @@ public class VehicleManager {
             double bestDistSq = Double.MAX_VALUE;
             for (int i = 0; i < def.seats().size(); i++) {
                 if (v.riders.containsValue(i)) continue;
-                Vec3d seatPos = v.seatWorldPosition(def, i);
-                double d = seatPos.squaredDistanceTo(player.getEntityPos());
+                Vec3 seatPos = v.seatWorldPosition(def, i);
+                double d = seatPos.distanceToSqr(player.position());
                 if (d < bestDistSq) {
                     bestDistSq = d;
                     bestSeat = i;
@@ -498,7 +497,7 @@ public class VehicleManager {
      * parking block within {@link #PARK_SEARCH_RADIUS} m, with charger
      * spots preferred (see {@link #PARK_CHARGER_PREFERENCE}).
      */
-    public String startParkAssist(MinecraftServer server, ServerPlayerEntity player, VehicleState v) {
+    public String startParkAssist(MinecraftServer server, ServerPlayer player, VehicleState v) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null || !"road".equals(def.category())) {
             return "駐車アシストは道路車両でのみ使えます。";
@@ -515,7 +514,7 @@ public class VehicleManager {
         if ("battery".equals(def.powerType()) && v.energy <= 0.0) {
             return "バッテリー切れのため駐車アシストを開始できません。";
         }
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return "駐車アシストを開始できません。";
         int cx = (int) Math.floor(v.position.x);
         int cy = (int) Math.floor(v.position.y);
@@ -523,12 +522,12 @@ public class VehicleManager {
         BlockPos best = null;
         boolean bestCharger = false;
         double bestScore = Double.MAX_VALUE;
-        BlockPos.Mutable m = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int dx = -PARK_SEARCH_RADIUS; dx <= PARK_SEARCH_RADIUS; dx++) {
             for (int dz = -PARK_SEARCH_RADIUS; dz <= PARK_SEARCH_RADIUS; dz++) {
                 for (int dy = -3; dy <= 3; dy++) {
                     m.set(cx + dx, cy + dy, cz + dz);
-                    if (!world.getBlockState(m).isOf(UtBlocks.PARKING_BLOCK)) continue;
+                    if (!world.getBlockState(m).is(UtBlocks.PARKING_BLOCK)) continue;
                     double ddx = m.getX() + 0.5 - v.position.x;
                     double ddz = m.getZ() + 0.5 - v.position.z;
                     double dist = Math.hypot(ddx, ddz);
@@ -536,7 +535,7 @@ public class VehicleManager {
                     double score = dist + (charger ? 0.0 : PARK_CHARGER_PREFERENCE);
                     if (score < bestScore) {
                         bestScore = score;
-                        best = m.toImmutable();
+                        best = m.immutable();
                         bestCharger = charger;
                     }
                 }
@@ -572,7 +571,7 @@ public class VehicleManager {
                 parkAssists.remove(vehicleUuid);
                 continue;
             }
-            ServerPlayerEntity player = server.getPlayerManager().getPlayer(driver);
+            ServerPlayer player = server.getPlayerList().getPlayer(driver);
             double dx = pa.targetX - v.position.x;
             double dz = pa.targetZ - v.position.z;
             double dist = Math.hypot(dx, dz);
@@ -581,7 +580,7 @@ public class VehicleManager {
                 parkAssists.remove(vehicleUuid);
                 v.throttle = 0;
                 v.brake = 1.0;
-                if (player != null) player.sendMessage(Text.literal(
+                if (player != null) player.displayClientMessage(Component.literal(
                         "駐車アシスト: 時間切れのため解除しました。"), false);
                 continue;
             }
@@ -589,12 +588,12 @@ public class VehicleManager {
                 // Settle exactly on the spot centre; y stays with the
                 // terrain following, which already rests the vehicle on
                 // the parking block's top face.
-                v.position = new Vec3d(pa.targetX, v.position.y, pa.targetZ);
+                v.position = new Vec3(pa.targetX, v.position.y, pa.targetZ);
                 v.speed = 0;
                 v.throttle = 0;
                 v.brake = 1.0;
                 parkAssists.remove(vehicleUuid);
-                if (player != null) player.sendMessage(Text.literal(pa.chargerSpot
+                if (player != null) player.displayClientMessage(Component.literal(pa.chargerSpot
                         ? "駐車アシスト: 駐車ブロックに停車しました。停車中に充電されます。"
                         : "駐車アシスト: 駐車ブロックに停車しました。"), false);
                 continue;
@@ -607,7 +606,7 @@ public class VehicleManager {
                     parkAssists.remove(vehicleUuid);
                     v.throttle = 0;
                     v.brake = 1.0;
-                    if (player != null) player.sendMessage(Text.literal(
+                    if (player != null) player.displayClientMessage(Component.literal(
                             "駐車アシスト: 障害物のため駐車ブロックに近づけませんでした。"), false);
                     continue;
                 }
@@ -661,7 +660,7 @@ public class VehicleManager {
             if (!follower) {
                 VehicleDefinition def = definitions.get(v.definitionId);
                 if (def != null) {
-                    Vec3d prevPos = v.position;
+                    Vec3 prevPos = v.position;
                     v.step(def, dt);
                     if ("road".equals(def.category())) {
                         // Road vehicles own their vertical channel here:
@@ -703,7 +702,7 @@ public class VehicleManager {
                 if (car == null) continue;
                 VehicleDefinition def = definitions.get(car.definitionId);
                 double len = def != null ? def.length() : 20.0;
-                Vec3d pos = consist.samplePosBehind(Consist.offsetFor(i, len));
+                Vec3 pos = consist.samplePosBehind(Consist.offsetFor(i, len));
                 if (pos != null) {
                     car.position = pos;
                     car.yaw = consist.sampleYawBehind(Consist.offsetFor(i, len));
@@ -760,9 +759,9 @@ public class VehicleManager {
                 deltaYaw = yawDelta(prevYaw, v.yaw);
             }
             for (Map.Entry<UUID, Integer> e : v.riders.entrySet()) {
-                ServerPlayerEntity player = server.getPlayerManager().getPlayer(e.getKey());
+                ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
                 if (player == null) continue;
-                Vec3d seat = v.seatWorldPosition(def, e.getValue());
+                Vec3 seat = v.seatWorldPosition(def, e.getValue());
                 teleportRider(player, seat, deltaYaw);
             }
         }
@@ -780,14 +779,14 @@ public class VehicleManager {
             for (UUID playerUuid : new ArrayList<>(standing.keySet())) {
                 StandState st = standing.get(playerUuid);
                 if (st == null) continue;
-                ServerPlayerEntity player = server.getPlayerManager().getPlayer(playerUuid);
+                ServerPlayer player = server.getPlayerList().getPlayer(playerUuid);
                 if (player == null) continue;
                 VehicleState host = vehicles.get(st.vehicleUuid);
                 if (host == null) {
                     standing.remove(playerUuid);
                     continue;
                 }
-                VehicleState found = pickStandHost(host, player.getEntityPos());
+                VehicleState found = pickStandHost(host, player.position());
                 if (found != host) {
                     st.vehicleUuid = found.uuid;
                     st.lastVehiclePos = found.position;
@@ -796,16 +795,16 @@ public class VehicleManager {
                 }
                 VehicleDefinition def = definitions.get(host.definitionId);
                 if (def == null) continue;
-                Vec3d playerPos = player.getEntityPos();
+                Vec3 playerPos = player.position();
                 boolean vehicleMoved = !host.position.equals(st.lastVehiclePos)
                         || host.yaw != st.lastYaw;
-                Vec3d target = null;
+                Vec3 target = null;
                 if (vehicleMoved) {
                     // Carry: rotate the player's offset from the vehicle
                     // centre by the yaw change, re-anchor at the new
                     // centre, then clamp into the interior box.
-                    Vec3d offset = playerPos.subtract(st.lastVehiclePos);
-                    Vec3d carried = host.position.add(rotateYaw(offset, host.yaw - st.lastYaw));
+                    Vec3 offset = playerPos.subtract(st.lastVehiclePos);
+                    Vec3 carried = host.position.add(rotateYaw(offset, host.yaw - st.lastYaw));
                     target = clampToInterior(host, def, carried);
                 } else {
                     // Vehicle standing still: never fight the player's
@@ -817,8 +816,8 @@ public class VehicleManager {
                     // when the player is well inside, and an exact
                     // comparison would re-teleport the player every
                     // tick and strangle their walking speed.
-                    Vec3d clamped = clampToInterior(host, def, playerPos);
-                    if (clamped.squaredDistanceTo(playerPos) > 1.0e-6) target = clamped;
+                    Vec3 clamped = clampToInterior(host, def, playerPos);
+                    if (clamped.distanceToSqr(playerPos) > 1.0e-6) target = clamped;
                 }
                 if (target != null) {
                     // Same relative-rotation rule as the seated follow:
@@ -832,23 +831,23 @@ public class VehicleManager {
         }
         // 4) Sync snapshot to all clients (cheap at this scale; see DESIGN.md
         //    for the delta-sync optimisation note).
-        if (server.getTicks() % 2 == 0) broadcastAll();
+        if (server.getTickCount() % 2 == 0) broadcastAll();
     }
 
     /** Rotate a horizontal offset by a yaw delta (seat-position convention). */
-    private static Vec3d rotateYaw(Vec3d o, double degrees) {
+    private static Vec3 rotateYaw(Vec3 o, double degrees) {
         double rad = Math.toRadians(degrees);
         double cos = Math.cos(rad), sin = Math.sin(rad);
-        return new Vec3d(o.x * cos - o.z * sin, o.y, o.x * sin + o.z * cos);
+        return new Vec3(o.x * cos - o.z * sin, o.y, o.x * sin + o.z * cos);
     }
 
     /** World position -> vehicle-local frame (inverse of the seat transform). */
-    private static Vec3d toLocalFrame(VehicleState v, Vec3d world) {
+    private static Vec3 toLocalFrame(VehicleState v, Vec3 world) {
         return rotateYaw(world.subtract(v.position), -v.yaw);
     }
 
     /** Vehicle-local frame -> world position. */
-    private static Vec3d fromLocalFrame(VehicleState v, Vec3d local) {
+    private static Vec3 fromLocalFrame(VehicleState v, Vec3 local) {
         return v.position.add(rotateYaw(local, v.yaw));
     }
 
@@ -860,8 +859,8 @@ public class VehicleManager {
      * being left), and vertically between the interior floor (lowest
      * seat level) and headroom above it.
      */
-    private Vec3d clampToInterior(VehicleState host, VehicleDefinition def, Vec3d world) {
-        Vec3d local = toLocalFrame(host, world);
+    private Vec3 clampToInterior(VehicleState host, VehicleDefinition def, Vec3 world) {
+        Vec3 local = toLocalFrame(host, world);
         // Session 3 (Team V): for aircraft the definition width is the
         // WINGSPAN, but the walkable interior is the fuselage — clamp
         // sideways to a cabin width so standing players are not carried
@@ -882,7 +881,7 @@ public class VehicleManager {
         double lx = Math.max(-halfW, Math.min(halfW, local.x));
         double lz = Math.max(-halfL - extRear, Math.min(halfL + extFront, local.z));
         double ly = Math.max(floorY, Math.min(floorY + 2.2, local.y));
-        return fromLocalFrame(host, new Vec3d(lx, ly, lz));
+        return fromLocalFrame(host, new Vec3(lx, ly, lz));
     }
 
     /** Lowest seat height of a definition: the interior floor level. */
@@ -899,7 +898,7 @@ public class VehicleManager {
      * "Most inside" wins when two cars both contain the player (the
      * middle of the gap), so the hand-over happens mid-gap.
      */
-    private VehicleState pickStandHost(VehicleState current, Vec3d playerPos) {
+    private VehicleState pickStandHost(VehicleState current, Vec3 playerPos) {
         if (current.consistId == null) return current;
         Consist consist = consists.get(current.consistId);
         if (consist == null) return current;
@@ -910,7 +909,7 @@ public class VehicleManager {
             if (car == null) continue;
             VehicleDefinition def = definitions.get(car.definitionId);
             if (def == null) continue;
-            Vec3d local = toLocalFrame(car, playerPos);
+            Vec3 local = toLocalFrame(car, playerPos);
             if (Math.abs(local.x) > def.width() / 2.0 + 0.3) continue;
             if (local.z < -def.length() / 2.0 - 1.1 || local.z > def.length() / 2.0 + 1.1) continue;
             if (local.y < -1.5 || local.y > def.height() + 2.0) continue;
@@ -931,8 +930,8 @@ public class VehicleManager {
      * the current design (see FINAL-SUMMARY known limitations).
      */
     private void applyVerticalModel(MinecraftServer server, VehicleState v,
-                                    VehicleDefinition def, double dt, Vec3d prevPos) {
-        ServerWorld world = server.getOverworld();
+                                    VehicleDefinition def, double dt, Vec3 prevPos) {
+        ServerLevel world = server.overworld();
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
@@ -941,10 +940,10 @@ public class VehicleManager {
         // heightmap of an unloaded chunk reports the world bottom, which
         // snapped a parked plane to y=-64 in session-6 testing. Skip the
         // vertical model until the chunk is actually loaded.
-        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return;
+        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return;
         switch (def.category()) {
             case "air" -> {
-                double groundY = world.getTopY(Heightmap.Type.MOTION_BLOCKING, bx, bz);
+                double groundY = world.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
                 // No dedicated elevator channel in the Java input payload:
                 // the driver's throttle doubles as elevator (see FlightModel).
                 FlightModel.fromDefinition(def).step(v, v.throttle, groundY, dt);
@@ -968,7 +967,7 @@ public class VehicleManager {
                     double load = def.seats().isEmpty() ? 0.0
                             : Math.min(1.0, (double) v.riders.size() / def.seats().size());
                     MarineModel.step(v, waterY, load, def.height(), def.maxSpeed(),
-                            world.getTime() / 20.0);
+                            world.getGameTime() / 20.0);
                     // Session 3 (Team V): hull collision. Solid blocks
                     // rising into the band around the waterline (shores,
                     // piers, bridge pillars) and other vessels stop the
@@ -976,12 +975,12 @@ public class VehicleManager {
                     // the lakebed below the band is ignored, so shallow
                     // water stays navigable. Only x/z revert — the
                     // buoyancy model keeps owning y.
-                    Vec3d midPos = new Vec3d((prevPos.x + v.position.x) / 2.0, v.position.y,
+                    Vec3 midPos = new Vec3((prevPos.x + v.position.x) / 2.0, v.position.y,
                             (prevPos.z + v.position.z) / 2.0);
                     if (bandIntersectsBlocks(world, v, def, waterY - 0.5, waterY + 1.3)
                             || bandIntersectsBlocksAt(world, midPos, v.yaw, def, waterY - 0.5, waterY + 1.3)
                             || firstVehicleHit(v, def) != null) {
-                        v.position = new Vec3d(prevPos.x, v.position.y, prevPos.z);
+                        v.position = new Vec3(prevPos.x, v.position.y, prevPos.z);
                         v.speed = 0.0;
                     }
                 }
@@ -1026,7 +1025,7 @@ public class VehicleManager {
      * reported when no solid block sits above it, which keeps open water
      * from ever being mistaken for a road.
      */
-    private GroundSample sampleGround(ServerWorld world, double x, double z, double refY) {
+    private GroundSample sampleGround(ServerLevel world, double x, double z, double refY) {
         int bx = (int) Math.floor(x);
         int bz = (int) Math.floor(z);
         int yTop = (int) Math.floor(refY + ROAD_SCAN_UP);
@@ -1036,7 +1035,7 @@ public class VehicleManager {
             BlockState state = world.getBlockState(pos);
             var shape = state.getCollisionShape(world, pos);
             if (!shape.isEmpty()) {
-                return new GroundSample(1, y + shape.getMax(Direction.Axis.Y));
+                return new GroundSample(1, y + shape.max(Direction.Axis.Y));
             }
             if (!state.getFluidState().isEmpty()) {
                 return new GroundSample(2, y + 1.0);
@@ -1053,13 +1052,13 @@ public class VehicleManager {
      * (a slope rises gradually and passes; a wall jumps), and open water in
      * the path blocks as well.
      */
-    private boolean pathBlocked(ServerWorld world, VehicleState v,
+    private boolean pathBlocked(ServerLevel world, VehicleState v,
                                   double dirX, double dirZ, double maxDist) {
         return pathBlockedFrom(world, v.position, dirX, dirZ, maxDist);
     }
 
     /** {@link #pathBlocked} from an arbitrary origin (session 3: slide candidates, rail). */
-    private boolean pathBlockedFrom(ServerWorld world, Vec3d origin,
+    private boolean pathBlockedFrom(ServerLevel world, Vec3 origin,
                                     double dirX, double dirZ, double maxDist) {
         GroundSample centre = sampleGround(world, origin.x, origin.z, origin.y);
         double last = centre.kind() == 1 ? centre.y() : origin.y;
@@ -1095,7 +1094,7 @@ public class VehicleManager {
     }
 
     /** {@link #boxesOverlap} with the first box placed at an explicit position. */
-    private boolean boxesOverlapAt(Vec3d aPos, float aYaw, VehicleDefinition aDef, VehicleState b) {
+    private boolean boxesOverlapAt(Vec3 aPos, float aYaw, VehicleDefinition aDef, VehicleState b) {
         VehicleDefinition bDef = definitions.get(b.definitionId);
         if (bDef == null) return false;
         double dx = b.position.x - aPos.x;
@@ -1124,14 +1123,14 @@ public class VehicleManager {
      * is settled onto the sampled terrain with a matching pitch.
      */
     private void applyRoadPhysics(MinecraftServer server, VehicleState v,
-                                  VehicleDefinition def, Vec3d prevPos) {
-        ServerWorld world = server.getOverworld();
+                                  VehicleDefinition def, Vec3 prevPos) {
+        ServerLevel world = server.overworld();
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
         // Same unloaded-chunk guard as the vertical models: never sample
         // (and never snap) against terrain that is not really there.
-        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return;
+        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return;
         double dt = 1.0 / 20.0;
         double[] fwd = forwardOf(v.yaw);
         double sampleDist = Math.max(1.0, def.length() / 2.0 - 0.4);
@@ -1168,11 +1167,11 @@ public class VehicleManager {
             // vehicle overlap at the candidate spot, and the short path
             // along the SLIDE direction (not the facing) unblocked.
             boolean slid = false;
-            Vec3d[] slides = {
-                    new Vec3d(v.position.x, prevPos.y, prevPos.z),
-                    new Vec3d(prevPos.x, prevPos.y, v.position.z),
+            Vec3[] slides = {
+                    new Vec3(v.position.x, prevPos.y, prevPos.z),
+                    new Vec3(prevPos.x, prevPos.y, v.position.z),
             };
-            for (Vec3d cand : slides) {
+            for (Vec3 cand : slides) {
                 double sx = cand.x - prevPos.x;
                 double sz = cand.z - prevPos.z;
                 double sl = Math.hypot(sx, sz);
@@ -1215,7 +1214,7 @@ public class VehicleManager {
         if (!fOk && !rOk && !cOk) {
             // No ground within scan depth (drove off an edge): fall simply
             // until a surface comes into range again.
-            v.position = new Vec3d(v.position.x, y - ROAD_FALL_RATE * dt, v.position.z);
+            v.position = new Vec3(v.position.x, y - ROAD_FALL_RATE * dt, v.position.z);
             v.pitch += (0f - v.pitch) * (float) Math.min(1.0, dt * 4.0);
             return;
         }
@@ -1238,7 +1237,7 @@ public class VehicleManager {
         } else if (targetY < y) {
             y = Math.max(targetY, y - ROAD_FALL_RATE * dt);
         }
-        v.position = new Vec3d(v.position.x, y, v.position.z);
+        v.position = new Vec3(v.position.x, y, v.position.z);
         v.pitch += (targetPitch - v.pitch) * (float) Math.min(1.0, dt * 8.0);
     }
 
@@ -1253,12 +1252,12 @@ public class VehicleManager {
     // ------------------------------------------------------------------
 
     /** True when the world point lies inside a block's collision shape. */
-    private boolean pointInSolid(ServerWorld world, double x, double y, double z) {
+    private boolean pointInSolid(ServerLevel world, double x, double y, double z) {
         BlockPos pos = new BlockPos((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z));
         var shape = world.getBlockState(pos).getCollisionShape(world, pos);
         if (shape.isEmpty()) return false;
         double lx = x - pos.getX(), ly = y - pos.getY(), lz = z - pos.getZ();
-        for (var box : shape.getBoundingBoxes()) {
+        for (var box : shape.toAabbs()) {
             if (lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY
                     && lz >= box.minZ && lz <= box.maxZ) {
                 return true;
@@ -1272,13 +1271,13 @@ public class VehicleManager {
      * inset from the body faces) that lie inside solid blocks, for the
      * vehicle {@code v} at its current position.
      */
-    private int countBoxPointsInBlocks(ServerWorld world, VehicleState v, VehicleDefinition def,
+    private int countBoxPointsInBlocks(ServerLevel world, VehicleState v, VehicleDefinition def,
                                        double yLoLocal, double yHiLocal, double inset) {
         return countBoxPointsInBlocksAt(world, v.position, v.yaw, def, yLoLocal, yHiLocal, inset);
     }
 
     /** {@link #countBoxPointsInBlocks} for a hypothetical placement. */
-    private int countBoxPointsInBlocksAt(ServerWorld world, Vec3d basePos, float yaw,
+    private int countBoxPointsInBlocksAt(ServerLevel world, Vec3 basePos, float yaw,
                                          VehicleDefinition def, double yLoLocal, double yHiLocal,
                                          double inset) {
         double hw = Math.max(0.1, def.width() / 2.0 - inset);
@@ -1289,7 +1288,7 @@ public class VehicleManager {
         int count = 0;
         for (double lx : xs) {
             for (double lz : zs) {
-                Vec3d off = rotateYaw(new Vec3d(lx, 0, lz), yaw);
+                Vec3 off = rotateYaw(new Vec3(lx, 0, lz), yaw);
                 for (double ly : ys) {
                     if (pointInSolid(world, basePos.x + off.x, basePos.y + ly, basePos.z + off.z)) {
                         count++;
@@ -1309,8 +1308,8 @@ public class VehicleManager {
      * the 1.875 m-spaced sample rows, and was only caught afterwards
      * by the buried recovery).
      */
-    private boolean sweptBodyHit(ServerWorld world, VehicleState v, VehicleDefinition def,
-                                 Vec3d prevPos, double yLo, double yHi, double inset) {
+    private boolean sweptBodyHit(ServerLevel world, VehicleState v, VehicleDefinition def,
+                                 Vec3 prevPos, double yLo, double yHi, double inset) {
         double dx = v.position.x - prevPos.x;
         double dy = v.position.y - prevPos.y;
         double dz = v.position.z - prevPos.z;
@@ -1318,7 +1317,7 @@ public class VehicleManager {
         int n = Math.min(6, Math.max(1, (int) Math.ceil(dist / 0.9)));
         for (int i = 1; i <= n; i++) {
             double t = (double) i / n;
-            Vec3d p = new Vec3d(prevPos.x + dx * t, prevPos.y + dy * t, prevPos.z + dz * t);
+            Vec3 p = new Vec3(prevPos.x + dx * t, prevPos.y + dy * t, prevPos.z + dz * t);
             if (countBoxPointsInBlocksAt(world, p, v.yaw, def, yLo, yHi, inset) > 0) return true;
         }
         return false;
@@ -1328,13 +1327,13 @@ public class VehicleManager {
      * True when any footprint point of the vehicle at the two given
      * WORLD heights lies inside a solid block (ferry hull band check).
      */
-    private boolean bandIntersectsBlocks(ServerWorld world, VehicleState v, VehicleDefinition def,
+    private boolean bandIntersectsBlocks(ServerLevel world, VehicleState v, VehicleDefinition def,
                                          double yLoWorld, double yHiWorld) {
         return bandIntersectsBlocksAt(world, v.position, v.yaw, def, yLoWorld, yHiWorld);
     }
 
     /** {@link #bandIntersectsBlocks} for a hypothetical placement. */
-    private boolean bandIntersectsBlocksAt(ServerWorld world, Vec3d basePos, float yaw,
+    private boolean bandIntersectsBlocksAt(ServerLevel world, Vec3 basePos, float yaw,
                                            VehicleDefinition def, double yLoWorld, double yHiWorld) {
         double hw = Math.max(0.1, def.width() / 2.0 - 0.3);
         double hl = Math.max(0.1, def.length() / 2.0 - 0.3);
@@ -1343,7 +1342,7 @@ public class VehicleManager {
         double[] ys = {yLoWorld, yHiWorld};
         for (double lx : xs) {
             for (double lz : zs) {
-                Vec3d off = rotateYaw(new Vec3d(lx, 0, lz), yaw);
+                Vec3 off = rotateYaw(new Vec3(lx, 0, lz), yaw);
                 for (double wy : ys) {
                     if (pointInSolid(world, basePos.x + off.x, wy, basePos.z + off.z)) {
                         return true;
@@ -1361,7 +1360,7 @@ public class VehicleManager {
      * overlap too — a plane flying over a parked car, or an elevated
      * train passing over a ground vehicle, is not a collision.
      */
-    private VehicleState vehicleHitAt(VehicleState v, VehicleDefinition def, Vec3d pos) {
+    private VehicleState vehicleHitAt(VehicleState v, VehicleDefinition def, Vec3 pos) {
         for (VehicleState u : vehicles.values()) {
             if (u == v) continue;
             if (v.consistId != null && v.consistId.equals(u.consistId)) continue;
@@ -1405,7 +1404,7 @@ public class VehicleManager {
     private static final double RAIL_PLATFORM_BAND_TOP = 1.35;
 
     /** Body-box block intrusion for a train placed at {@code pos}. */
-    private boolean railBodyBlockedAt(ServerWorld world, Vec3d pos, float yaw,
+    private boolean railBodyBlockedAt(ServerLevel world, Vec3 pos, float yaw,
                                       VehicleDefinition def) {
         // Upper band: full width. Low band: centre column only
         // (inset collapses the side samples onto the centre line), so
@@ -1424,8 +1423,8 @@ public class VehicleManager {
      * a 1-block wall cannot slip between the body sample rows of a
      * fast train (a maglev at 138.9 m/s moves 6.95 m per tick).
      */
-    private boolean railLeadingEdgeBlocked(ServerWorld world, VehicleState v,
-                                           VehicleDefinition def, Vec3d prevPos) {
+    private boolean railLeadingEdgeBlocked(ServerLevel world, VehicleState v,
+                                           VehicleDefinition def, Vec3 prevPos) {
         double dx = v.position.x - prevPos.x;
         double dz = v.position.z - prevPos.z;
         double dist = Math.hypot(dx, dz);
@@ -1442,9 +1441,9 @@ public class VehicleManager {
         };
         for (int i = 1; i <= n; i++) {
             double t = (double) i / n;
-            Vec3d base = new Vec3d(prevPos.x + dx * t, prevPos.y, prevPos.z + dz * t);
+            Vec3 base = new Vec3(prevPos.x + dx * t, prevPos.y, prevPos.z + dz * t);
             for (double[] p : points) {
-                Vec3d off = rotateYaw(new Vec3d(p[0], 0, leadZ), v.yaw);
+                Vec3 off = rotateYaw(new Vec3(p[0], 0, leadZ), v.yaw);
                 if (pointInSolid(world, base.x + off.x, base.y + p[1], base.z + off.z)) {
                     return true;
                 }
@@ -1473,14 +1472,14 @@ public class VehicleManager {
      * the backstop for genuinely buried vehicles.
      */
     private void applyRailCollision(MinecraftServer server, VehicleState v,
-                                    VehicleDefinition def, Vec3d prevPos) {
+                                    VehicleDefinition def, Vec3 prevPos) {
         if (v.speed == 0.0) return;
         if (InfraManager.INSTANCE.isAutopilot(v.uuid)) return;
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
-        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return;
+        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return;
         boolean wasBlocked = railBodyBlockedAt(world, prevPos, v.yaw, def)
                 || vehicleHitAt(v, def, prevPos) != null;
         if (wasBlocked) return; // already overlapping: let it drive out
@@ -1558,7 +1557,7 @@ public class VehicleManager {
     private final Map<UUID, Integer> manualUnstickFailures = new HashMap<>();
 
     private void tickStuckRecovery(MinecraftServer server) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return;
         for (VehicleState v : vehicles.values()) {
             if (v.consistId != null && v.consistIndex > 0) continue; // followers retrace the head
@@ -1566,7 +1565,7 @@ public class VehicleManager {
             if (def == null) continue;
             int bx = (int) Math.floor(v.position.x);
             int bz = (int) Math.floor(v.position.z);
-            if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) continue;
+            if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) continue;
             // (1) Buried in solid blocks. Water is exempt (a hull below
             // the waterline is normal; shores are the hull collision's
             // job), and autopilot trains are exempt (InfraManager owns
@@ -1690,12 +1689,12 @@ public class VehicleManager {
      * other vehicles; otherwise nothing moves (the caller retries on
      * a later detection cycle).
      */
-    private boolean trySeparate(ServerWorld world, VehicleState mover, VehicleState other) {
+    private boolean trySeparate(ServerLevel world, VehicleState mover, VehicleState other) {
         VehicleDefinition mDef = definitions.get(mover.definitionId);
         if (mDef == null) return false;
         double[] pen = minPenetration(mover, mDef, other);
         if (pen == null) return false;
-        Vec3d cand = mover.position.add(
+        Vec3 cand = mover.position.add(
                 -pen[0] * (pen[2] + 0.3), 0, -pen[1] * (pen[2] + 0.3));
         if (countBoxPointsInBlocksAt(world, cand, mover.yaw, mDef, 0.35,
                 Math.max(0.6, mDef.height() * 0.62), 0.2) > 0) return false;
@@ -1712,8 +1711,8 @@ public class VehicleManager {
      * of a hollow), then straight up (out of a hill). Rail vehicles
      * only move up: their x/z belongs to the route running underneath.
      */
-    private boolean tryPushOut(ServerWorld world, VehicleState v, VehicleDefinition def) {
-        List<Vec3d> candidates = new ArrayList<>();
+    private boolean tryPushOut(ServerLevel world, VehicleState v, VehicleDefinition def) {
+        List<Vec3> candidates = new ArrayList<>();
         if (!"rail".equals(def.category())) {
             for (int r = 1; r <= 7; r++) {
                 for (int k = 0; k < 8; k++) {
@@ -1727,7 +1726,7 @@ public class VehicleManager {
         for (double dy = 0.5; dy <= 8.0; dy += 0.5) {
             candidates.add(v.position.add(0, dy, 0));
         }
-        for (Vec3d cand : candidates) {
+        for (Vec3 cand : candidates) {
             if (recoverySpotFree(world, v, def, cand)) {
                 v.position = cand;
                 v.speed = 0.0;
@@ -1741,7 +1740,7 @@ public class VehicleManager {
     }
 
     /** A push-out landing spot: no blocks inside the body, no vehicle there, ground below for road. */
-    private boolean recoverySpotFree(ServerWorld world, VehicleState v, VehicleDefinition def, Vec3d cand) {
+    private boolean recoverySpotFree(ServerLevel world, VehicleState v, VehicleDefinition def, Vec3 cand) {
         if (countBoxPointsInBlocksAt(world, cand, v.yaw, def, 0.35,
                 Math.max(0.6, def.height() * 0.62), 0.2) > 0) return false;
         if (vehicleHitAt(v, def, cand) != null) return false;
@@ -1784,7 +1783,7 @@ public class VehicleManager {
             failedRecoveries.remove(target.uuid);
             return;
         }
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return;
         if (!tryTeleportRescue(server, world, target, def,
                 "通常の復旧では抜け出せなかったため、安全な場所へテレポートしました。")) {
@@ -1802,9 +1801,9 @@ public class VehicleManager {
      * {@code message} may be null when the caller reports the result
      * itself (the manual unstick path).
      */
-    private boolean tryTeleportRescue(MinecraftServer server, ServerWorld world,
+    private boolean tryTeleportRescue(MinecraftServer server, ServerLevel world,
                                       VehicleState v, VehicleDefinition def, String message) {
-        Vec3d landing = findTeleportLanding(world, v, null, RESCUE_SEARCH_RADIUS);
+        Vec3 landing = findTeleportLanding(world, v, null, RESCUE_SEARCH_RADIUS);
         if (landing == null) return false;
         return applyTeleport(server, v, landing, message);
     }
@@ -1830,7 +1829,7 @@ public class VehicleManager {
      * @return the landing (vehicle-base position), or null when no
      *         candidate passed.
      */
-    public Vec3d findTeleportLanding(ServerWorld world, VehicleState v, Vec3d goalHint,
+    public Vec3 findTeleportLanding(ServerLevel world, VehicleState v, Vec3 goalHint,
                                      double maxDist) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return null;
@@ -1838,7 +1837,7 @@ public class VehicleManager {
         // hill or a ceiling, and lifting keeps the vehicle exactly
         // where its driver left it.
         for (double dy = 0.5; dy <= RESCUE_LIFT_MAX; dy += 0.5) {
-            Vec3d cand = v.position.add(0, dy, 0);
+            Vec3 cand = v.position.add(0, dy, 0);
             if (teleportSpotFree(world, v, def, cand)) return cand;
         }
         if ("rail".equals(def.category())) return null;
@@ -1847,7 +1846,7 @@ public class VehicleManager {
             for (double r = 2.0; r <= maxDist; r += 2.0) {
                 for (int k = 0; k < 16; k++) {
                     double ang = k * Math.PI / 8.0;
-                    Vec3d cand = landingAt(world, v, def,
+                    Vec3 cand = landingAt(world, v, def,
                             v.position.x + Math.cos(ang) * r,
                             v.position.z + Math.sin(ang) * r);
                     if (cand != null) return cand;
@@ -1869,7 +1868,7 @@ public class VehicleManager {
                 double cx = v.position.x + ux * step + px * lat;
                 double cz = v.position.z + uz * step + pz * lat;
                 if (Math.hypot(cx - v.position.x, cz - v.position.z) > maxDist) continue;
-                Vec3d cand = landingAt(world, v, def, cx, cz);
+                Vec3 cand = landingAt(world, v, def, cx, cz);
                 if (cand == null) continue;
                 // Progress check: never teleport sideways or backwards.
                 if (Math.hypot(goalHint.x - cand.x, goalHint.z - cand.z)
@@ -1887,28 +1886,28 @@ public class VehicleManager {
      * and multi-level terrain the single-column sample reads
      * differently. Null when no height at this column fits.
      */
-    private Vec3d landingAt(ServerWorld world, VehicleState v, VehicleDefinition def,
+    private Vec3 landingAt(ServerLevel world, VehicleState v, VehicleDefinition def,
                             double x, double z) {
         GroundSample g = sampleGround(world, x, z, v.position.y);
         if (g.kind() == 1) {
-            Vec3d cand = new Vec3d(x, g.y(), z);
+            Vec3 cand = new Vec3(x, g.y(), z);
             if (teleportSpotFree(world, v, def, cand)) return cand;
         }
         double[] dys = {0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, -1.0, -2.0, -4.0, -8.0};
         for (double dy : dys) {
-            Vec3d cand = new Vec3d(x, v.position.y + dy, z);
+            Vec3 cand = new Vec3(x, v.position.y + dy, z);
             if (teleportSpotFree(world, v, def, cand)) return cand;
         }
         return null;
     }
 
     /** A teleport landing: chunk loaded, and the push-out spot test passes. */
-    private boolean teleportSpotFree(ServerWorld world, VehicleState v, VehicleDefinition def,
-                                     Vec3d cand) {
+    private boolean teleportSpotFree(ServerLevel world, VehicleState v, VehicleDefinition def,
+                                     Vec3 cand) {
         int bx = (int) Math.floor(cand.x);
         int bz = (int) Math.floor(cand.z);
         if (world.getChunk(bx >> 4, bz >> 4,
-                net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return false;
+                net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return false;
         return recoverySpotFree(world, v, def, cand);
     }
 
@@ -1922,11 +1921,11 @@ public class VehicleManager {
      * through the aboard action-bar path and the phone notice log.
      * Returns false — moving nothing — when revalidation fails.
      */
-    public boolean applyTeleport(MinecraftServer server, VehicleState v, Vec3d landing,
+    public boolean applyTeleport(MinecraftServer server, VehicleState v, Vec3 landing,
                                  String message) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return false;
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
         if (!teleportSpotFree(world, v, def, landing)) return false;
         v.position = landing;
@@ -1949,12 +1948,12 @@ public class VehicleManager {
 
     private void notifyAboard(MinecraftServer server, VehicleState v, String message) {
         for (UUID rider : v.riders.keySet()) {
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(rider);
-            if (p != null) p.sendMessage(Text.literal(message), true);
+            ServerPlayer p = server.getPlayerList().getPlayer(rider);
+            if (p != null) p.displayClientMessage(Component.literal(message), true);
         }
         for (UUID stander : standingAboard(v.uuid)) {
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(stander);
-            if (p != null) p.sendMessage(Text.literal(message), true);
+            ServerPlayer p = server.getPlayerList().getPlayer(stander);
+            if (p != null) p.displayClientMessage(Component.literal(message), true);
         }
     }
 
@@ -1971,12 +1970,12 @@ public class VehicleManager {
      * Returns a player-facing result message, or null when the player
      * is not aboard any vehicle.
      */
-    public String unstick(ServerPlayerEntity player) {
-        VehicleState v = vehicleAboard(player.getUuid());
+    public String unstick(ServerPlayer player) {
+        VehicleState v = vehicleAboard(player.getUUID());
         if (v == null) return null;
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return null;
-        ServerWorld world = (ServerWorld) player.getEntityWorld();
+        ServerLevel world = (ServerLevel) player.level();
         if (world == null) return null;
         boolean buriedNow = !"water".equals(def.category())
                 && countBoxPointsInBlocks(world, v, def, 0.35,
@@ -2030,9 +2029,9 @@ public class VehicleManager {
     // ------------------------------------------------------------------
 
     /** True when the player is seated in or standing inside {@code v}. */
-    public boolean isAboard(ServerPlayerEntity player, VehicleState v) {
-        if (v.riders.containsKey(player.getUuid())) return true;
-        StandState st = standing.get(player.getUuid());
+    public boolean isAboard(ServerPlayer player, VehicleState v) {
+        if (v.riders.containsKey(player.getUUID())) return true;
+        StandState st = standing.get(player.getUUID());
         return st != null && st.vehicleUuid.equals(v.uuid);
     }
 
@@ -2042,7 +2041,7 @@ public class VehicleManager {
      * by hand), or opens the doors of a vehicle the player is standing
      * next to. Returns a player-facing message.
      */
-    public String clickDoor(ServerPlayerEntity player, VehicleState v) {
+    public String clickDoor(ServerPlayer player, VehicleState v) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return null;
         if (isAboard(player, v)) {
@@ -2069,7 +2068,7 @@ public class VehicleManager {
      * nearest the click point), falling back to the free seat nearest
      * the hinted one, then to the first free seat.
      */
-    public String boardClicked(ServerPlayerEntity player, VehicleState v, int seatHint) {
+    public String boardClicked(ServerPlayer player, VehicleState v, int seatHint) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return null;
         if (!v.doorsOpen) {
@@ -2119,7 +2118,7 @@ public class VehicleManager {
      * so the spot the assist calls a "charger spot" is exactly a spot
      * that will charge.
      */
-    private static boolean chargerNear(ServerWorld world, BlockPos parkingPos) {
+    private static boolean chargerNear(ServerLevel world, BlockPos parkingPos) {
         return dev.ut.block.UtBlocks.isChargingSpot(world, parkingPos);
     }
 
@@ -2136,11 +2135,11 @@ public class VehicleManager {
      */
     private void tryCharge(MinecraftServer server, VehicleState v, double dt) {
         if (v.energy >= 1.0) return;
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
-        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) return;
+        if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return;
         // The parking spot counts when any cell of the 3x3 area under
         // the vehicle is a parking block (a vehicle body covers several
         // blocks; the centre cell alone made borderline stops fail).
@@ -2148,8 +2147,8 @@ public class VehicleManager {
         BlockPos parkingPos = null;
         for (int dx = -1; dx <= 1 && parkingPos == null; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                BlockPos p = centre.add(dx, 0, dz);
-                if (world.getBlockState(p).isOf(dev.ut.block.UtBlocks.PARKING_BLOCK)) {
+                BlockPos p = centre.offset(dx, 0, dz);
+                if (world.getBlockState(p).is(dev.ut.block.UtBlocks.PARKING_BLOCK)) {
                     parkingPos = p;
                     break;
                 }
@@ -2175,13 +2174,13 @@ public class VehicleManager {
      * ratcheted down until the window held no water at all and it stayed
      * submerged for good (session-6 in-world finding).
      */
-    private Double sampleWaterSurface(ServerWorld world, VehicleState v) {
+    private Double sampleWaterSurface(ServerLevel world, VehicleState v) {
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
         int y0 = (int) Math.floor(v.position.y);
         for (int y = y0 + 24; y >= y0 - 24; y--) {
             BlockPos pos = new BlockPos(bx, y, bz);
-            if (world.getBlockState(pos).getFluidState().isOf(Fluids.WATER)) {
+            if (world.getBlockState(pos).getFluidState().is(Fluids.WATER)) {
                 return (double) (y + 1);
             }
         }
@@ -2242,13 +2241,13 @@ public class VehicleManager {
         // copy even when nothing moved.
         boolean unchanged = payload.equals(lastVehiclePayload);
         Set<UUID> online = new java.util.HashSet<>();
-        for (ServerPlayerEntity player : lastServerPlayers()) {
-            online.add(player.getUuid());
-            if (unchanged && vehicleDelivered.get(player.getUuid()) == player.networkHandler) {
+        for (ServerPlayer player : lastServerPlayers()) {
+            online.add(player.getUUID());
+            if (unchanged && vehicleDelivered.get(player.getUUID()) == player.connection) {
                 continue;
             }
             ServerPlayNetworking.send(player, payload);
-            vehicleDelivered.put(player.getUuid(), player.networkHandler);
+            vehicleDelivered.put(player.getUUID(), player.connection);
         }
         vehicleDelivered.keySet().retainAll(online);
         lastVehiclePayload = payload;
@@ -2257,17 +2256,17 @@ public class VehicleManager {
     /** Last snapshot delivered by {@link #deliverSnapshot} (Team U skip). */
     private VehicleSyncPayload lastVehiclePayload;
     /** Player UUID -> network handler that received the last snapshot. */
-    private final Map<UUID, net.minecraft.server.network.ServerPlayNetworkHandler> vehicleDelivered =
+    private final Map<UUID, net.minecraft.server.network.ServerGamePacketListenerImpl> vehicleDelivered =
             new HashMap<>();
 
     // The manager keeps the player list via a lightweight hook set in tick().
-    private List<ServerPlayerEntity> currentPlayers = List.of();
+    private List<ServerPlayer> currentPlayers = List.of();
 
-    private List<ServerPlayerEntity> lastServerPlayers() {
+    private List<ServerPlayer> lastServerPlayers() {
         return currentPlayers;
     }
 
-    public void setCurrentPlayers(List<ServerPlayerEntity> players) {
+    public void setCurrentPlayers(List<ServerPlayer> players) {
         this.currentPlayers = players;
     }
 }

@@ -1,16 +1,15 @@
 package dev.ut.client.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
 import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.minecraft.client.render.RenderLayer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -111,9 +110,9 @@ public final class VehicleRenderer {
 
     private static void render(WorldRenderContext context) {
         if (ClientVehicleStore.INSTANCE.all().isEmpty()) return;
-        MatrixStack matrices = context.matrices();
+        PoseStack matrices = context.matrices();
         if (matrices == null) return;
-        Vec3d cam = context.worldState().cameraRenderState.pos;
+        Vec3 cam = context.worldState().cameraRenderState.pos;
         if (cam == null) return;
 
         long now = System.nanoTime();
@@ -148,7 +147,7 @@ public final class VehicleRenderer {
             // interval behind, lerped by wall-clock time) instead of
             // the raw 10 Hz snapshot steps.
             VehicleSyncPayload.Entry e = ClientVehicleStore.INSTANCE.interpolated(raw);
-            Vec3d pos = new Vec3d(e.x(), e.y(), e.z());
+            Vec3 pos = new Vec3(e.x(), e.y(), e.z());
             double dist = cam.distanceTo(pos);
             int[] lodD = GfxSettings.lodDistances();
             if (dist > lodD[2]) continue;
@@ -177,15 +176,15 @@ public final class VehicleRenderer {
             }
             final float prop = propAngle;
 
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_Y.rotationDegrees(-e.yaw()));
+            matrices.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-e.yaw()));
             // Road vehicles pitch with the terrain (session 15): the synced
             // pitch is nose-up positive and the model's front is +Z, so a
             // negative X rotation raises the nose. Other categories keep
             // their existing (flat) presentation.
             if ("road".equals(def.category()) && e.pitch() != 0f) {
-                matrices.multiply(net.minecraft.util.math.RotationAxis.POSITIVE_X.rotationDegrees(-e.pitch()));
+                matrices.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-e.pitch()));
             }
             // 1.21.11 rendering goes through the ordered command queue: the
             // matrix entry is captured at submission time and the geometry is
@@ -198,9 +197,9 @@ public final class VehicleRenderer {
                 // through the textured atlas layer; everything else
                 // keeps the legacy debug-quads layer, byte-identical.
                 final boolean tex = enh && lod <= 1 && VehicleAtlases.ensure(def.id());
-                final RenderLayer layer = tex
-                        ? RenderLayers.itemEntityTranslucentCull(VehicleAtlases.atlasId(def.id()))
-                        : RenderLayers.debugQuads();
+                final RenderType layer = tex
+                        ? RenderTypes.itemEntityTranslucentCull(VehicleAtlases.atlasId(def.id()))
+                        : RenderTypes.debugQuads();
                 context.commandQueue().submitCustom(matrices, layer,
                         (entry, buffer) -> {
                             CUR_TEX = tex;
@@ -223,7 +222,7 @@ public final class VehicleRenderer {
                             drawVehicle(buffer, entry, def, e, lod, doorOpen, prop);
                         });
             }
-            matrices.pop();
+            matrices.popPose();
         }
         if (seen != null) {
             DOOR_ANIM.keySet().retainAll(seen);
@@ -231,7 +230,7 @@ public final class VehicleRenderer {
         }
     }
 
-    private static void drawVehicle(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawVehicle(VertexConsumer buffer, PoseStack.Pose entry,
                                     VehicleDefinition def, VehicleSyncPayload.Entry e,
                                     int lod, float doorOpen, float propAngle) {
         if (def.id().equals("ut:maglev_shinkansen")) {
@@ -425,7 +424,7 @@ public final class VehicleRenderer {
     }
 
     /** Soft ground contact shadow: three nested translucent slabs. */
-    private static void drawContactShadow(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawContactShadow(VertexConsumer buffer, PoseStack.Pose entry,
                                           VehicleDefinition def) {
         double W = def.width(), L = def.length();
         boxA(buffer, entry, 0, 0.030, 0, W + 1.7, 0.012, L + 1.7, 0x000000, 0.10f);
@@ -434,7 +433,7 @@ public final class VehicleRenderer {
     }
 
     /** Headlight pool ahead of the vehicle + a faint red pool behind. */
-    private static void drawLightPool(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawLightPool(VertexConsumer buffer, PoseStack.Pose entry,
                                       VehicleDefinition def) {
         double W = def.width(), L = def.length();
         boxA(buffer, entry, 0, 0.050, L / 2 + 2.6, W * 1.25, 0.012, 5.2, 0xFFEFC0, 0.15f);
@@ -460,12 +459,12 @@ public final class VehicleRenderer {
         boolean prevTex = CUR_TEX;
         CUR_TEX = false; // session5-photoreal: capture stays untextured
         RecordingConsumer rec = new RecordingConsumer();
-        MatrixStack ms = new MatrixStack();
+        PoseStack ms = new PoseStack();
         VehicleSyncPayload.Entry e = new VehicleSyncPayload.Entry(
                 java.util.UUID.randomUUID(), defId, 0, 0, 0, 0f, 0f, 0.0,
                 false, true, 1.0, false, false,
                 java.util.List.of(), java.util.List.of(), java.util.List.of());
-        drawVehicle(rec, ms.peek(), def, e, 0, 0f, 20f);
+        drawVehicle(rec, ms.last(), def, e, 0, 0f, 20f);
         CUR_ENH = prevEnh;
         CUR_TEX = prevTex;
         return rec.build();
@@ -480,7 +479,7 @@ public final class VehicleRenderer {
         private float cr = 1, cg = 1, cb = 1, ca = 1;
 
         @Override
-        public VertexConsumer vertex(float x, float y, float z) {
+        public VertexConsumer addVertex(float x, float y, float z) {
             if (pendingCount == 0) pendingPos = new float[12];
             pendingPos[pendingCount * 3] = x;
             pendingPos[pendingCount * 3 + 1] = y;
@@ -506,7 +505,7 @@ public final class VehicleRenderer {
         }
 
         @Override
-        public VertexConsumer color(int r, int g, int b, int a) {
+        public VertexConsumer setColor(int r, int g, int b, int a) {
             cr = r / 255f;
             cg = g / 255f;
             cb = b / 255f;
@@ -515,7 +514,7 @@ public final class VehicleRenderer {
         }
 
         @Override
-        public VertexConsumer color(int argb) {
+        public VertexConsumer setColor(int argb) {
             // The interface's default color(float...) delegates here
             // with a packed ARGB int (ColorHelper.fromFloats).
             ca = ((argb >> 24) & 0xFF) / 255f;
@@ -526,27 +525,27 @@ public final class VehicleRenderer {
         }
 
         @Override
-        public VertexConsumer texture(float u, float v) {
+        public VertexConsumer setUv(float u, float v) {
             return this;
         }
 
         @Override
-        public VertexConsumer overlay(int u, int v) {
+        public VertexConsumer setUv1(int u, int v) {
             return this;
         }
 
         @Override
-        public VertexConsumer light(int u, int v) {
+        public VertexConsumer setUv2(int u, int v) {
             return this;
         }
 
         @Override
-        public VertexConsumer normal(float x, float y, float z) {
+        public VertexConsumer setNormal(float x, float y, float z) {
             return this;
         }
 
         @Override
-        public VertexConsumer lineWidth(float w) {
+        public VertexConsumer setLineWidth(float w) {
             return this;
         }
 
@@ -562,7 +561,7 @@ public final class VehicleRenderer {
     // ------------------------------------------------------------------
     // Generic fallback — original simple model, per-type colour.
     // ------------------------------------------------------------------
-    private static void drawGeneric(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawGeneric(VertexConsumer buffer, PoseStack.Pose entry,
                                     VehicleDefinition def, VehicleSyncPayload.Entry e,
                                     int lod, float doorOpen) {
         int bodyColor = switch (def.id()) {
@@ -621,7 +620,7 @@ public final class VehicleRenderer {
     private static final int PLANE_STRIPE = 0x2456A6;
     private static final int PLANE_SEAT = 0x7A6248;
 
-    private static void drawPlane(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawPlane(VertexConsumer buffer, PoseStack.Pose entry,
                                   VehicleDefinition def, VehicleSyncPayload.Entry e,
                                   int lod, float propAngle, float doorOpen) {
         // --- fuselage: belly, cabin shell, roof, stripe ---
@@ -773,7 +772,7 @@ public final class VehicleRenderer {
     }
 
     /** Spinning two-blade propeller; a faint blur disc appears at speed. */
-    private static void drawPropeller(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawPropeller(VertexConsumer buffer, PoseStack.Pose entry,
                                       VehicleSyncPayload.Entry e, float propAngle) {
         if (Math.abs(e.speed()) > 0.5) {
             boxA(buffer, entry, 0, 1.42, 4.13, 2.45, 2.45, 0.02, 0x14161A, 0.13f);
@@ -788,7 +787,7 @@ public final class VehicleRenderer {
         box(buffer, entry, 0, 1.42, 4.15, 0.2, 0.2, 0.08, DARK_METAL);
     }
 
-    private static void drawPlaneInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawPlaneInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         // Floor, ceiling liner, rear bulkhead, side liners.
         box(buffer, entry, 0, 0.80, 0.55, 1.66, 0.06, 3.5, 0x33353A);
         box(buffer, entry, 0, 2.50, 0.55, 1.6, 0.05, 3.4, 0xE4DFD2);
@@ -865,7 +864,7 @@ public final class VehicleRenderer {
         }
     }
 
-    private static void drawPlaneSeat(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawPlaneSeat(VertexConsumer buffer, PoseStack.Pose entry,
                                       double x, double z) {
         box(buffer, entry, x, 0.87, z, 0.4, 0.12, 0.4, TRIM);
         box(buffer, entry, x, 0.94, z, 0.54, 0.13, 0.52, PLANE_SEAT);
@@ -874,7 +873,7 @@ public final class VehicleRenderer {
     }
 
     /** Diagonal strut in the XY plane at fixed z, from (x1,y1) to (x2,y2). */
-    private static void strut(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void strut(VertexConsumer buffer, PoseStack.Pose entry,
                               double x1, double y1, double x2, double y2,
                               double z, double thick, int rgb) {
         double dx = x2 - x1, dy = y2 - y1;
@@ -901,7 +900,7 @@ public final class VehicleRenderer {
     private static final int FERRY_SEAT = 0x1F6E7A;
     private static final int FERRY_DECK = 0x8F979E;
 
-    private static void drawFerry(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawFerry(VertexConsumer buffer, PoseStack.Pose entry,
                                   VehicleDefinition def, VehicleSyncPayload.Entry e, int lod,
                                   float doorOpen) {
         drawFerryHull(buffer, entry, lod);
@@ -917,7 +916,7 @@ public final class VehicleRenderer {
     }
 
     /** Stepped hollow hull: bottom plate, side shells, bulkheads, deck. */
-    private static void drawFerryHull(VertexConsumer buffer, MatrixStack.Entry entry, int lod) {
+    private static void drawFerryHull(VertexConsumer buffer, PoseStack.Pose entry, int lod) {
         // {centre z, length, width}: stern, mid-body, three bow steps.
         double[][] sections = {
                 {-13.5, 3.0, 7.4}, {-2.0, 20.0, 8.0}, {9.75, 3.5, 7.3},
@@ -954,7 +953,7 @@ public final class VehicleRenderer {
     }
 
     /** Bridge block with window bands, mast, funnel, and the deckhouse. */
-    private static void drawFerrySuperstructure(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawFerrySuperstructure(VertexConsumer buffer, PoseStack.Pose entry,
                                                 VehicleSyncPayload.Entry e, int lod, float doorOpen) {
         double bf = 14.0, ba = 6.5, bw = 6.8;
         // Front face: panels around a dark window band.
@@ -1017,7 +1016,7 @@ public final class VehicleRenderer {
     }
 
     /** Mid-ship deckhouse with a window band and life-raft canisters. */
-    private static void drawFerryDeckhouse(VertexConsumer buffer, MatrixStack.Entry entry, int lod,
+    private static void drawFerryDeckhouse(VertexConsumer buffer, PoseStack.Pose entry, int lod,
                                            float doorOpen) {
         double f = 2.0, a = -6.0, w = 6.2;
         for (double side : new double[]{-1, 1}) {
@@ -1057,7 +1056,7 @@ public final class VehicleRenderer {
     }
 
     /** Bulwark, aft-deck benches, life rings, anchor winch, stern light. */
-    private static void drawFerryDeckDetails(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawFerryDeckDetails(VertexConsumer buffer, PoseStack.Pose entry,
                                              VehicleSyncPayload.Entry e) {
         for (double side : new double[]{-1, 1}) {
             box(buffer, entry, side * 3.82, 3.66, -2.75, 0.09, 0.6, 18.5, FERRY_WHITE);
@@ -1089,7 +1088,7 @@ public final class VehicleRenderer {
     }
 
     /** Bridge interior: helm console, ship's wheel, captain seat, chart table. */
-    private static void drawFerryBridgeInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawFerryBridgeInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         box(buffer, entry, 0, 3.42, 10.25, 6.5, 0.08, 7.2, 0x3A3F45);
         box(buffer, entry, 0, 5.82, 10.25, 6.5, 0.06, 7.2, 0xEAE7DE);
         box(buffer, entry, 0, 5.78, 10.5, 1.8, 0.03, 0.5, 0xFFF6D8);
@@ -1115,7 +1114,7 @@ public final class VehicleRenderer {
     }
 
     /** Below-deck passenger cabin inside the hull (z -9.5..6). */
-    private static void drawFerryCabinInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawFerryCabinInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         box(buffer, entry, 0, 1.36, -1.75, 6.6, 0.08, 15.5, 0x2E4A5A);
         box(buffer, entry, 0, 1.415, -2.0, 1.1, 0.02, 14.0, 0x274B63);
         box(buffer, entry, 0, 3.20, -1.75, 6.6, 0.07, 15.5, 0xEAE7DE);
@@ -1144,7 +1143,7 @@ public final class VehicleRenderer {
     }
 
     /** Deckhouse lounge interior (visual only; no seat definitions here). */
-    private static void drawFerryLoungeInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawFerryLoungeInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         box(buffer, entry, 0, 3.42, -2.0, 5.9, 0.08, 7.7, 0x55534E);
         box(buffer, entry, 0, 4.94, -2.0, 5.9, 0.06, 7.7, 0xEAE7DE);
         for (double rz : new double[]{0.9, -0.5, -1.9, -3.3}) {
@@ -1168,7 +1167,7 @@ public final class VehicleRenderer {
     private static final int SEAT_FABRIC = 0x46505C;
     private static final int POLE = 0xC9A227;
 
-    private static void drawRoad(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawRoad(VertexConsumer buffer, PoseStack.Pose entry,
                                  VehicleDefinition def, VehicleSyncPayload.Entry e,
                                  int lod, float doorOpen) {
         if (def.id().equals("ut:city_bus")) {
@@ -1187,7 +1186,7 @@ public final class VehicleRenderer {
      * crossed spoke bars on the outer face. The bars pitch around the
      * axle axis (X), giving a six-spoke read at screenshot distance.
      */
-    private static void alloyWheel(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void alloyWheel(VertexConsumer buffer, PoseStack.Pose entry,
                                    double x, double y, double z, double thick, double radius,
                                    double outerX) {
         box(buffer, entry, x, y, z, thick, radius * 2, radius * 2, TIRE);
@@ -1224,7 +1223,7 @@ public final class VehicleRenderer {
      * tip. Pure overlay geometry at LOD &lt;= 1; the door panels drawn
      * at LOD 0 already carry their own handles and trim.
      */
-    private static void drawSedanDetails(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawSedanDetails(VertexConsumer buffer, PoseStack.Pose entry,
                                          VehicleDefinition def, VehicleSyncPayload.Entry e) {
         double L = def.length(), W = def.width();
         // Grille slats over the front trim panel + LED daytime strips
@@ -1303,7 +1302,7 @@ public final class VehicleRenderer {
     // 2.38. The eye formula now clamps at the vanilla 1.62, so the
     // first-person eye sits at 0.3 + 1.62 = 1.92 with the liner
     // 0.33 above it.
-    private static void drawCar(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawCar(VertexConsumer buffer, PoseStack.Pose entry,
                                 VehicleDefinition def, VehicleSyncPayload.Entry e,
                                 int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -1411,7 +1410,7 @@ public final class VehicleRenderer {
     // (underside 2.25) sits below its roof panel (2.275..2.365) instead
     // of poking through it, and seated heads clear the roof in the
     // third-person view just like the city car.
-    private static void drawTaxi(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTaxi(VertexConsumer buffer, PoseStack.Pose entry,
                                  VehicleDefinition def, VehicleSyncPayload.Entry e,
                                  int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -1503,7 +1502,7 @@ public final class VehicleRenderer {
         }
     }
 
-    private static void drawCarInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawCarInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         // Floor and ceiling liner with a dome light. Floor top (0.25)
         // tracks the standing clamp floor (lowest seat 0.3 - 0.05);
         // liner underside at 2.25 clears the seated head (~2.20,
@@ -1552,7 +1551,7 @@ public final class VehicleRenderer {
     }
 
     // ---------------- City bus (11 x 2.5 x 3.0) ----------------
-    private static void drawBus(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBus(VertexConsumer buffer, PoseStack.Pose entry,
                                 VehicleDefinition def, VehicleSyncPayload.Entry e,
                                 int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -1593,7 +1592,7 @@ public final class VehicleRenderer {
     }
 
     /** Bus side wall: lower panel, glass band with pillars, stripe, header. */
-    private static void drawBusSide(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBusSide(VertexConsumer buffer, PoseStack.Pose entry,
                                     double side, double L, double W, int body, int cream,
                                     double[][] doors) {
         double x = side * (W / 2 - 0.05);
@@ -1619,7 +1618,7 @@ public final class VehicleRenderer {
     }
 
     /** Two sliding panels per bus doorway, parting with doorOpen. */
-    private static void drawBusDoors(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBusDoors(VertexConsumer buffer, PoseStack.Pose entry,
                                      double W, int body, double[][] doors, float doorOpen) {
         double x = W / 2 + 0.045;
         for (double[] d : doors) {
@@ -1633,7 +1632,7 @@ public final class VehicleRenderer {
     }
 
     /** Bus front and rear faces: windshield, destination display, lamps. */
-    private static void drawBusEnds(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBusEnds(VertexConsumer buffer, PoseStack.Pose entry,
                                     VehicleSyncPayload.Entry e, double L, double W, int body) {
         double fz = L / 2, rz = -L / 2;
         // Front.
@@ -1672,7 +1671,7 @@ public final class VehicleRenderer {
      * front grille slats, a chrome side rub strip, rear engine-grille
      * slats and plate, wheel-arch lips and reflective mirror faces.
      */
-    private static void drawBusDetails(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBusDetails(VertexConsumer buffer, PoseStack.Pose entry,
                                        VehicleSyncPayload.Entry e, double L, double W) {
         double fz = L / 2, rz = -L / 2;
         // Chrome frame around the windshield.
@@ -1700,7 +1699,7 @@ public final class VehicleRenderer {
         box(buffer, entry, 0, 0.62, rz - 0.012, 0.5, 0.14, 0.02, 0xE8E8E8);
     }
 
-    private static void drawBusInterior(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBusInterior(VertexConsumer buffer, PoseStack.Pose entry,
                                         double L, double W, double[][] doorsR) {
         int seat = 0x2E5E8C, priority = 0xC77B3F;
         // Floor, entry steps, ceiling with light strips.
@@ -1778,7 +1777,7 @@ public final class VehicleRenderer {
     private static final int TRUCK_CARGO = 0xE3E6E8;
     private static final int TRUCK_CARGO_DOOR = 0xD5D9DC;
 
-    private static void drawTruck(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTruck(VertexConsumer buffer, PoseStack.Pose entry,
                                   VehicleDefinition def, VehicleSyncPayload.Entry e,
                                   int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -1907,7 +1906,7 @@ public final class VehicleRenderer {
         }
     }
 
-    private static void drawTruckInterior(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawTruckInterior(VertexConsumer buffer, PoseStack.Pose entry) {
         // Floor and headliner with a dome light.
         box(buffer, entry, 0, 0.98, 2.55, 2.3, 0.06, 2.4, 0x33353A);
         box(buffer, entry, 0, 2.92, 2.55, 2.26, 0.05, 2.3, 0xD8D4C8);
@@ -1962,7 +1961,7 @@ public final class VehicleRenderer {
         return new Livery(0xC9CDD3, 0x2E7FC2, 0x9BA1A9, 0xD6DAE0, 0x39685A, 0x44588C);
     }
 
-    private static void drawTrain(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTrain(VertexConsumer buffer, PoseStack.Pose entry,
                                   VehicleDefinition def, VehicleSyncPayload.Entry e,
                                   int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -2054,7 +2053,7 @@ public final class VehicleRenderer {
     }
 
     /** Side wall segments between doorways: lower panel, stripe, glass, header. */
-    private static void drawSideWall(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawSideWall(VertexConsumer buffer, PoseStack.Pose entry,
                                      double side, double L, double W, Livery liv, double[] doors) {
         double x = side * (W / 2 - 0.05);
         double start = -L / 2 + 0.12, end = L / 2 - 0.12;
@@ -2090,7 +2089,7 @@ public final class VehicleRenderer {
     }
 
     /** Two sliding panels per doorway; they part by doorOpen (0..1). */
-    private static void drawDoors(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawDoors(VertexConsumer buffer, PoseStack.Pose entry,
                                   double side, double W, Livery liv, double[] doors, float doorOpen) {
         double x = side * (W / 2 + 0.045);
         for (double d : doors) {
@@ -2104,7 +2103,7 @@ public final class VehicleRenderer {
     }
 
     /** Cab (front) end: windshield, destination display, headlights, stripe. */
-    private static void drawCabEnd(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawCabEnd(VertexConsumer buffer, PoseStack.Pose entry,
                                    VehicleDefinition def, VehicleSyncPayload.Entry e,
                                    double L, double W, Livery liv, boolean shinkansen) {
         double z = L / 2;
@@ -2141,7 +2140,7 @@ public final class VehicleRenderer {
     }
 
     /** Non-cab end wall with a gangway door rectangle; tail-lights at the rear. */
-    private static void drawEndWall(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawEndWall(VertexConsumer buffer, PoseStack.Pose entry,
                                     VehicleSyncPayload.Entry e, double z, double L, double W,
                                     Livery liv, boolean rear) {
         double zz = z + (rear ? 0.05 : -0.05);
@@ -2166,7 +2165,7 @@ public final class VehicleRenderer {
     }
 
     /** Two-arm pantograph; arm angle follows a raise factor from speed. */
-    private static void drawPantograph(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawPantograph(VertexConsumer buffer, PoseStack.Pose entry,
                                        double z, double speed) {
         double t = Math.min(1.0, Math.abs(speed) / 5.0) * 0.65 + 0.35; // 0.35 lowered .. 1 raised
         double baseY = 3.56;
@@ -2202,7 +2201,7 @@ public final class VehicleRenderer {
     // ------------------------------------------------------------------
     // Interior.
     // ------------------------------------------------------------------
-    private static void drawInterior(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawInterior(VertexConsumer buffer, PoseStack.Pose entry,
                                      VehicleDefinition def, double L, double W, Livery liv,
                                      boolean head, boolean shinkansen, double[] doors) {
         // Floor & ceiling with light strips.
@@ -2264,7 +2263,7 @@ public final class VehicleRenderer {
     }
 
     /** Long bench seats along both walls (commuter style). */
-    private static void drawBenchSeats(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawBenchSeats(VertexConsumer buffer, PoseStack.Pose entry,
                                        double L, double W, Livery liv, double cabBack) {
         double z0 = -L / 2 + 1.1, z1 = cabBack - 0.25;
         double len = z1 - z0, cz = (z0 + z1) / 2;
@@ -2277,7 +2276,7 @@ public final class VehicleRenderer {
     }
 
     /** Hanging straps from two rails along the ceiling. */
-    private static void drawStraps(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawStraps(VertexConsumer buffer, PoseStack.Pose entry,
                                    double L, double cabBack) {
         double z0 = -L / 2 + 1.6, z1 = cabBack - 0.6;
         for (double side : new double[]{-1, 1}) {
@@ -2291,7 +2290,7 @@ public final class VehicleRenderer {
     }
 
     /** Cross (2+2) seat rows for the shinkansen. */
-    private static void drawCrossSeats(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawCrossSeats(VertexConsumer buffer, PoseStack.Pose entry,
                                        double L, Livery liv, double cabBack) {
         for (double z = -L / 2 + 2.6; z <= cabBack - 1.2; z += 1.55) {
             for (double side : new double[]{-1, 1}) {
@@ -2304,7 +2303,7 @@ public final class VehicleRenderer {
     }
 
     /** Driver cab: partition with a doorway, console with instruments, seat. */
-    private static void drawCab(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawCab(VertexConsumer buffer, PoseStack.Pose entry,
                                 VehicleDefinition def, double L, double W) {
         double dz = driverZ(def);
         double pz = dz - 1.1; // partition plane
@@ -2347,7 +2346,7 @@ public final class VehicleRenderer {
     /** Tram doorway centres (both sides), doorway width 1.5. */
     private static final double[] TRAM_DOORS = {-4.4, 0.0, 4.4};
 
-    private static void drawTram(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTram(VertexConsumer buffer, PoseStack.Pose entry,
                                  VehicleDefinition def, VehicleSyncPayload.Entry e,
                                  int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -2403,7 +2402,7 @@ public final class VehicleRenderer {
     }
 
     /** Tram side wall: low panel, accent stripe, tall glass band, header. */
-    private static void drawTramSideWall(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramSideWall(VertexConsumer buffer, PoseStack.Pose entry,
                                          double side, double L, double W) {
         double x = side * (W / 2 - 0.05);
         double start = -L / 2 + 0.12, end = L / 2 - 0.12;
@@ -2436,7 +2435,7 @@ public final class VehicleRenderer {
     }
 
     /** Two sliding panels per wide doorway; they part by doorOpen (0..1). */
-    private static void drawTramDoors(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramDoors(VertexConsumer buffer, PoseStack.Pose entry,
                                       double side, double W, float doorOpen) {
         double x = side * (W / 2 + 0.045);
         for (double d : TRAM_DOORS) {
@@ -2450,7 +2449,7 @@ public final class VehicleRenderer {
     }
 
     /** Front (driver) end: windshield, destination display, headlights. */
-    private static void drawTramFront(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramFront(VertexConsumer buffer, PoseStack.Pose entry,
                                       VehicleDefinition def, VehicleSyncPayload.Entry e,
                                       double L, double W) {
         double z = L / 2;
@@ -2489,7 +2488,7 @@ public final class VehicleRenderer {
     }
 
     /** Rear end: window band, accent stripe, tail-lights. */
-    private static void drawTramRear(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramRear(VertexConsumer buffer, PoseStack.Pose entry,
                                      VehicleSyncPayload.Entry e, double L, double W) {
         double zz = -L / 2 - 0.05;
         box(buffer, entry, 0, 1.68, zz, W, 2.42, 0.1, TRAM_BODY);
@@ -2503,7 +2502,7 @@ public final class VehicleRenderer {
     }
 
     /** Single-arm pantograph; arm angle follows a raise factor from speed. */
-    private static void drawTramPantograph(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramPantograph(VertexConsumer buffer, PoseStack.Pose entry,
                                            double z, double speed) {
         double t = Math.min(1.0, Math.abs(speed) / 5.0) * 0.65 + 0.35; // 0.35 lowered .. 1 raised
         double baseY = 3.26;
@@ -2533,7 +2532,7 @@ public final class VehicleRenderer {
     }
 
     /** Tram interior: low floor, segmented benches, poles, straps, cab. */
-    private static void drawTramInterior(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawTramInterior(VertexConsumer buffer, PoseStack.Pose entry,
                                          VehicleDefinition def, double L, double W) {
         // Floor & ceiling with light strips.
         box(buffer, entry, 0, 0.50, 0, W - 0.25, 0.07, L - 0.3, 0x5E5A54);
@@ -2627,7 +2626,7 @@ public final class VehicleRenderer {
     /** Front wall of the passenger body / base of the nose. */
     private static final double MAGLEV_NOSE_Z = 6.0;
 
-    private static void drawMaglev(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglev(VertexConsumer buffer, PoseStack.Pose entry,
                                    VehicleDefinition def, VehicleSyncPayload.Entry e,
                                    int lod, float doorOpen) {
         double L = def.length(), W = def.width();
@@ -2682,7 +2681,7 @@ public final class VehicleRenderer {
     }
 
     /** Maglev side wall over the body zone: panels, glass, stripes, doors. */
-    private static void drawMaglevSideWall(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevSideWall(VertexConsumer buffer, PoseStack.Pose entry,
                                            double side, double L, double W) {
         double x = side * (W / 2 - 0.05);
         double start = -L / 2 + 0.12, end = MAGLEV_NOSE_Z - 0.12;
@@ -2717,7 +2716,7 @@ public final class VehicleRenderer {
     }
 
     /** Two sliding panels per doorway; they part by doorOpen (0..1). */
-    private static void drawMaglevDoors(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevDoors(VertexConsumer buffer, PoseStack.Pose entry,
                                         double side, double W, float doorOpen) {
         double x = side * (W / 2 + 0.045);
         for (double d : MAGLEV_DOORS) {
@@ -2731,7 +2730,7 @@ public final class VehicleRenderer {
     }
 
     /** Cab front wall at the nose base: windshield, display, headlights. */
-    private static void drawMaglevFront(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevFront(VertexConsumer buffer, PoseStack.Pose entry,
                                         VehicleSyncPayload.Entry e, double W) {
         double z = MAGLEV_NOSE_Z;
         box(buffer, entry, 0, 1.03, z - 0.05, W, 1.06, 0.1, MAGLEV_BODY);          // below windshield
@@ -2758,7 +2757,7 @@ public final class VehicleRenderer {
     }
 
     /** The long nose: stepped fairing blocks + sloped decks, tip lights. */
-    private static void drawMaglevNose(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevNose(VertexConsumer buffer, PoseStack.Pose entry,
                                        VehicleSyncPayload.Entry e, double W) {
         // Stepped, descending fairing from the cab wall to the tip.
         box(buffer, entry, 0, 0.88, 7.6, W - 0.06, 1.16, 3.2, MAGLEV_BODY);
@@ -2793,7 +2792,7 @@ public final class VehicleRenderer {
     }
 
     /** Maglev interior: cross seats, luggage racks, cab at the nose base. */
-    private static void drawMaglevInterior(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevInterior(VertexConsumer buffer, PoseStack.Pose entry,
                                            VehicleDefinition def, double L, double W) {
         double bodyC = (MAGLEV_NOSE_Z - L / 2) / 2;
         double bodyLen = MAGLEV_NOSE_Z + L / 2;
@@ -2833,7 +2832,7 @@ public final class VehicleRenderer {
     }
 
     /** Maglev cab: partition, console with instruments, driver seat. */
-    private static void drawMaglevCab(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void drawMaglevCab(VertexConsumer buffer, PoseStack.Pose entry,
                                       VehicleDefinition def, double W) {
         double dz = driverZ(def);
         double pz = dz - 1.1; // partition plane
@@ -2865,14 +2864,14 @@ public final class VehicleRenderer {
             {4, 5, 6, 7}, {1, 0, 3, 2}, {0, 4, 7, 3}, {5, 1, 2, 6}, {7, 6, 2, 3}, {0, 1, 5, 4}};
 
     /** Axis-aligned box centred at (cx,cy,cz) with full size (sx,sy,sz), RGB colour. */
-    private static void box(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void box(VertexConsumer buffer, PoseStack.Pose entry,
                             double cx, double cy, double cz,
                             double sx, double sy, double sz, int rgb) {
         boxT(buffer, entry, cx, cy, cz, sx, sy, sz, rgb, 1f, 0);
     }
 
     /** Box with an alpha channel (used for window glass). */
-    private static void boxA(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxA(VertexConsumer buffer, PoseStack.Pose entry,
                              double cx, double cy, double cz,
                              double sx, double sy, double sz, int rgb, float alpha) {
         // Enhanced glass treatment: deeper, less milky tints.
@@ -2884,7 +2883,7 @@ public final class VehicleRenderer {
     }
 
     /** Box optionally pitched around the X axis (degrees) through its centre. */
-    private static void boxT(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxT(VertexConsumer buffer, PoseStack.Pose entry,
                              double cx, double cy, double cz,
                              double sx, double sy, double sz, int rgb, float alpha,
                              double pitchDeg) {
@@ -2892,7 +2891,7 @@ public final class VehicleRenderer {
     }
 
     /** Box optionally rolled around the Z axis (degrees) through its centre. */
-    private static void boxZ(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxZ(VertexConsumer buffer, PoseStack.Pose entry,
                              double cx, double cy, double cz,
                              double sx, double sy, double sz, int rgb, float alpha,
                              double rollDeg) {
@@ -2900,14 +2899,14 @@ public final class VehicleRenderer {
     }
 
     /** Box optionally yawed around the Y axis (degrees) through its centre. */
-    private static void boxY(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxY(VertexConsumer buffer, PoseStack.Pose entry,
                              double cx, double cy, double cz,
                              double sx, double sy, double sz, int rgb, float alpha,
                              double yawDeg) {
         boxRot(buffer, entry, cx, cy, cz, sx, sy, sz, rgb, alpha, yawDeg, 2);
     }
 
-    private static void boxRot(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxRot(VertexConsumer buffer, PoseStack.Pose entry,
                                double cx, double cy, double cz,
                                double sx, double sy, double sz, int rgb, float alpha,
                                double deg, int mode) {
@@ -3043,19 +3042,19 @@ public final class VehicleRenderer {
         return s;
     }
 
-    private static void quadS(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void quadS(VertexConsumer buffer, PoseStack.Pose entry,
                               float[] p1, float[] p2, float[] p3, float[] p4,
                               float r, float g, float b, float a,
                               float s1, float s2, float s3, float s4,
                               float aR, float aG, float aB) {
-        buffer.vertex(entry, p1[0], p1[1], p1[2])
-                .color(Math.min(1f, r * s1 + aR), Math.min(1f, g * s1 + aG), Math.min(1f, b * s1 + aB), a);
-        buffer.vertex(entry, p2[0], p2[1], p2[2])
-                .color(Math.min(1f, r * s2 + aR), Math.min(1f, g * s2 + aG), Math.min(1f, b * s2 + aB), a);
-        buffer.vertex(entry, p3[0], p3[1], p3[2])
-                .color(Math.min(1f, r * s3 + aR), Math.min(1f, g * s3 + aG), Math.min(1f, b * s3 + aB), a);
-        buffer.vertex(entry, p4[0], p4[1], p4[2])
-                .color(Math.min(1f, r * s4 + aR), Math.min(1f, g * s4 + aG), Math.min(1f, b * s4 + aB), a);
+        buffer.addVertex(entry, p1[0], p1[1], p1[2])
+                .setColor(Math.min(1f, r * s1 + aR), Math.min(1f, g * s1 + aG), Math.min(1f, b * s1 + aB), a);
+        buffer.addVertex(entry, p2[0], p2[1], p2[2])
+                .setColor(Math.min(1f, r * s2 + aR), Math.min(1f, g * s2 + aG), Math.min(1f, b * s2 + aB), a);
+        buffer.addVertex(entry, p3[0], p3[1], p3[2])
+                .setColor(Math.min(1f, r * s3 + aR), Math.min(1f, g * s3 + aG), Math.min(1f, b * s3 + aB), a);
+        buffer.addVertex(entry, p4[0], p4[1], p4[2])
+                .setColor(Math.min(1f, r * s4 + aR), Math.min(1f, g * s4 + aG), Math.min(1f, b * s4 + aB), a);
     }
 
     // ------------------------------------------------------------------
@@ -3074,23 +3073,23 @@ public final class VehicleRenderer {
     // bottom -> top on the side faces (FACES corner order), so
     // glass gradients and plate frames stay upright.
     // ------------------------------------------------------------------
-    private static void quadT(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void quadT(VertexConsumer buffer, PoseStack.Pose entry,
                               float[] p1, float[] p2, float[] p3, float[] p4,
                               float r, float g, float b, float a,
                               float s1, float s2, float s3, float s4,
                               float aR, float aG, float aB, float[] uv) {
         float u0 = uv[0], vT = uv[1], u1 = uv[2], vB = uv[3];
-        buffer.vertex(entry, p1[0], p1[1], p1[2])
-                .color(Math.min(1f, r * s1 + aR), Math.min(1f, g * s1 + aG), Math.min(1f, b * s1 + aB), a)
-                .texture(u0, vB).overlay(0, 10).light(240, 240).normal(entry, 0f, 1f, 0f);
-        buffer.vertex(entry, p2[0], p2[1], p2[2])
-                .color(Math.min(1f, r * s2 + aR), Math.min(1f, g * s2 + aG), Math.min(1f, b * s2 + aB), a)
-                .texture(u1, vB).overlay(0, 10).light(240, 240).normal(entry, 0f, 1f, 0f);
-        buffer.vertex(entry, p3[0], p3[1], p3[2])
-                .color(Math.min(1f, r * s3 + aR), Math.min(1f, g * s3 + aG), Math.min(1f, b * s3 + aB), a)
-                .texture(u1, vT).overlay(0, 10).light(240, 240).normal(entry, 0f, 1f, 0f);
-        buffer.vertex(entry, p4[0], p4[1], p4[2])
-                .color(Math.min(1f, r * s4 + aR), Math.min(1f, g * s4 + aG), Math.min(1f, b * s4 + aB), a)
-                .texture(u0, vT).overlay(0, 10).light(240, 240).normal(entry, 0f, 1f, 0f);
+        buffer.addVertex(entry, p1[0], p1[1], p1[2])
+                .setColor(Math.min(1f, r * s1 + aR), Math.min(1f, g * s1 + aG), Math.min(1f, b * s1 + aB), a)
+                .setUv(u0, vB).setUv1(0, 10).setUv2(240, 240).setNormal(entry, 0f, 1f, 0f);
+        buffer.addVertex(entry, p2[0], p2[1], p2[2])
+                .setColor(Math.min(1f, r * s2 + aR), Math.min(1f, g * s2 + aG), Math.min(1f, b * s2 + aB), a)
+                .setUv(u1, vB).setUv1(0, 10).setUv2(240, 240).setNormal(entry, 0f, 1f, 0f);
+        buffer.addVertex(entry, p3[0], p3[1], p3[2])
+                .setColor(Math.min(1f, r * s3 + aR), Math.min(1f, g * s3 + aG), Math.min(1f, b * s3 + aB), a)
+                .setUv(u1, vT).setUv1(0, 10).setUv2(240, 240).setNormal(entry, 0f, 1f, 0f);
+        buffer.addVertex(entry, p4[0], p4[1], p4[2])
+                .setColor(Math.min(1f, r * s4 + aR), Math.min(1f, g * s4 + aG), Math.min(1f, b * s4 + aB), a)
+                .setUv(u0, vT).setUv1(0, 10).setUv2(240, 240).setNormal(entry, 0f, 1f, 0f);
     }
 }

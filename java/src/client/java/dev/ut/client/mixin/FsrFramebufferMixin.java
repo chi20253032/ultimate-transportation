@@ -1,8 +1,8 @@
 package dev.ut.client.mixin;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.ut.client.render.fsr.FsrRuntime;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
+import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,12 +18,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * resolution. At all other times (GUI/HUD, menus, present) the real
  * native framebuffer is returned untouched.
  */
-@Mixin(MinecraftClient.class)
+@Mixin(Minecraft.class)
 public abstract class FsrFramebufferMixin {
-    @Inject(method = "getFramebuffer()Lnet/minecraft/client/gl/Framebuffer;", at = @At("RETURN"), cancellable = true)
-    private void ut$fsrScaledFramebuffer(CallbackInfoReturnable<Framebuffer> cir) {
+    @Inject(method = "getMainRenderTarget()Lcom/mojang/blaze3d/pipeline/RenderTarget;", at = @At("RETURN"), cancellable = true)
+    private void ut$fsrScaledFramebuffer(CallbackInfoReturnable<RenderTarget> cir) {
         if (FsrRuntime.redirectActive()) {
-            Framebuffer scaled = FsrRuntime.scaledFramebuffer();
+            RenderTarget scaled = FsrRuntime.scaledFramebuffer();
             if (scaled != null) {
                 cir.setReturnValue(scaled);
             }

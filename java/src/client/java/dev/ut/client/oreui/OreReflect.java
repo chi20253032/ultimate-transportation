@@ -1,10 +1,9 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
-
 import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
 /**
  * Name-independent field access for the OreUI mixins (session 3,
@@ -96,10 +95,10 @@ public final class OreReflect {
      * Returns null if the fields cannot be read.
      */
     public static int[] handledBounds(Object screen) {
-        Field fx = find(HandledScreen.class, "x", "field_2776");
-        Field fy = find(HandledScreen.class, "y", "field_2800");
-        Field fw = find(HandledScreen.class, "backgroundWidth", "field_2792");
-        Field fh = find(HandledScreen.class, "backgroundHeight", "field_2779");
+        Field fx = find(AbstractContainerScreen.class, "x", "field_2776");
+        Field fy = find(AbstractContainerScreen.class, "y", "field_2800");
+        Field fw = find(AbstractContainerScreen.class, "backgroundWidth", "field_2792");
+        Field fh = find(AbstractContainerScreen.class, "backgroundHeight", "field_2779");
         if (fx == null || fy == null || fw == null || fh == null) return null;
         try {
             return new int[]{fx.getInt(screen), fy.getInt(screen),

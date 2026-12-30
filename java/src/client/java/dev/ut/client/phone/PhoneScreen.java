@@ -6,15 +6,15 @@ import dev.ut.phone.PhoneActionPayload;
 import dev.ut.phone.PhoneChatDataPayload;
 import dev.ut.phone.PhoneDataPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.OrderedText;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -76,54 +76,54 @@ public class PhoneScreen extends Screen {
     private final PhoneChatDataPayload chat;
     private int tab;
 
-    private ButtonWidget callTaxiButton;
-    private ButtonWidget cancelTaxiButton;
-    private final List<ButtonWidget> destButtons = new ArrayList<>();
-    private ButtonWidget destPrevButton;
-    private ButtonWidget destNextButton;
-    private TextFieldWidget coordXField;
-    private TextFieldWidget coordZField;
-    private ButtonWidget coordSetButton;
-    private final List<ButtonWidget> summonButtons = new ArrayList<>();
-    private final List<ButtonWidget> lockButtons = new ArrayList<>();
-    private final List<ButtonWidget> chestButtons = new ArrayList<>();
-    private ButtonWidget tabTaxiButton;
-    private ButtonWidget tabVehiclesButton;
-    private ButtonWidget tabNoticesButton;
-    private ButtonWidget tabMessagesButton;
-    private ButtonWidget tabBrowserButton;
-    private ButtonWidget tabAdminButton;
+    private Button callTaxiButton;
+    private Button cancelTaxiButton;
+    private final List<Button> destButtons = new ArrayList<>();
+    private Button destPrevButton;
+    private Button destNextButton;
+    private EditBox coordXField;
+    private EditBox coordZField;
+    private Button coordSetButton;
+    private final List<Button> summonButtons = new ArrayList<>();
+    private final List<Button> lockButtons = new ArrayList<>();
+    private final List<Button> chestButtons = new ArrayList<>();
+    private Button tabTaxiButton;
+    private Button tabVehiclesButton;
+    private Button tabNoticesButton;
+    private Button tabMessagesButton;
+    private Button tabBrowserButton;
+    private Button tabAdminButton;
     // session5-sns: SNS tab widgets. The feed is paged client-side
     // over data.snsPosts(); the row buttons are a fixed pool whose
     // labels/targets tick() keeps pointed at the current page (the
     // same pattern as the taxi destination rows). Draft and page are
     // statics so a data-refresh rebuild keeps them, like the message
     // draft in PhoneClient.
-    private ButtonWidget tabSnsButton;
-    private TextFieldWidget snsField;
-    private ButtonWidget snsPostButton;
-    private final List<ButtonWidget> snsLikeButtons = new ArrayList<>();
-    private final List<ButtonWidget> snsDeleteButtons = new ArrayList<>();
-    private ButtonWidget snsPrevButton;
-    private ButtonWidget snsNextButton;
+    private Button tabSnsButton;
+    private EditBox snsField;
+    private Button snsPostButton;
+    private final List<Button> snsLikeButtons = new ArrayList<>();
+    private final List<Button> snsDeleteButtons = new ArrayList<>();
+    private Button snsPrevButton;
+    private Button snsNextButton;
     private static String snsDraft = "";
     private static int snsPage = 0;
     private static final int SNS_ROWS = 4;
     private static final int SNS_ROW_H = 32;
     private static final int SNS_TOP = 48;
-    private final List<ButtonWidget> openThreadButtons = new ArrayList<>();
-    private ButtonWidget backButton;
-    private TextFieldWidget messageField;
-    private ButtonWidget sendButton;
+    private final List<Button> openThreadButtons = new ArrayList<>();
+    private Button backButton;
+    private EditBox messageField;
+    private Button sendButton;
 
     // Browser tab (session 4): widgets + the wrapped display lines of
     // the current page, rebuilt when PhoneBrowser's content changes.
-    private TextFieldWidget browserUrlField;
-    private ButtonWidget browserOpenButton;
-    private ButtonWidget browserBackButton;
-    private ButtonWidget browserForwardButton;
-    private ButtonWidget browserReloadButton;
-    private record DisplayLine(OrderedText text, String link) {
+    private EditBox browserUrlField;
+    private Button browserOpenButton;
+    private Button browserBackButton;
+    private Button browserForwardButton;
+    private Button browserReloadButton;
+    private record DisplayLine(FormattedCharSequence text, String link) {
     }
     private final List<DisplayLine> browserDisplay = new ArrayList<>();
     private int browserBuiltVersion = -1;
@@ -135,10 +135,10 @@ public class PhoneScreen extends Screen {
     // Admin tab (session 4): the snapshot this screen was built with,
     // so tick() can rebuild when a fresher one lands in the store.
     private AdminDataPayload adminSnapshot;
-    private ButtonWidget adminRefreshButton;
+    private Button adminRefreshButton;
 
     public PhoneScreen(PhoneDataPayload data, PhoneChatDataPayload chat, int tab) {
-        super(Text.literal("スマートフォン"));
+        super(Component.literal("スマートフォン"));
         this.data = data;
         this.chat = chat != null ? chat : EMPTY_CHAT;
         // The Web phone's tab indices are shared; clamp defensively
@@ -167,58 +167,58 @@ public class PhoneScreen extends Screen {
         // applyTabVisibility) instead of a "▶ " prefix, to fit all
         // seven in the panel. session5-sns: the buttons narrowed
         // from 50 to 44 px so the SNS tab (6) fits the same row.
-        tabTaxiButton = addDrawableChild(ButtonWidget.builder(Text.literal("タクシー"),
+        tabTaxiButton = addRenderableWidget(Button.builder(Component.literal("タクシー"),
                         b -> switchTab(0))
-                .dimensions(x0 + 6, y0 + 24, 44, 18).build());
-        tabVehiclesButton = addDrawableChild(ButtonWidget.builder(Text.literal("車両管理"),
+                .bounds(x0 + 6, y0 + 24, 44, 18).build());
+        tabVehiclesButton = addRenderableWidget(Button.builder(Component.literal("車両管理"),
                         b -> switchTab(1))
-                .dimensions(x0 + 53, y0 + 24, 44, 18).build());
-        tabNoticesButton = addDrawableChild(ButtonWidget.builder(Text.literal("お知らせ"),
+                .bounds(x0 + 53, y0 + 24, 44, 18).build());
+        tabNoticesButton = addRenderableWidget(Button.builder(Component.literal("お知らせ"),
                         b -> switchTab(2))
-                .dimensions(x0 + 100, y0 + 24, 44, 18).build());
-        tabMessagesButton = addDrawableChild(ButtonWidget.builder(Text.literal("メッセージ"),
+                .bounds(x0 + 100, y0 + 24, 44, 18).build());
+        tabMessagesButton = addRenderableWidget(Button.builder(Component.literal("メッセージ"),
                         b -> switchTab(3))
-                .dimensions(x0 + 147, y0 + 24, 44, 18).build());
-        tabBrowserButton = addDrawableChild(ButtonWidget.builder(Text.literal("ブラウザ"),
+                .bounds(x0 + 147, y0 + 24, 44, 18).build());
+        tabBrowserButton = addRenderableWidget(Button.builder(Component.literal("ブラウザ"),
                         b -> switchTab(4))
-                .dimensions(x0 + 194, y0 + 24, 44, 18).build());
-        tabAdminButton = addDrawableChild(ButtonWidget.builder(Text.literal("管理"),
+                .bounds(x0 + 194, y0 + 24, 44, 18).build());
+        tabAdminButton = addRenderableWidget(Button.builder(Component.literal("管理"),
                         b -> switchTab(5))
-                .dimensions(x0 + 241, y0 + 24, 44, 18).build());
+                .bounds(x0 + 241, y0 + 24, 44, 18).build());
         // session5-sns
-        tabSnsButton = addDrawableChild(ButtonWidget.builder(Text.literal("SNS"),
+        tabSnsButton = addRenderableWidget(Button.builder(Component.literal("SNS"),
                         b -> switchTab(6))
-                .dimensions(x0 + 288, y0 + 24, 44, 18).build());
+                .bounds(x0 + 288, y0 + 24, 44, 18).build());
 
-        callTaxiButton = addDrawableChild(ButtonWidget.builder(Text.literal("タクシーを呼ぶ"),
+        callTaxiButton = addRenderableWidget(Button.builder(Component.literal("タクシーを呼ぶ"),
                         b -> send("call_taxi", ""))
-                .dimensions(x0 + 10, y0 + 190, 150, 18).build());
-        cancelTaxiButton = addDrawableChild(ButtonWidget.builder(Text.literal("呼び出しをキャンセル"),
+                .bounds(x0 + 10, y0 + 190, 150, 18).build());
+        cancelTaxiButton = addRenderableWidget(Button.builder(Component.literal("呼び出しをキャンセル"),
                         b -> send("cancel_taxi", ""))
-                .dimensions(x0 + 180, y0 + 190, 150, 18).build());
+                .bounds(x0 + 180, y0 + 190, 150, 18).build());
 
         // Coordinate destination (taxi tab): raw X/Z input. The
         // field texts live in PhoneClient statics so a data refresh
         // rebuilding this screen does not eat what was typed.
-        coordXField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-                x0 + 34, y0 + 166, 64, 16, Text.literal("X")));
+        coordXField = addRenderableWidget(new EditBox(this.font,
+                x0 + 34, y0 + 166, 64, 16, Component.literal("X")));
         coordXField.setMaxLength(12);
-        coordXField.setPlaceholder(Text.literal("X"));
-        coordXField.setText(PhoneClient.taxiCoordX);
-        coordXField.setChangedListener(s -> PhoneClient.taxiCoordX = s);
-        coordZField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-                x0 + 106, y0 + 166, 64, 16, Text.literal("Z")));
+        coordXField.setHint(Component.literal("X"));
+        coordXField.setValue(PhoneClient.taxiCoordX);
+        coordXField.setResponder(s -> PhoneClient.taxiCoordX = s);
+        coordZField = addRenderableWidget(new EditBox(this.font,
+                x0 + 106, y0 + 166, 64, 16, Component.literal("Z")));
         coordZField.setMaxLength(12);
-        coordZField.setPlaceholder(Text.literal("Z"));
-        coordZField.setText(PhoneClient.taxiCoordZ);
-        coordZField.setChangedListener(s -> PhoneClient.taxiCoordZ = s);
-        coordSetButton = addDrawableChild(ButtonWidget.builder(
-                        Text.literal("座標を行き先に設定"),
+        coordZField.setHint(Component.literal("Z"));
+        coordZField.setValue(PhoneClient.taxiCoordZ);
+        coordZField.setResponder(s -> PhoneClient.taxiCoordZ = s);
+        coordSetButton = addRenderableWidget(Button.builder(
+                        Component.literal("座標を行き先に設定"),
                         b -> ClientPlayNetworking.send(new PhoneActionPayload(
                                 "taxi_coord",
-                                coordXField.getText().trim(),
-                                coordZField.getText().trim())))
-                .dimensions(x0 + 178, y0 + 166, 154, 16).build());
+                                coordXField.getValue().trim(),
+                                coordZField.getValue().trim())))
+                .bounds(x0 + 178, y0 + 166, 154, 16).build());
 
         // Ride destination rows (taxi tab): full-width row buttons —
         // the whole row is the tap target, its label IS the
@@ -227,18 +227,18 @@ public class PhoneScreen extends Screen {
         destButtons.clear();
         for (int r = 0; r < MAX_DEST_ROWS; r++) {
             final int row = r;
-            ButtonWidget b = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+            Button b = addRenderableWidget(Button.builder(Component.literal(""),
                             btn -> chooseDestRow(row))
-                    .dimensions(x0 + 10, y0 + 94 + r * 18, 320, 16).build());
+                    .bounds(x0 + 10, y0 + 94 + r * 18, 320, 16).build());
             destButtons.add(b);
         }
-        destPrevButton = addDrawableChild(ButtonWidget.builder(Text.literal("◀ 前へ"),
+        destPrevButton = addRenderableWidget(Button.builder(Component.literal("◀ 前へ"),
                         b -> PhoneClient.taxiDestPage =
                                 Math.max(0, PhoneClient.taxiDestPage - 1))
-                .dimensions(x0 + 226, y0 + 78, 50, 15).build());
-        destNextButton = addDrawableChild(ButtonWidget.builder(Text.literal("次へ ▶"),
+                .bounds(x0 + 226, y0 + 78, 50, 15).build());
+        destNextButton = addRenderableWidget(Button.builder(Component.literal("次へ ▶"),
                         b -> PhoneClient.taxiDestPage++)
-                .dimensions(x0 + 282, y0 + 78, 50, 15).build());
+                .bounds(x0 + 282, y0 + 78, 50, 15).build());
 
         summonButtons.clear();
         lockButtons.clear();
@@ -247,19 +247,19 @@ public class PhoneScreen extends Screen {
         for (int i = 0; i < shown; i++) {
             PhoneDataPayload.VehicleEntry e = data.vehicles().get(i);
             int ry = y0 + 52 + i * 24;
-            ButtonWidget summon = addDrawableChild(ButtonWidget.builder(Text.literal("呼ぶ"),
+            Button summon = addRenderableWidget(Button.builder(Component.literal("呼ぶ"),
                             b -> send("summon", e.uuid()))
-                    .dimensions(x0 + 232, ry, 32, 18).build());
+                    .bounds(x0 + 232, ry, 32, 18).build());
             summon.active = !e.busy();
             summonButtons.add(summon);
-            ButtonWidget lock = addDrawableChild(ButtonWidget.builder(
-                            Text.literal(e.locked() ? "解錠" : "施錠"),
+            Button lock = addRenderableWidget(Button.builder(
+                            Component.literal(e.locked() ? "解錠" : "施錠"),
                             b -> send("toggle_lock", e.uuid()))
                     .dimensions(x0 + 268, ry, 32, 18).build());
             lockButtons.add(lock);
-            ButtonWidget chest = addDrawableChild(ButtonWidget.builder(Text.literal("収納"),
+            Button chest = addRenderableWidget(Button.builder(Component.literal("収納"),
                             b -> send("open_chest", e.uuid()))
-                    .dimensions(x0 + 304, ry, 32, 18).build());
+                    .bounds(x0 + 304, ry, 32, 18).build());
             chestButtons.add(chest);
         }
 
@@ -269,52 +269,52 @@ public class PhoneScreen extends Screen {
         for (int i = 0; i < shownRows; i++) {
             PartnerRow row = rows.get(i);
             int ry = y0 + 52 + i * 24;
-            ButtonWidget open = addDrawableChild(ButtonWidget.builder(Text.literal("開く"),
+            Button open = addRenderableWidget(Button.builder(Component.literal("開く"),
                             b -> send("open_thread", row.uuid()))
-                    .dimensions(x0 + 288, ry, 44, 18).build());
+                    .bounds(x0 + 288, ry, 44, 18).build());
             openThreadButtons.add(open);
         }
-        backButton = addDrawableChild(ButtonWidget.builder(Text.literal("戻る"),
+        backButton = addRenderableWidget(Button.builder(Component.literal("戻る"),
                         b -> send("open_thread", ""))
-                .dimensions(x0 + 282, y0 + 47, 50, 18).build());
-        messageField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-                x0 + 10, y0 + PANEL_H - 52, 240, 18, Text.literal("メッセージを入力")));
+                .bounds(x0 + 282, y0 + 47, 50, 18).build());
+        messageField = addRenderableWidget(new EditBox(this.font,
+                x0 + 10, y0 + PANEL_H - 52, 240, 18, Component.literal("メッセージを入力")));
         messageField.setMaxLength(200);
-        messageField.setText(PhoneClient.draft);
-        messageField.setChangedListener(s -> PhoneClient.draft = s);
-        sendButton = addDrawableChild(ButtonWidget.builder(Text.literal("送信"),
+        messageField.setValue(PhoneClient.draft);
+        messageField.setResponder(s -> PhoneClient.draft = s);
+        sendButton = addRenderableWidget(Button.builder(Component.literal("送信"),
                         b -> sendCurrentMessage())
-                .dimensions(x0 + 258, y0 + PANEL_H - 52, 74, 18).build());
+                .bounds(x0 + 258, y0 + PANEL_H - 52, 74, 18).build());
 
         // Browser tab (session 4): address field + navigation
         // buttons. All state lives in PhoneBrowser (statics), so a
         // data refresh rebuilding this screen keeps the loaded page.
-        browserUrlField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-                x0 + 10, y0 + 48, 248, 18, Text.literal("URL")));
+        browserUrlField = addRenderableWidget(new EditBox(this.font,
+                x0 + 10, y0 + 48, 248, 18, Component.literal("URL")));
         browserUrlField.setMaxLength(2048);
-        browserUrlField.setPlaceholder(Text.literal("https://example.com"));
-        browserUrlField.setText(PhoneBrowser.urlDraft);
-        browserUrlField.setChangedListener(s -> PhoneBrowser.urlDraft = s);
-        browserOpenButton = addDrawableChild(ButtonWidget.builder(Text.literal("開く"),
-                        b -> PhoneBrowser.navigate(browserUrlField.getText()))
-                .dimensions(x0 + 264, y0 + 48, 66, 18).build());
-        browserBackButton = addDrawableChild(ButtonWidget.builder(Text.literal("◀"),
+        browserUrlField.setHint(Component.literal("https://example.com"));
+        browserUrlField.setValue(PhoneBrowser.urlDraft);
+        browserUrlField.setResponder(s -> PhoneBrowser.urlDraft = s);
+        browserOpenButton = addRenderableWidget(Button.builder(Component.literal("開く"),
+                        b -> PhoneBrowser.navigate(browserUrlField.getValue()))
+                .bounds(x0 + 264, y0 + 48, 66, 18).build());
+        browserBackButton = addRenderableWidget(Button.builder(Component.literal("◀"),
                         b -> PhoneBrowser.back())
-                .dimensions(x0 + 10, y0 + 70, 30, 16).build());
-        browserForwardButton = addDrawableChild(ButtonWidget.builder(Text.literal("▶"),
+                .bounds(x0 + 10, y0 + 70, 30, 16).build());
+        browserForwardButton = addRenderableWidget(Button.builder(Component.literal("▶"),
                         b -> PhoneBrowser.forward())
-                .dimensions(x0 + 44, y0 + 70, 30, 16).build());
-        browserReloadButton = addDrawableChild(ButtonWidget.builder(Text.literal("↻ 再読込"),
+                .bounds(x0 + 44, y0 + 70, 30, 16).build());
+        browserReloadButton = addRenderableWidget(Button.builder(Component.literal("↻ 再読込"),
                         b -> PhoneBrowser.reload())
-                .dimensions(x0 + 78, y0 + 70, 58, 16).build());
+                .bounds(x0 + 78, y0 + 70, 58, 16).build());
 
         // Admin tab (session 4): refresh the snapshot on demand; the
         // tab itself is a read-only summary (see class javadoc).
         adminSnapshot = AdminClientStore.latest();
-        adminRefreshButton = addDrawableChild(ButtonWidget.builder(
-                        Text.literal("管理データを更新"),
+        adminRefreshButton = addRenderableWidget(Button.builder(
+                        Component.literal("管理データを更新"),
                         b -> send("admin_refresh", ""))
-                .dimensions(x0 + 10, y0 + PANEL_H - 56, 130, 18).build());
+                .bounds(x0 + 10, y0 + PANEL_H - 56, 130, 18).build());
 
         // SNS tab (session 5, team S): a pool of like/delete row
         // buttons (tick() aims them at the current feed page), the
@@ -325,36 +325,36 @@ public class PhoneScreen extends Screen {
         for (int r = 0; r < SNS_ROWS; r++) {
             final int row = r;
             int ry = y0 + SNS_TOP + r * SNS_ROW_H;
-            ButtonWidget like = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+            Button like = addRenderableWidget(Button.builder(Component.literal(""),
                             b -> snsLikeRow(row))
-                    .dimensions(x0 + 264, ry, 68, 15).build());
+                    .bounds(x0 + 264, ry, 68, 15).build());
             snsLikeButtons.add(like);
-            ButtonWidget delete = addDrawableChild(ButtonWidget.builder(Text.literal("削除"),
+            Button delete = addRenderableWidget(Button.builder(Component.literal("削除"),
                             b -> snsDeleteRow(row))
-                    .dimensions(x0 + 264, ry + 16, 68, 13).build());
+                    .bounds(x0 + 264, ry + 16, 68, 13).build());
             snsDeleteButtons.add(delete);
         }
-        snsPrevButton = addDrawableChild(ButtonWidget.builder(Text.literal("◀ 新しい"),
+        snsPrevButton = addRenderableWidget(Button.builder(Component.literal("◀ 新しい"),
                         b -> snsPage = Math.max(0, snsPage - 1))
-                .dimensions(x0 + 10, y0 + 180, 70, 14).build());
-        snsNextButton = addDrawableChild(ButtonWidget.builder(Text.literal("古い ▶"),
+                .bounds(x0 + 10, y0 + 180, 70, 14).build());
+        snsNextButton = addRenderableWidget(Button.builder(Component.literal("古い ▶"),
                         b -> snsPage++)
-                .dimensions(x0 + 86, y0 + 180, 70, 14).build());
-        snsField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-                x0 + 10, y0 + PANEL_H - 52, 240, 18, Text.literal("投稿を入力")));
+                .bounds(x0 + 86, y0 + 180, 70, 14).build());
+        snsField = addRenderableWidget(new EditBox(this.font,
+                x0 + 10, y0 + PANEL_H - 52, 240, 18, Component.literal("投稿を入力")));
         snsField.setMaxLength(dev.ut.sns.SnsStore.MAX_TEXT_LENGTH);
-        snsField.setPlaceholder(Text.literal("いまどうしてる？（140文字まで）"));
-        snsField.setText(snsDraft);
-        snsField.setChangedListener(s -> snsDraft = s);
-        snsPostButton = addDrawableChild(ButtonWidget.builder(Text.literal("投稿"),
+        snsField.setHint(Component.literal("いまどうしてる？（140文字まで）"));
+        snsField.setValue(snsDraft);
+        snsField.setResponder(s -> snsDraft = s);
+        snsPostButton = addRenderableWidget(Button.builder(Component.literal("投稿"),
                         b -> sendSnsPost())
-                .dimensions(x0 + 258, y0 + PANEL_H - 52, 74, 18).build());
+                .bounds(x0 + 258, y0 + PANEL_H - 52, 74, 18).build());
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("更新"),
+        addRenderableWidget(Button.builder(Component.literal("更新"),
                         b -> send("refresh", ""))
-                .dimensions(x0 + 180, y0 + PANEL_H - 26, 70, 18).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("閉じる"), b -> close())
-                .dimensions(x0 + 260, y0 + PANEL_H - 26, 70, 18).build());
+                .bounds(x0 + 180, y0 + PANEL_H - 26, 70, 18).build());
+        addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
+                .bounds(x0 + 260, y0 + PANEL_H - 26, 70, 18).build());
         applyTabVisibility();
         // Landing directly on a tab (e.g. fallback from the Web phone)
         // runs the same entry side effects as switching to it. The
@@ -407,7 +407,7 @@ public class PhoneScreen extends Screen {
 
     private void sendCurrentMessage() {
         if (messageField == null || !threadOpen()) return;
-        String text = messageField.getText().trim();
+        String text = messageField.getValue().trim();
         if (text.isEmpty()) return;
         PhoneClient.draft = "";
         ClientPlayNetworking.send(new PhoneActionPayload(
@@ -455,23 +455,23 @@ public class PhoneScreen extends Screen {
 
     private void sendSnsPost() {
         if (snsField == null) return;
-        String text = snsField.getText().trim();
+        String text = snsField.getValue().trim();
         if (text.isEmpty()) return;
         snsDraft = "";
         ClientPlayNetworking.send(new PhoneActionPayload("sns_post", "", text));
     }
 
     /** A tab button label: gold on the active tab, with count badges. */
-    private Text tabLabel(String name, boolean active, int badge) {
-        Text label = Text.literal(name + (badge > 0 ? "(" + badge + ")" : ""));
-        return active ? label.copy().formatted(Formatting.GOLD) : label;
+    private Component tabLabel(String name, boolean active, int badge) {
+        Component label = Component.literal(name + (badge > 0 ? "(" + badge + ")" : ""));
+        return active ? label.copy().withStyle(ChatFormatting.GOLD) : label;
     }
 
     private void applyTabVisibility() {
         if (callTaxiButton == null) return;
         callTaxiButton.visible = tab == 0;
         cancelTaxiButton.visible = tab == 0;
-        for (ButtonWidget b : destButtons) b.visible = tab == 0;
+        for (Button b : destButtons) b.visible = tab == 0;
         if (destPrevButton != null) {
             destPrevButton.visible = tab == 0;
             destNextButton.visible = tab == 0;
@@ -481,10 +481,10 @@ public class PhoneScreen extends Screen {
             coordZField.visible = tab == 0;
             coordSetButton.visible = tab == 0;
         }
-        for (ButtonWidget b : summonButtons) b.visible = tab == 1;
-        for (ButtonWidget b : lockButtons) b.visible = tab == 1;
-        for (ButtonWidget b : chestButtons) b.visible = tab == 1;
-        for (ButtonWidget b : openThreadButtons) b.visible = tab == 3 && !threadOpen();
+        for (Button b : summonButtons) b.visible = tab == 1;
+        for (Button b : lockButtons) b.visible = tab == 1;
+        for (Button b : chestButtons) b.visible = tab == 1;
+        for (Button b : openThreadButtons) b.visible = tab == 3 && !threadOpen();
         backButton.visible = tab == 3 && threadOpen();
         messageField.visible = tab == 3 && threadOpen();
         sendButton.visible = tab == 3 && threadOpen();
@@ -505,8 +505,8 @@ public class PhoneScreen extends Screen {
             snsPostButton.visible = tab == 6;
             snsPrevButton.visible = tab == 6;
             snsNextButton.visible = tab == 6;
-            for (ButtonWidget b : snsLikeButtons) b.visible = tab == 6;
-            for (ButtonWidget b : snsDeleteButtons) b.visible = tab == 6;
+            for (Button b : snsLikeButtons) b.visible = tab == 6;
+            for (Button b : snsDeleteButtons) b.visible = tab == 6;
         }
         int unread = 0;
         for (PhoneChatDataPayload.ThreadEntry t : chat.threads()) unread += t.unread();
@@ -549,7 +549,7 @@ public class PhoneScreen extends Screen {
         if (PhoneClient.taxiDestPage >= pages) PhoneClient.taxiDestPage = pages - 1;
         if (PhoneClient.taxiDestPage < 0) PhoneClient.taxiDestPage = 0;
         for (int r = 0; r < destButtons.size(); r++) {
-            ButtonWidget b = destButtons.get(r);
+            Button b = destButtons.get(r);
             int index = PhoneClient.taxiDestPage * MAX_DEST_ROWS + r;
             PhoneDataPayload.TaxiDestEntry e = index < data.taxiDestinations().size()
                     ? data.taxiDestinations().get(index) : null;
@@ -559,7 +559,7 @@ public class PhoneScreen extends Screen {
                 String label = (e.chosen() ? "✓ " : (index + 1) + ". ")
                         + e.label() + "（約" + e.distance() + "m）"
                         + (e.chosen() ? "（選択中）" : "");
-                b.setMessage(Text.literal(this.textRenderer.trimToWidth(label, 312)));
+                b.setMessage(Component.literal(this.font.plainSubstrByWidth(label, 312)));
                 b.active = !e.chosen();
             }
         }
@@ -585,13 +585,13 @@ public class PhoneScreen extends Screen {
             if (snsPage < 0) snsPage = 0;
             for (int r = 0; r < SNS_ROWS; r++) {
                 PhoneDataPayload.SnsPostEntry e = snsRowPost(r);
-                ButtonWidget like = snsLikeButtons.get(r);
+                Button like = snsLikeButtons.get(r);
                 like.visible = tab == 6 && e != null;
                 if (e != null) {
-                    like.setMessage(Text.literal(
+                    like.setMessage(Component.literal(
                             (e.liked() ? "♥ " : "♡ ") + e.likes()));
                 }
-                ButtonWidget delete = snsDeleteButtons.get(r);
+                Button delete = snsDeleteButtons.get(r);
                 delete.visible = tab == 6 && e != null && e.mine();
             }
             snsPrevButton.visible = tab == 6 && snsPageCount > 1;
@@ -607,7 +607,7 @@ public class PhoneScreen extends Screen {
             if (!Objects.equals(current, adminSnapshot)) {
                 PhoneClient.rebuilding = true;
                 try {
-                    MinecraftClient.getInstance().setScreen(
+                    Minecraft.getInstance().setScreen(
                             new PhoneScreen(data, chat, 5));
                 } finally {
                     PhoneClient.rebuilding = false;
@@ -617,7 +617,7 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(net.minecraft.client.input.KeyInput input) {
+    public boolean keyPressed(net.minecraft.client.input.KeyEvent input) {
         if (tab == 3 && threadOpen()
                 && (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER)) {
             sendCurrentMessage();
@@ -631,7 +631,7 @@ public class PhoneScreen extends Screen {
         }
         if (tab == 4 && browserUrlField != null && browserUrlField.isFocused()
                 && (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER)) {
-            PhoneBrowser.navigate(browserUrlField.getText());
+            PhoneBrowser.navigate(browserUrlField.getValue());
             browserUrlField.setFocused(false);
             return true;
         }
@@ -668,7 +668,7 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (super.mouseClicked(click, doubled)) return true;
         if (tab == 4) {
             int top = y0() + BROWSER_TOP;
@@ -699,7 +699,7 @@ public class PhoneScreen extends Screen {
     public void removed() {
         if (!PhoneClient.rebuilding && !chat.openPartner().isEmpty()) {
             try {
-                if (MinecraftClient.getInstance().getNetworkHandler() != null) {
+                if (Minecraft.getInstance().getConnection() != null) {
                     ClientPlayNetworking.send(new PhoneActionPayload("open_thread", "", ""));
                 }
             } catch (Throwable ignored) {
@@ -724,8 +724,8 @@ public class PhoneScreen extends Screen {
         browserDisplay.clear();
         for (PhoneBrowser.Line line : PhoneBrowser.lines) {
             String prefix = line.link() != null ? "» " : "";
-            for (OrderedText seg : this.textRenderer.wrapLines(
-                    Text.literal(prefix + line.text()), width)) {
+            for (FormattedCharSequence seg : this.font.split(
+                    Component.literal(prefix + line.text()), width)) {
                 browserDisplay.add(new DisplayLine(seg, line.link()));
             }
         }
@@ -735,7 +735,7 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void renderBackground(GuiGraphics context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, this.width, this.height, 0xC0101418);
         int x0 = x0(), y0 = y0();
         context.fill(x0, y0, x0 + PANEL_W, y0 + PANEL_H, 0xFF1C2733);
@@ -746,10 +746,10 @@ public class PhoneScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         int x0 = x0(), y0 = y0();
-        context.drawTextWithShadow(this.textRenderer, Text.literal("スマートフォン"),
+        context.drawString(this.font, Component.literal("スマートフォン"),
                 x0 + 10, y0 + 9, 0xFFFFFFFF);
         if (tab == 0) {
             drawWrapped(context, data.taxiStatus(), x0 + 10, y0 + 48, PANEL_W - 20, 0xFFE8E8E8);
@@ -762,24 +762,24 @@ public class PhoneScreen extends Screen {
             } else {
                 chosenLine = "行き先: タクシーが到着すると、ここで選べます";
             }
-            context.drawTextWithShadow(this.textRenderer,
-                    Text.literal(this.textRenderer.trimToWidth(chosenLine, PANEL_W - 20)),
+            context.drawString(this.font,
+                    Component.literal(this.font.plainSubstrByWidth(chosenLine, PANEL_W - 20)),
                     x0 + 10, y0 + 64, 0xFFFFD76A);
             if (!data.taxiDestinations().isEmpty()) {
                 int pages = destPages();
                 String header = "行き先一覧（行をクリック、またはキー 1〜4）" + (pages > 1
                         ? "（" + (PhoneClient.taxiDestPage + 1) + "/" + pages + " ページ）" : "");
-                context.drawTextWithShadow(this.textRenderer, Text.literal(header),
+                context.drawString(this.font, Component.literal(header),
                         x0 + 10, y0 + 82, 0xFF9FB4C4);
                 // The rows themselves are the full-width buttons
                 // created in init(); tick() keeps their labels current.
             }
-            context.drawTextWithShadow(this.textRenderer, Text.literal("座標"),
+            context.drawString(this.font, Component.literal("座標"),
                     x0 + 10, y0 + 170, 0xFF9FB4C4);
         } else if (tab == 1) {
             if (data.vehicles().isEmpty()) {
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal("鍵を持つ車両がありません。"),
+                context.drawString(this.font,
+                        Component.literal("鍵を持つ車両がありません。"),
                         x0 + 10, y0 + 56, 0xFFB0B0B0);
             }
             int shown = Math.min(MAX_ROWS, data.vehicles().size());
@@ -788,26 +788,26 @@ public class PhoneScreen extends Screen {
                 int ry = y0 + 52 + i * 24;
                 String line = e.label() + "  " + e.distance() + "m  バッテリー" + e.battery() + "%  "
                         + (e.busy() ? "移動中" : e.locked() ? "施錠中" : "解錠中");
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal(this.textRenderer.trimToWidth(line, 222)),
+                context.drawString(this.font,
+                        Component.literal(this.font.plainSubstrByWidth(line, 222)),
                         x0 + 10, ry + 5, 0xFFE8E8E8);
             }
             if (data.vehicles().size() > MAX_ROWS) {
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal("…ほか " + (data.vehicles().size() - MAX_ROWS) + " 台（近い順に表示）"),
+                context.drawString(this.font,
+                        Component.literal("…ほか " + (data.vehicles().size() - MAX_ROWS) + " 台（近い順に表示）"),
                         x0 + 10, y0 + 52 + MAX_ROWS * 24 + 2, 0xFF9FB4C4);
             }
         } else if (tab == 2) {
             if (data.notices().isEmpty()) {
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal("お知らせはありません。"),
+                context.drawString(this.font,
+                        Component.literal("お知らせはありません。"),
                         x0 + 10, y0 + 56, 0xFFB0B0B0);
             }
             int ly = y0 + 52;
             for (String notice : data.notices()) {
-                for (OrderedText line : this.textRenderer.wrapLines(Text.literal(notice), PANEL_W - 20)) {
+                for (FormattedCharSequence line : this.font.split(Component.literal(notice), PANEL_W - 20)) {
                     if (ly > y0 + PANEL_H - 40) break;
-                    context.drawTextWithShadow(this.textRenderer, line, x0 + 10, ly, 0xFFE8E8E8);
+                    context.drawString(this.font, line, x0 + 10, ly, 0xFFE8E8E8);
                     ly += 11;
                 }
                 if (ly > y0 + PANEL_H - 40) break;
@@ -828,7 +828,7 @@ public class PhoneScreen extends Screen {
     // author/time line, then the post text wrapped to at most two
     // lines (the like/delete buttons live on the right, aimed by
     // tick()). The pager label sits next to the pager buttons.
-    private void renderSnsTab(DrawContext context, int x0, int y0) {
+    private void renderSnsTab(GuiGraphics context, int x0, int y0) {
         List<PhoneDataPayload.SnsPostEntry> posts = snsPosts();
         if (posts.isEmpty()) {
             drawWrapped(context,
@@ -841,13 +841,13 @@ public class PhoneScreen extends Screen {
             if (e == null) break;
             int ry = y0 + SNS_TOP + r * SNS_ROW_H;
             String head = e.author() + "  " + e.time() + (e.mine() ? "（自分）" : "");
-            context.drawTextWithShadow(this.textRenderer,
-                    Text.literal(this.textRenderer.trimToWidth(head, 248)),
+            context.drawString(this.font,
+                    Component.literal(this.font.plainSubstrByWidth(head, 248)),
                     x0 + 10, ry, e.mine() ? 0xFF9FD8FF : 0xFFFFFFFF);
-            List<OrderedText> lines = this.textRenderer.wrapLines(
-                    Text.literal(e.text()), 248);
+            List<FormattedCharSequence> lines = this.font.split(
+                    Component.literal(e.text()), 248);
             for (int i = 0; i < Math.min(2, lines.size()); i++) {
-                context.drawTextWithShadow(this.textRenderer, lines.get(i),
+                context.drawString(this.font, lines.get(i),
                         x0 + 10, ry + 10 + i * 10, 0xFFE8E8E8);
             }
             if (r < SNS_ROWS - 1) {
@@ -857,26 +857,26 @@ public class PhoneScreen extends Screen {
         }
         int pages = snsPages();
         if (pages > 1) {
-            context.drawTextWithShadow(this.textRenderer,
-                    Text.literal((snsPage + 1) + " / " + pages + " ページ"),
+            context.drawString(this.font,
+                    Component.literal((snsPage + 1) + " / " + pages + " ページ"),
                     x0 + 164, y0 + 183, 0xFF9FB4C4);
         }
     }
 
-    private void renderBrowserTab(DrawContext context, int x0, int y0) {
+    private void renderBrowserTab(GuiGraphics context, int x0, int y0) {
         // Title next to the navigation buttons, status under them.
         String titleLine = PhoneBrowser.title.isEmpty()
                 ? "テキストブラウザ" : PhoneBrowser.title;
-        context.drawTextWithShadow(this.textRenderer,
-                Text.literal(this.textRenderer.trimToWidth(titleLine, 186)),
+        context.drawString(this.font,
+                Component.literal(this.font.plainSubstrByWidth(titleLine, 186)),
                 x0 + 142, y0 + 74, 0xFFFFFFFF);
         int statusColor = switch (PhoneBrowser.status) {
             case ERROR -> 0xFFFF8080;
             case LOADING -> 0xFFFFD76A;
             default -> 0xFF9FB4C4;
         };
-        context.drawTextWithShadow(this.textRenderer,
-                Text.literal(this.textRenderer.trimToWidth(PhoneBrowser.statusText, PANEL_W - 20)),
+        context.drawString(this.font,
+                Component.literal(this.font.plainSubstrByWidth(PhoneBrowser.statusText, PANEL_W - 20)),
                 x0 + 10, y0 + 90, statusColor);
         if (PhoneBrowser.status == PhoneBrowser.Status.IDLE) {
             drawWrapped(context,
@@ -892,17 +892,17 @@ public class PhoneScreen extends Screen {
             if (index >= browserDisplay.size()) break;
             DisplayLine line = browserDisplay.get(index);
             int color = line.link() != null ? 0xFF7FD4FF : 0xFFE8E8E8;
-            context.drawTextWithShadow(this.textRenderer, line.text(), x0 + 10, ly + 1, color);
+            context.drawString(this.font, line.text(), x0 + 10, ly + 1, color);
             ly += BROWSER_LINE_H;
         }
         if (browserDisplay.size() > rows) {
-            context.drawTextWithShadow(this.textRenderer,
-                    Text.literal("（マウスホイールでスクロール）"),
+            context.drawString(this.font,
+                    Component.literal("（マウスホイールでスクロール）"),
                     x0 + 10, y0 + BROWSER_BOTTOM + 2, 0xFF9FB4C4);
         }
     }
 
-    private void renderAdminTab(DrawContext context, int x0, int y0) {
+    private void renderAdminTab(GuiGraphics context, int x0, int y0) {
         AdminDataPayload admin = AdminClientStore.latest();
         if (admin == null) {
             drawWrapped(context,
@@ -916,10 +916,10 @@ public class PhoneScreen extends Screen {
         } else {
             int ly = y0 + 52;
             for (String s : admin.summary()) {
-                for (OrderedText line : this.textRenderer.wrapLines(
-                        Text.literal(s), PANEL_W - 20)) {
+                for (FormattedCharSequence line : this.font.split(
+                        Component.literal(s), PANEL_W - 20)) {
                     if (ly > y0 + PANEL_H - 108) break;
-                    context.drawTextWithShadow(this.textRenderer, line, x0 + 10, ly, 0xFFE8E8E8);
+                    context.drawString(this.font, line, x0 + 10, ly, 0xFFE8E8E8);
                     ly += 11;
                 }
                 if (ly > y0 + PANEL_H - 108) break;
@@ -930,7 +930,7 @@ public class PhoneScreen extends Screen {
                 x0 + 10, y0 + PANEL_H - 100, PANEL_W - 20, 0xFF9FB4C4);
     }
 
-    private void renderMessagesTab(DrawContext context, int x0, int y0) {
+    private void renderMessagesTab(GuiGraphics context, int x0, int y0) {
         if (!threadOpen()) {
             List<PartnerRow> rows = messagePartners();
             if (rows.isEmpty()) {
@@ -943,39 +943,39 @@ public class PhoneScreen extends Screen {
                 PartnerRow row = rows.get(i);
                 int ry = y0 + 52 + i * 24;
                 String name = row.name() + (row.unread() > 0 ? "（未読" + row.unread() + "）" : "");
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal(this.textRenderer.trimToWidth(name, 270)),
+                context.drawString(this.font,
+                        Component.literal(this.font.plainSubstrByWidth(name, 270)),
                         x0 + 10, ry, row.unread() > 0 ? 0xFFFFD76A : 0xFFFFFFFF);
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal(this.textRenderer.trimToWidth(row.detail(), 270)),
+                context.drawString(this.font,
+                        Component.literal(this.font.plainSubstrByWidth(row.detail(), 270)),
                         x0 + 10, ry + 10, 0xFF9FB4C4);
             }
             if (rows.size() > MAX_ROWS) {
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal("…ほか " + (rows.size() - MAX_ROWS) + " 件"),
+                context.drawString(this.font,
+                        Component.literal("…ほか " + (rows.size() - MAX_ROWS) + " 件"),
                         x0 + 10, y0 + 52 + MAX_ROWS * 24 + 2, 0xFF9FB4C4);
             }
             return;
         }
         // Conversation view: partner name, then the newest messages
         // that fit, oldest of the shown window first.
-        context.drawTextWithShadow(this.textRenderer,
-                Text.literal(this.textRenderer.trimToWidth(openPartnerName() + " さんとの会話", 260)),
+        context.drawString(this.font,
+                Component.literal(this.font.plainSubstrByWidth(openPartnerName() + " さんとの会話", 260)),
                 x0 + 10, y0 + 52, 0xFFFFFFFF);
         int areaTop = y0 + 70;
         int areaBottom = y0 + PANEL_H - 58;
         if (chat.openMessages().isEmpty()) {
-            context.drawTextWithShadow(this.textRenderer,
-                    Text.literal("まだメッセージがありません。下の欄に入力して送信してください。"),
+            context.drawString(this.font,
+                    Component.literal("まだメッセージがありません。下の欄に入力して送信してください。"),
                     x0 + 10, areaTop + 4, 0xFFB0B0B0);
         }
-        List<List<OrderedText>> blocks = new ArrayList<>();
+        List<List<FormattedCharSequence>> blocks = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
         for (PhoneChatDataPayload.ChatEntry m : chat.openMessages()) {
-            List<OrderedText> lines = new ArrayList<>();
-            lines.addAll(this.textRenderer.wrapLines(
-                    Text.literal(m.senderName() + "  " + m.time()), PANEL_W - 20));
-            for (OrderedText l : this.textRenderer.wrapLines(Text.literal(m.text()), PANEL_W - 32)) {
+            List<FormattedCharSequence> lines = new ArrayList<>();
+            lines.addAll(this.font.split(
+                    Component.literal(m.senderName() + "  " + m.time()), PANEL_W - 20));
+            for (FormattedCharSequence l : this.font.split(Component.literal(m.text()), PANEL_W - 32)) {
                 lines.add(l);
             }
             blocks.add(lines);
@@ -992,9 +992,9 @@ public class PhoneScreen extends Screen {
         }
         int ly = areaTop;
         for (int i = start; i < blocks.size(); i++) {
-            List<OrderedText> lines = blocks.get(i);
+            List<FormattedCharSequence> lines = blocks.get(i);
             for (int j = 0; j < lines.size(); j++) {
-                context.drawTextWithShadow(this.textRenderer, lines.get(j),
+                context.drawString(this.font, lines.get(j),
                         x0 + (j == 0 ? 10 : 18), ly, colors.get(i));
                 ly += 11;
             }
@@ -1002,16 +1002,16 @@ public class PhoneScreen extends Screen {
         }
     }
 
-    private void drawWrapped(DrawContext context, String text, int x, int y, int width, int color) {
+    private void drawWrapped(GuiGraphics context, String text, int x, int y, int width, int color) {
         int ly = y;
-        for (OrderedText line : this.textRenderer.wrapLines(Text.literal(text), width)) {
-            context.drawTextWithShadow(this.textRenderer, line, x, ly, color);
+        for (FormattedCharSequence line : this.font.split(Component.literal(text), width)) {
+            context.drawString(this.font, line, x, ly, color);
             ly += 11;
         }
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

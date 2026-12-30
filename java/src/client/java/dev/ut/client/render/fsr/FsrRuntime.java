@@ -1,10 +1,10 @@
 package dev.ut.client.render.fsr;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.platform.Window;
 import dev.ut.client.render.GfxSettings;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.gl.SimpleFramebuffer;
-import net.minecraft.client.util.Window;
+import net.minecraft.client.Minecraft;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL20;
@@ -24,7 +24,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *
  * How it integrates (all seams verified against the 1.21.11 client):
  *  - {@code MinecraftClient.getFramebuffer()} is redirected to a
- *    scaled {@link SimpleFramebuffer} only between
+ *    scaled {@link TextureTarget} only between
  *    {@code GameRenderer.renderWorld} HEAD and RETURN — exactly the
  *    window in which the world (terrain, entities, weather, hand,
  *    in-world overlays) is drawn. Everything else — GUI/HUD, menus,
@@ -55,7 +55,7 @@ public final class FsrRuntime {
     private static boolean sessionDisabled = false;
     private static String disabledReason = "";
 
-    private static SimpleFramebuffer scaledFb;
+    private static TextureTarget scaledFb;
     private static boolean redirect = false;
     private static boolean worldPassOpen = false;
 
@@ -83,7 +83,7 @@ public final class FsrRuntime {
         return redirect && !sessionDisabled;
     }
 
-    public static Framebuffer scaledFramebuffer() {
+    public static RenderTarget scaledFramebuffer() {
         return scaledFb;
     }
 
@@ -155,18 +155,18 @@ public final class FsrRuntime {
     // ------------------------------------------------------------------
     private static void beginWorldPass() {
         if (sessionDisabled || !GfxSettings.fsrEnabled()) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null || client.player == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null || client.player == null) return;
         Window window = client.getWindow();
-        int w = window.getFramebufferWidth();
-        int h = window.getFramebufferHeight();
+        int w = window.getWidth();
+        int h = window.getHeight();
         if (w <= 0 || h <= 0) return;
         float scale = GfxSettings.fsrScale();
         int sw = Math.max(64, Math.round(w * scale));
         int sh = Math.max(64, Math.round(h * scale));
         if (scaledFb == null) {
-            scaledFb = new SimpleFramebuffer("ut_fsr_world", sw, sh, true);
-        } else if (scaledFb.textureWidth != sw || scaledFb.textureHeight != sh) {
+            scaledFb = new TextureTarget("ut_fsr_world", sw, sh, true);
+        } else if (scaledFb.width != sw || scaledFb.height != sh) {
             scaledFb.resize(sw, sh);
         }
         scaledW = sw;
@@ -181,15 +181,15 @@ public final class FsrRuntime {
     // The two FSR1 passes.
     // ------------------------------------------------------------------
     private static void upscaleToMain() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        Framebuffer main = client.getFramebuffer();
+        Minecraft client = Minecraft.getInstance();
+        RenderTarget main = client.getMainRenderTarget();
         if (main == null || scaledFb == null) return;
-        int outW = main.textureWidth;
-        int outH = main.textureHeight;
+        int outW = main.width;
+        int outH = main.height;
         if (outW <= 0 || outH <= 0) return;
         if (!ensurePrograms()) return;
-        int srcTex = GlSupport.glTextureId(scaledFb.getColorAttachment());
-        int dstTex = GlSupport.glTextureId(main.getColorAttachment());
+        int srcTex = GlSupport.glTextureId(scaledFb.getColorTexture());
+        int dstTex = GlSupport.glTextureId(main.getColorTexture());
         if (srcTex == 0 || dstTex == 0) {
             failSafe("GLテクスチャIDを取得できないバックエンド", null);
             return;
@@ -203,8 +203,8 @@ public final class FsrRuntime {
         }
         if (targetFbo == 0) targetFbo = GlSupport.genFbo();
 
-        int inW = scaledFb.textureWidth;
-        int inH = scaledFb.textureHeight;
+        int inW = scaledFb.width;
+        int inH = scaledFb.height;
         try (GlSupport.GlState ignored = new GlSupport.GlState()) {
             // ---- Pass 1: EASU, scaled -> native intermediate. ----
             GlSupport.bindColorTarget(easuOutFbo, easuOutTex);

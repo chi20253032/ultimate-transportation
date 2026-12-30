@@ -2,38 +2,37 @@ package dev.ut.storage;
 
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.inventory.Inventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.collection.DefaultedList;
-
 import java.util.UUID;
+import net.minecraft.core.NonNullList;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 
 /**
- * The {@link Inventory} view of one vehicle's storage, handed to the
+ * The {@link Container} view of one vehicle's storage, handed to the
  * vanilla generic-container screen handler (improvement session 4,
  * team C). It wraps the store's live stack list, so every slot change
  * the (server-authoritative) handler makes is already the saved data —
  * closing the screen needs no copy-back, and nothing can duplicate:
  * there is exactly one list per vehicle, shared by every open screen.
  *
- * {@link #canPlayerUse} re-runs the full access validation (vehicle
+ * {@link #stillValid} re-runs the full access validation (vehicle
  * still exists, player aboard or in reach, lock rules), so the server
  * closes the screen by itself when the vehicle drives off without the
  * player or is removed.
  */
-public class VehicleChestInventory implements Inventory {
+public class VehicleChestInventory implements Container {
     private final UUID vehicleUuid;
-    private final DefaultedList<ItemStack> stacks;
+    private final NonNullList<ItemStack> stacks;
 
-    public VehicleChestInventory(UUID vehicleUuid, DefaultedList<ItemStack> stacks) {
+    public VehicleChestInventory(UUID vehicleUuid, NonNullList<ItemStack> stacks) {
         this.vehicleUuid = vehicleUuid;
         this.stacks = stacks;
     }
 
     @Override
-    public int size() {
+    public int getContainerSize() {
         return stacks.size();
     }
 
@@ -46,46 +45,46 @@ public class VehicleChestInventory implements Inventory {
     }
 
     @Override
-    public ItemStack getStack(int slot) {
+    public ItemStack getItem(int slot) {
         return stacks.get(slot);
     }
 
     @Override
-    public ItemStack removeStack(int slot, int amount) {
-        ItemStack result = net.minecraft.inventory.Inventories.splitStack(stacks, slot, amount);
-        if (!result.isEmpty()) markDirty();
+    public ItemStack removeItem(int slot, int amount) {
+        ItemStack result = net.minecraft.world.ContainerHelper.removeItem(stacks, slot, amount);
+        if (!result.isEmpty()) setChanged();
         return result;
     }
 
     @Override
-    public ItemStack removeStack(int slot) {
-        ItemStack result = net.minecraft.inventory.Inventories.removeStack(stacks, slot);
-        if (!result.isEmpty()) markDirty();
+    public ItemStack removeItemNoUpdate(int slot) {
+        ItemStack result = net.minecraft.world.ContainerHelper.takeItem(stacks, slot);
+        if (!result.isEmpty()) setChanged();
         return result;
     }
 
     @Override
-    public void setStack(int slot, ItemStack stack) {
+    public void setItem(int slot, ItemStack stack) {
         stacks.set(slot, stack);
-        stack.capCount(getMaxCount(stack));
-        markDirty();
+        stack.limitSize(getMaxStackSize(stack));
+        setChanged();
     }
 
     @Override
-    public void markDirty() {
+    public void setChanged() {
         VehicleChestStore.markDirty();
     }
 
     @Override
-    public boolean canPlayerUse(PlayerEntity player) {
-        if (!(player instanceof ServerPlayerEntity serverPlayer)) return false;
+    public boolean stillValid(Player player) {
+        if (!(player instanceof ServerPlayer serverPlayer)) return false;
         VehicleState v = VehicleManager.INSTANCE.get(vehicleUuid);
         return v != null && VehicleChestService.accessRefusal(serverPlayer, v) == null;
     }
 
     @Override
-    public void clear() {
+    public void clearContent() {
         stacks.clear();
-        markDirty();
+        setChanged();
     }
 }

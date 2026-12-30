@@ -1,11 +1,11 @@
 package dev.ut.sns;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateType;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Persists the smartphone SNS store ({@link SnsStore}) in the
@@ -14,14 +14,14 @@ import net.minecraft.world.World;
  * API) as {@code MessagePersistentState}. The state itself is a thin
  * shell: encoding reads the store, decoding restores into it.
  */
-public class SnsPersistentState extends PersistentState {
+public class SnsPersistentState extends SavedData {
     public static final String KEY = "ultimate_transportation_sns";
 
-    private static final Codec<SnsPersistentState> CODEC = NbtCompound.CODEC.xmap(
+    private static final Codec<SnsPersistentState> CODEC = CompoundTag.CODEC.xmap(
             SnsPersistentState::createFromNbt,
             SnsPersistentState::toNbt);
 
-    public static final PersistentStateType<SnsPersistentState> TYPE = new PersistentStateType<>(
+    public static final SavedDataType<SnsPersistentState> TYPE = new SavedDataType<>(
             KEY,
             SnsPersistentState::new,
             CODEC,
@@ -30,17 +30,17 @@ public class SnsPersistentState extends PersistentState {
     private SnsPersistentState() {
     }
 
-    private static SnsPersistentState createFromNbt(NbtCompound nbt) {
+    private static SnsPersistentState createFromNbt(CompoundTag nbt) {
         SnsPersistentState state = new SnsPersistentState();
         SnsStore.restoreFromNbt(nbt);
         return state;
     }
 
-    private NbtCompound toNbt() {
+    private CompoundTag toNbt() {
         return SnsStore.writeToNbt();
     }
 
     public static SnsPersistentState get(MinecraftServer server) {
-        return server.getWorld(World.OVERWORLD).getPersistentStateManager().getOrCreate(TYPE);
+        return server.getLevel(Level.OVERWORLD).getDataStorage().computeIfAbsent(TYPE);
     }
 }

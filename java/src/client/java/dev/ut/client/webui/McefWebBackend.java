@@ -3,8 +3,8 @@ package dev.ut.client.webui;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -232,9 +232,9 @@ public final class McefWebBackend implements WebBackend {
 
     /** Run on the Minecraft client thread when a game is running. */
     static void runOnClientThread(Runnable task) {
-        MinecraftClient mc = null;
+        Minecraft mc = null;
         try {
-            mc = MinecraftClient.getInstance();
+            mc = Minecraft.getInstance();
         } catch (Throwable ignored) {
         }
         if (mc != null) {
@@ -334,7 +334,7 @@ public final class McefWebBackend implements WebBackend {
         }
 
         @Override
-        public boolean draw(DrawContext context, int x, int y, int width, int height) {
+        public boolean draw(GuiGraphics context, int x, int y, int width, int height) {
             if (closed) return false;
             // Keep the cefQuery alias alive across page navigations
             // (each fresh page loses it); throttled and idempotent.

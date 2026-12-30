@@ -5,16 +5,15 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Uuids;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -159,7 +158,7 @@ public final class InfraManager {
     private final Map<String, LineOps> linesByRouteId = new HashMap<>();
 
     /** Route anchor: local (0,64,0) maps to this world position. */
-    private Vec3d anchor = new Vec3d(0, 64, 0);
+    private Vec3 anchor = new Vec3(0, 64, 0);
     /** True once an anchor was explicitly set (command or save restore). */
     private boolean anchorSet;
 
@@ -180,7 +179,7 @@ public final class InfraManager {
     // comparison each broadcast, which is cheap (a Vec3d and a handful
     // of strings) and cannot miss a mutation path (commands, NBT
     // restore and resetState all flow through the same two fields).
-    private Vec3d geoAnchor;
+    private Vec3 geoAnchor;
     private Set<String> geoBuiltStations;
     private List<InfraSyncPayload.SignalEntry> geoSignals = List.of();
     private List<BoardGeometry> geoBoards = List.of();
@@ -206,7 +205,7 @@ public final class InfraManager {
      * handler — always receives a fresh copy.
      */
     private InfraSyncPayload lastInfraPayload;
-    private final Map<UUID, net.minecraft.server.network.ServerPlayNetworkHandler> infraDelivered =
+    private final Map<UUID, net.minecraft.server.network.ServerGamePacketListenerImpl> infraDelivered =
             new HashMap<>();
 
     private InfraPersistentState persistentState;
@@ -251,11 +250,11 @@ public final class InfraManager {
         return n;
     }
 
-    public Vec3d anchor() {
+    public Vec3 anchor() {
         return anchor;
     }
 
-    public void setAnchor(Vec3d worldPos) {
+    public void setAnchor(Vec3 worldPos) {
         this.anchor = worldPos;
         this.anchorSet = true;
         dirty();
@@ -298,7 +297,7 @@ public final class InfraManager {
      * serving it. Returns a human-readable summary, or an "Unknown..."
      * / prerequisite message.
      */
-    public String buildStation(ServerWorld world, String key) {
+    public String buildStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
             return "Unknown station: " + key + " (known: "
                     + String.join(", ", stationKeys()) + ", all)";
@@ -329,7 +328,7 @@ public final class InfraManager {
     }
 
     /** Remove the generated blocks for one station (or all). */
-    public String clearStation(ServerWorld world, String key) {
+    public String clearStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
             return "Unknown station: " + key + " (known: "
                     + String.join(", ", stationKeys()) + ", all)";
@@ -394,7 +393,7 @@ public final class InfraManager {
             line.pendingAutos.clear();
             line.lastAspects = List.of();
         }
-        anchor = new Vec3d(0, 64, 0);
+        anchor = new Vec3(0, 64, 0);
         anchorSet = false;
         builtStations.clear();
         persistentState = null;
@@ -411,15 +410,15 @@ public final class InfraManager {
     }
 
     private void dirty() {
-        if (persistentState != null) persistentState.markDirty();
+        if (persistentState != null) persistentState.setDirty();
     }
 
-    public Vec3d toWorld(Vec3d local) {
-        return new Vec3d(anchor.x + local.x, anchor.y + (local.y - 64.0), anchor.z + local.z);
+    public Vec3 toWorld(Vec3 local) {
+        return new Vec3(anchor.x + local.x, anchor.y + (local.y - 64.0), anchor.z + local.z);
     }
 
-    public Vec3d toLocal(Vec3d world) {
-        return new Vec3d(world.x - anchor.x, world.y - anchor.y + 64.0, world.z - anchor.z);
+    public Vec3 toLocal(Vec3 world) {
+        return new Vec3(world.x - anchor.x, world.y - anchor.y + 64.0, world.z - anchor.z);
     }
 
     // ------------------------------------------------------------------
@@ -434,7 +433,7 @@ public final class InfraManager {
     }
 
     /** Line whose track is nearest to a local position (no threshold). */
-    private LineOps nearestLine(Vec3d local) {
+    private LineOps nearestLine(Vec3 local) {
         LineOps best = null;
         double bestLat = Double.MAX_VALUE;
         for (LineOps line : lines) {
@@ -454,7 +453,7 @@ public final class InfraManager {
     private LineOps assignedLine(VehicleState v) {
         LineOps own = lineOfAutopilot(v.uuid);
         if (own != null) return own;
-        Vec3d local = toLocal(v.position);
+        Vec3 local = toLocal(v.position);
         LineOps best = null;
         double bestLat = Double.MAX_VALUE;
         for (LineOps line : lines) {
@@ -554,7 +553,7 @@ public final class InfraManager {
             stepAutopilots(line, server);
             line.lastAspects = computeAspects(line);
         }
-        if (server.getTicks() % 10 == 0) {
+        if (server.getTickCount() % 10 == 0) {
             broadcast(server);
         }
     }
@@ -571,7 +570,7 @@ public final class InfraManager {
             if (VehicleManager.INSTANCE.get(e.getKey()) != null) {
                 line.autopilots.put(e.getKey(), e.getValue());
                 done.add(e.getKey());
-            } else if (server.getTicks() > 200) {
+            } else if (server.getTickCount() > 200) {
                 done.add(e.getKey()); // vehicle is gone for good; drop it
             }
         }
@@ -747,9 +746,9 @@ public final class InfraManager {
             // curves while their free-look offset is preserved.
             float deltaYaw = VehicleManager.yawDelta(yawBefore, v.yaw);
             for (Map.Entry<UUID, Integer> r : v.riders.entrySet()) {
-                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
+                ServerPlayer player = server.getPlayerList().getPlayer(r.getKey());
                 if (player == null) continue;
-                Vec3d seat = v.seatWorldPosition(def, r.getValue());
+                Vec3 seat = v.seatWorldPosition(def, r.getValue());
                 VehicleManager.teleportRider(player, seat, deltaYaw);
             }
         }
@@ -760,7 +759,7 @@ public final class InfraManager {
     // Multi-train conflict handling (session 16)
     // ------------------------------------------------------------------
 
-    private double clampArc(LineOps line, Vec3d local) {
+    private double clampArc(LineOps line, Vec3 local) {
         return Math.min(line.route.length() - 0.01,
                 Math.max(0, line.route.arcOf(local)));
     }
@@ -768,7 +767,7 @@ public final class InfraManager {
     /** Travel direction (+1 = toward larger arc) of a non-autopilot vehicle. */
     private int yawDir(LineOps line, VehicleState v) {
         double arc = clampArc(line, toLocal(v.position));
-        Vec3d dir = line.route.directionAt(arc);
+        Vec3 dir = line.route.directionAt(arc);
         double rad = Math.toRadians(v.yaw);
         double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
         return dot >= 0 ? 1 : -1;
@@ -787,7 +786,7 @@ public final class InfraManager {
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
-            Vec3d local = toLocal(v.position);
+            Vec3 local = toLocal(v.position);
             boolean foreign = false;
             if (assignedLine(v) != line) {
                 if (line.route.lateralDistance(local) > 12.0) continue;
@@ -953,11 +952,11 @@ public final class InfraManager {
                 if (vd == null || "rail".equals(vd.category())) continue;
                 UUID key = v.consistId != null ? v.consistId : v.uuid;
                 if (key.equals(myKey)) continue;
-                Vec3d local = toLocal(v.position);
+                Vec3 local = toLocal(v.position);
                 double lateral = line.route.lateralDistance(local);
                 if (lateral > 20.0) continue;
                 double arc = line.route.arcOf(local);
-                Vec3d routeDir = line.route.directionAt(arc);
+                Vec3 routeDir = line.route.directionAt(arc);
                 double rad = Math.toRadians(v.yaw);
                 double cos = Math.abs((-Math.sin(rad)) * routeDir.x
                         + Math.cos(rad) * routeDir.z);
@@ -976,10 +975,10 @@ public final class InfraManager {
                     c.obstacleKind = vd.displayName() + " on the track";
                 }
             }
-            for (ServerPlayerEntity player
-                    : server.getPlayerManager().getPlayerList()) {
-                Vec3d pos = player.getEntityPos();
-                Vec3d local = toLocal(pos);
+            for (ServerPlayer player
+                    : server.getPlayerList().getPlayers()) {
+                Vec3 pos = player.position();
+                Vec3 local = toLocal(pos);
                 double lateral = line.route.lateralDistance(local);
                 if (lateral > trainHalfWidth) continue;
                 double d = ObstacleStopLogic.obstacleLimitDist(
@@ -1024,7 +1023,7 @@ public final class InfraManager {
     private double blockObstacleLimit(LineOps line, Auto a, VehicleState head,
                                       VehicleDefinition def, double currentLimit,
                                       MinecraftServer server) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return Double.POSITIVE_INFINITY;
         double headHalf = def.length() / 2.0;
         double front = a.arc + a.dir * headHalf;
@@ -1038,18 +1037,18 @@ public final class InfraManager {
             if (d - ObstacleStopLogic.OBSTACLE_GAP_M >= currentLimit) break;
             double arc = front + a.dir * d;
             if (arc < 0.0 || arc > line.route.length()) break;
-            Vec3d centre = line.route.positionAt(arc);
-            Vec3d dirVec = line.route.directionAt(arc);
-            Vec3d side = new Vec3d(dirVec.z, 0, -dirVec.x);
+            Vec3 centre = line.route.positionAt(arc);
+            Vec3 dirVec = line.route.directionAt(arc);
+            Vec3 side = new Vec3(dirVec.z, 0, -dirVec.x);
             for (double lat : lats) {
-                Vec3d local = centre.add(side.multiply(lat));
-                Vec3d w = toWorld(local);
+                Vec3 local = centre.add(side.scale(lat));
+                Vec3 w = toWorld(local);
                 int bx = (int) Math.floor(w.x), bz = (int) Math.floor(w.z);
                 if ((bx >> 4) != lastChunkX || (bz >> 4) != lastChunkZ) {
                     lastChunkX = bx >> 4;
                     lastChunkZ = bz >> 4;
                     lastChunkLoaded = world.getChunk(lastChunkX, lastChunkZ,
-                            net.minecraft.world.chunk.ChunkStatus.FULL, false) != null;
+                            net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null;
                 }
                 if (!lastChunkLoaded) continue;
                 for (double dy : heights) {
@@ -1065,14 +1064,14 @@ public final class InfraManager {
     }
 
     /** True when the world point lies inside a block's collision shape. */
-    private static boolean pointInSolid(ServerWorld world,
+    private static boolean pointInSolid(ServerLevel world,
                                         double x, double y, double z) {
         BlockPos pos = new BlockPos((int) Math.floor(x),
                 (int) Math.floor(y), (int) Math.floor(z));
         var shape = world.getBlockState(pos).getCollisionShape(world, pos);
         if (shape.isEmpty()) return false;
         double lx = x - pos.getX(), ly = y - pos.getY(), lz = z - pos.getZ();
-        for (var box : shape.getBoundingBoxes()) {
+        for (var box : shape.toAabbs()) {
             if (lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY
                     && lz >= box.minZ && lz <= box.maxZ) {
                 return true;
@@ -1279,7 +1278,7 @@ public final class InfraManager {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
-            Vec3d local = toLocal(v.position);
+            Vec3 local = toLocal(v.position);
             arcs.add(Math.min(line.route.length() - 0.01,
                     Math.max(0, line.route.arcOf(local))));
         }
@@ -1299,7 +1298,7 @@ public final class InfraManager {
 
     /** Service-clock seconds: one game day (24000 ticks) maps to 86400 s. */
     private double serviceNowS(MinecraftServer server) {
-        return server.getOverworld().getTimeOfDay() * 3.6;
+        return server.overworld().getDayTime() * 3.6;
     }
 
     /** Live status line for one stop on one line, from actual vehicle state. */
@@ -1313,7 +1312,7 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
             anyOnRoute = true;
-            Vec3d local = toLocal(v.position);
+            Vec3 local = toLocal(v.position);
             double arc = route.arcOf(local);
             double dist = Math.abs(arc - stop.arcM());
             if (v.doorsOpen && v.speed < 0.05 && dist < 3.0) {
@@ -1323,7 +1322,7 @@ public final class InfraManager {
                 // Direction of travel along the route: +1 if moving to
                 // larger arc. Compare the vehicle's heading with the
                 // route direction at its position.
-                Vec3d dir = route.directionAt(arc);
+                Vec3 dir = route.directionAt(arc);
                 double rad = Math.toRadians(v.yaw);
                 double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
                 double moveSign = dot >= 0 ? 1 : -1;
@@ -1456,17 +1455,17 @@ public final class InfraManager {
     }
 
     /** World position of a trackside item at arc s, offset to one side. */
-    private Vec3d sidePosition(RouteNetwork route, double arc, double sideSign) {
-        Vec3d centre = route.positionAt(arc);
-        Vec3d dir = route.directionAt(arc);
+    private Vec3 sidePosition(RouteNetwork route, double arc, double sideSign) {
+        Vec3 centre = route.positionAt(arc);
+        Vec3 dir = route.directionAt(arc);
         // Perpendicular (pointing to the +x/-z side for +arc travel).
-        Vec3d side = new Vec3d(dir.z, 0, -dir.x);
-        Vec3d local = centre.add(side.multiply(SIDE_OFFSET_M * sideSign));
+        Vec3 side = new Vec3(dir.z, 0, -dir.x);
+        Vec3 local = centre.add(side.scale(SIDE_OFFSET_M * sideSign));
         return toWorld(local);
     }
 
     private void broadcast(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
         ensureInfraGeometry();
         double nowS = serviceNowS(server);
@@ -1521,13 +1520,13 @@ public final class InfraManager {
         // session already received it.
         boolean unchanged = payload.equals(lastInfraPayload);
         Set<UUID> online = new HashSet<>();
-        for (ServerPlayerEntity player : players) {
-            online.add(player.getUuid());
-            if (unchanged && infraDelivered.get(player.getUuid()) == player.networkHandler) {
+        for (ServerPlayer player : players) {
+            online.add(player.getUUID());
+            if (unchanged && infraDelivered.get(player.getUUID()) == player.connection) {
                 continue;
             }
             ServerPlayNetworking.send(player, payload);
-            infraDelivered.put(player.getUuid(), player.networkHandler);
+            infraDelivered.put(player.getUUID(), player.connection);
         }
         infraDelivered.keySet().retainAll(online);
         lastInfraPayload = payload;
@@ -1548,7 +1547,7 @@ public final class InfraManager {
         for (LineOps line : lines) {
             for (int i = 0; i < line.blocks.size(); i++) {
                 double arc = line.blocks.get(i).startM();
-                Vec3d pos = sidePosition(line.route, arc, 1);
+                Vec3 pos = sidePosition(line.route, arc, 1);
                 float yaw = line.route.yawAt(arc) + 180.0f;
                 signals.add(new InfraSyncPayload.SignalEntry(
                         pos.x, pos.y, pos.z, yaw, 0, globalIndex++));
@@ -1573,9 +1572,9 @@ public final class InfraManager {
             LineOps first = serving.get(0);
             Station stop = first.route.stop(first.route.stopIndexOf(stationId));
             double boardArc = Math.min(first.route.length(), stop.arcM() + 7.0);
-            Vec3d pos = sidePosition(first.route, boardArc, 1);
-            Vec3d dir = first.route.directionAt(boardArc);
-            Vec3d side = new Vec3d(dir.z, 0, -dir.x);
+            Vec3 pos = sidePosition(first.route, boardArc, 1);
+            Vec3 dir = first.route.directionAt(boardArc);
+            Vec3 side = new Vec3(dir.z, 0, -dir.x);
             // The board front faces away from the track (platform side).
             float yaw = (float) Math.toDegrees(Math.atan2(-side.x, side.z));
             boards.add(new BoardGeometry(pos.x, pos.y, pos.z, yaw,
@@ -1875,30 +1874,30 @@ public final class InfraManager {
      * the defaults (not retreating, not yielding), so older saves keep
      * loading unchanged.
      */
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putInt("format", 3);
         nbt.putBoolean("anchorSet", anchorSet);
         nbt.putDouble("anchorX", anchor.x);
         nbt.putDouble("anchorY", anchor.y);
         nbt.putDouble("anchorZ", anchor.z);
-        NbtList list = new NbtList();
+        ListTag list = new ListTag();
         for (LineOps line : lines) {
             writeAutos(list, line, line.autopilots);
             writeAutos(list, line, line.pendingAutos);
         }
         nbt.put("autopilots", list);
-        NbtList built = new NbtList();
-        for (String key : builtStations) built.add(NbtString.of(key));
+        ListTag built = new ListTag();
+        for (String key : builtStations) built.add(StringTag.valueOf(key));
         nbt.put("builtStations", built);
         return nbt;
     }
 
-    private void writeAutos(NbtList list, LineOps line, Map<UUID, Auto> map) {
+    private void writeAutos(ListTag list, LineOps line, Map<UUID, Auto> map) {
         for (Map.Entry<UUID, Auto> e : map.entrySet()) {
             Auto a = e.getValue();
-            NbtCompound c = new NbtCompound();
-            c.put("uuid", Uuids.INT_STREAM_CODEC, e.getKey());
+            CompoundTag c = new CompoundTag();
+            c.store("uuid", UUIDUtil.CODEC, e.getKey());
             c.putString("routeId", line.route.id());
             c.putDouble("arc", a.arc);
             c.putInt("dir", a.dir);
@@ -1915,34 +1914,34 @@ public final class InfraManager {
     }
 
     /** Restore from NBT. Autopilots go to the pending map; see tick(). */
-    public void restoreFromNbt(NbtCompound nbt) {
-        if (nbt.getBoolean("anchorSet", false)) {
-            this.anchor = new Vec3d(
-                    nbt.getDouble("anchorX", 0.0),
-                    nbt.getDouble("anchorY", 64.0),
-                    nbt.getDouble("anchorZ", 0.0));
+    public void restoreFromNbt(CompoundTag nbt) {
+        if (nbt.getBooleanOr("anchorSet", false)) {
+            this.anchor = new Vec3(
+                    nbt.getDoubleOr("anchorX", 0.0),
+                    nbt.getDoubleOr("anchorY", 64.0),
+                    nbt.getDoubleOr("anchorZ", 0.0));
             this.anchorSet = true;
         }
-        NbtList list = nbt.getListOrEmpty("autopilots");
+        ListTag list = nbt.getListOrEmpty("autopilots");
         for (int i = 0; i < list.size(); i++) {
-            NbtCompound c = list.getCompoundOrEmpty(i);
-            UUID uuid = c.get("uuid", Uuids.INT_STREAM_CODEC).orElse(null);
+            CompoundTag c = list.getCompoundOrEmpty(i);
+            UUID uuid = c.read("uuid", UUIDUtil.CODEC).orElse(null);
             if (uuid == null) continue;
             // v1 saves have no routeId: the loop line was the only line.
-            String routeId = c.getString("routeId", RouteNetwork.LOOP_ROUTE_ID);
+            String routeId = c.getStringOr("routeId", RouteNetwork.LOOP_ROUTE_ID);
             LineOps line = linesByRouteId.getOrDefault(routeId, primaryLine());
             Auto a = new Auto();
-            a.arc = c.getDouble("arc", 0.0);
-            a.dir = c.getInt("dir", 1);
-            a.targetStop = c.getInt("targetStop", 1);
-            a.dwelling = c.getBoolean("dwelling", false);
-            a.dwellTicks = c.getInt("dwellTicks", 0);
-            a.speed = c.getDouble("speed", 0.0);
+            a.arc = c.getDoubleOr("arc", 0.0);
+            a.dir = c.getIntOr("dir", 1);
+            a.targetStop = c.getIntOr("targetStop", 1);
+            a.dwelling = c.getBooleanOr("dwelling", false);
+            a.dwellTicks = c.getIntOr("dwellTicks", 0);
+            a.speed = c.getDoubleOr("speed", 0.0);
             // Session 16 conflict state (absent in v1/v2 saves: defaults).
-            a.retreating = c.getBoolean("retreating", false);
-            a.yielding = c.getBoolean("yielding", false);
-            a.origDir = c.getInt("origDir", a.dir);
-            String yieldFrom = c.getString("yieldFrom", "");
+            a.retreating = c.getBooleanOr("retreating", false);
+            a.yielding = c.getBooleanOr("yielding", false);
+            a.origDir = c.getIntOr("origDir", a.dir);
+            String yieldFrom = c.getStringOr("yieldFrom", "");
             if (!yieldFrom.isEmpty()) {
                 try {
                     a.yieldFrom = UUID.fromString(yieldFrom);
@@ -1957,7 +1956,7 @@ public final class InfraManager {
         // Built-station flags (added with station structures; older saves
         // simply have no such list and restore with nothing built).
         if (nbt.contains("builtStations")) {
-            NbtList built = nbt.getListOrEmpty("builtStations");
+            ListTag built = nbt.getListOrEmpty("builtStations");
             for (int i = 0; i < built.size(); i++) {
                 built.get(i).asString().ifPresent(builtStations::add);
             }

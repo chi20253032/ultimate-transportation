@@ -1,14 +1,14 @@
 package dev.ut.client.webui;
 
 import com.google.gson.JsonObject;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -36,9 +36,9 @@ public abstract class WebScreen extends Screen {
     private boolean pageReady;
     private boolean textureReady;
     private int ticksSinceOpen;
-    private ButtonWidget fallbackButton;
+    private Button fallbackButton;
 
-    protected WebScreen(Text title, String pageFile) {
+    protected WebScreen(Component title, String pageFile) {
         super(title);
         this.pageFile = pageFile;
     }
@@ -65,9 +65,9 @@ public abstract class WebScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        fallbackButton = addDrawableChild(ButtonWidget.builder(
-                        Text.literal("従来の画面で開く"), b -> openFallback())
-                .dimensions(this.width - 132, this.height - 18, 128, 16).build());
+        fallbackButton = addRenderableWidget(Button.builder(
+                        Component.literal("従来の画面で開く"), b -> openFallback())
+                .bounds(this.width - 132, this.height - 18, 128, 16).build());
         fallbackButton.visible = false;
         if (handle == null) {
             WebBackend backend = WebUi.backend();
@@ -94,7 +94,7 @@ public abstract class WebScreen extends Screen {
 
     /** Replace this screen with the vanilla fallback (or close). */
     protected final void openFallback() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         client.execute(() -> client.setScreen(createFallback()));
     }
 
@@ -107,7 +107,7 @@ public abstract class WebScreen extends Screen {
         }
         if ("action".equals(type)) {
             if ("close".equals(WebActionHandler.str(message, "action"))) {
-                close();
+                onClose();
                 return;
             }
             onWebAction(message);
@@ -125,7 +125,7 @@ public abstract class WebScreen extends Screen {
     }
 
     private double scale() {
-        return MinecraftClient.getInstance().getWindow().getScaleFactor();
+        return Minecraft.getInstance().getWindow().getGuiScale();
     }
 
     private void resizeHandle() {
@@ -152,16 +152,16 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         if (handle != null) {
             textureReady = handle.draw(context, 0, 0, this.width, this.height);
             if (!textureReady) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal("Web UI を読み込み中…"), this.width / 2,
+                context.drawCenteredString(this.font,
+                        Component.literal("Web UI を読み込み中…"), this.width / 2,
                         this.height / 2 - 10, 0xFFFFFFFF);
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal("表示されない場合は右下のボタンで従来の画面を開けます"),
+                context.drawCenteredString(this.font,
+                        Component.literal("表示されない場合は右下のボタンで従来の画面を開けます"),
                         this.width / 2, this.height / 2 + 6, 0xFF9FB4C4);
             }
         }
@@ -187,7 +187,7 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (super.mouseClicked(click, doubled)) return true;
         if (handle == null) return false;
         handle.mousePress(devX(click.x()), devY(click.y()), click.button());
@@ -196,7 +196,7 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         if (super.mouseReleased(click)) return true;
         if (handle == null) return false;
         handle.mouseRelease(devX(click.x()), devY(click.y()), click.button());
@@ -205,7 +205,7 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         if (handle != null) {
             handle.mouseMove(devX(click.x()), devY(click.y()));
         }
@@ -232,9 +232,9 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            close();
+            onClose();
             return true;
         }
         if (handle == null) return super.keyPressed(input);
@@ -244,22 +244,22 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public boolean keyReleased(KeyInput input) {
+    public boolean keyReleased(KeyEvent input) {
         if (handle == null) return super.keyReleased(input);
         handle.keyRelease(input.key(), input.scancode(), input.modifiers());
         return true;
     }
 
     @Override
-    public boolean charTyped(CharInput input) {
-        if (handle == null || !input.isValidChar()) return super.charTyped(input);
+    public boolean charTyped(CharacterEvent input) {
+        if (handle == null || !input.isAllowedChatCharacter()) return super.charTyped(input);
         handle.keyTyped((char) input.codepoint());
         handle.setFocus();
         return true;
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

@@ -3,11 +3,10 @@ package dev.ut.client.screen;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import java.util.UUID;
 
 /**
@@ -31,15 +30,15 @@ public class VehicleControlScreen extends Screen {
     private final java.util.function.Supplier<VehicleSyncPayload.Entry> stateSupplier;
     private double throttle = 0;
     private double brake = 0;
-    private ButtonWidget accelButton;
-    private ButtonWidget decelButton;
-    private ButtonWidget stopButton;
-    private ButtonWidget doorButton;
-    private ButtonWidget lightButton;
+    private Button accelButton;
+    private Button decelButton;
+    private Button stopButton;
+    private Button doorButton;
+    private Button lightButton;
 
     public VehicleControlScreen(UUID vehicleUuid,
                                 java.util.function.Supplier<VehicleSyncPayload.Entry> stateSupplier) {
-        super(Text.literal("ULTIMATE TRANSPORTATION — Control"));
+        super(Component.literal("ULTIMATE TRANSPORTATION — Control"));
         this.vehicleUuid = vehicleUuid;
         this.stateSupplier = stateSupplier;
     }
@@ -48,26 +47,26 @@ public class VehicleControlScreen extends Screen {
     protected void init() {
         int cx = this.width / 2;
         int y = this.height / 2 - 10;
-        accelButton = addDrawableChild(ButtonWidget.builder(Text.literal("加速 ▲"), b -> {
+        accelButton = addRenderableWidget(Button.builder(Component.literal("加速 ▲"), b -> {
             throttle = Math.min(1.0, throttle + 0.25);
             brake = 0;
             send(false, false);
-        }).dimensions(cx - 160, y, 100, 20).build());
-        decelButton = addDrawableChild(ButtonWidget.builder(Text.literal("減速 ▼"), b -> {
+        }).bounds(cx - 160, y, 100, 20).build());
+        decelButton = addRenderableWidget(Button.builder(Component.literal("減速 ▼"), b -> {
             throttle = Math.max(-1.0, throttle - 0.25);
             send(false, false);
-        }).dimensions(cx - 50, y, 100, 20).build());
-        stopButton = addDrawableChild(ButtonWidget.builder(Text.literal("停止 ■"), b -> {
+        }).bounds(cx - 50, y, 100, 20).build());
+        stopButton = addRenderableWidget(Button.builder(Component.literal("停止 ■"), b -> {
             throttle = 0;
             brake = 1.0;
             send(false, false);
-        }).dimensions(cx + 60, y, 100, 20).build());
-        doorButton = addDrawableChild(ButtonWidget.builder(Text.literal("ドア開閉"), b -> send(true, false))
-                .dimensions(cx - 160, y + 26, 150, 20).build());
-        lightButton = addDrawableChild(ButtonWidget.builder(Text.literal("ライト"), b -> send(false, true))
-                .dimensions(cx + 10, y + 26, 150, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("閉じる"), b -> close())
-                .dimensions(cx - 50, y + 56, 100, 20).build());
+        }).bounds(cx + 60, y, 100, 20).build());
+        doorButton = addRenderableWidget(Button.builder(Component.literal("ドア開閉"), b -> send(true, false))
+                .bounds(cx - 160, y + 26, 150, 20).build());
+        lightButton = addRenderableWidget(Button.builder(Component.literal("ライト"), b -> send(false, true))
+                .bounds(cx + 10, y + 26, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
+                .bounds(cx - 50, y + 56, 100, 20).build());
     }
 
     /**
@@ -90,8 +89,8 @@ public class VehicleControlScreen extends Screen {
         if (e != null && doorButton != null) {
             doorButton.active = !taxi;
             lightButton.active = !taxi;
-            doorButton.setMessage(Text.literal("ドア開閉（現在: " + (e.doorsOpen() ? "開" : "閉") + "）"));
-            lightButton.setMessage(Text.literal("ライト（現在: " + (e.lightsOn() ? "ON" : "OFF") + "）"));
+            doorButton.setMessage(Component.literal("ドア開閉（現在: " + (e.doorsOpen() ? "開" : "閉") + "）"));
+            lightButton.setMessage(Component.literal("ライト（現在: " + (e.lightsOn() ? "ON" : "OFF") + "）"));
         }
     }
 
@@ -102,7 +101,7 @@ public class VehicleControlScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         VehicleSyncPayload.Entry e = stateSupplier.get();
         int cx = this.width / 2;
@@ -114,10 +113,10 @@ public class VehicleControlScreen extends Screen {
         // NOTE: colours must be ARGB with an opaque alpha (0xFF......);
         // 24-bit RGB values have alpha 0 and render fully transparent
         // (the status text was invisible until session 6).
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title, cx, top, 0xFFFFFFFF);
+        context.drawCenteredString(this.font, this.title, cx, top, 0xFFFFFFFF);
         if (e == null) {
-            context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.literal("車両データがありません"), cx, top + 24, 0xFFFF8080);
+            context.drawCenteredString(this.font,
+                    Component.literal("車両データがありません"), cx, top + 24, 0xFFFF8080);
             return;
         }
         java.util.List<String> lines = new java.util.ArrayList<>(java.util.List.of(
@@ -142,13 +141,13 @@ public class VehicleControlScreen extends Screen {
             lines.add("自動運転中 — 手動運転ボタンは無効です（停止: Xキーを0.5秒長押し）");
         }
         for (int i = 0; i < lines.size(); i++) {
-            context.drawCenteredTextWithShadow(this.textRenderer,
-                    Text.literal(lines.get(i)), cx, top + 24 + i * 14, 0xFFE0E0E0);
+            context.drawCenteredString(this.font,
+                    Component.literal(lines.get(i)), cx, top + 24 + i * 14, 0xFFE0E0E0);
         }
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

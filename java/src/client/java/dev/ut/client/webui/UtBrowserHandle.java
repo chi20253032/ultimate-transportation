@@ -1,12 +1,7 @@
 package dev.ut.client.webui;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import com.mojang.blaze3d.platform.NativeImage;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefPaintEvent;
 import org.lwjgl.glfw.GLFW;
@@ -14,6 +9,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.SwingUtilities;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import java.awt.Component;
 import java.awt.Frame;
 import java.awt.Rectangle;
@@ -80,7 +80,7 @@ public final class UtBrowserHandle implements WebBrowserHandle {
     private boolean pendingFull;
 
     private Identifier textureId;
-    private NativeImageBackedTexture texture;
+    private DynamicTexture texture;
     private NativeImage image;
 
     private volatile Consumer<String> addressListener;
@@ -268,11 +268,11 @@ public final class UtBrowserHandle implements WebBrowserHandle {
     }
 
     @Override
-    public boolean draw(DrawContext context, int x, int y, int width, int height) {
+    public boolean draw(GuiGraphics context, int x, int y, int width, int height) {
         uploadPendingFrame();
         if (texture == null || textureId == null || closed) return false;
         RenderPipeline pipeline = RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA;
-        context.drawTexture(pipeline, textureId, x, y, 0.0f, 0.0f,
+        context.blit(pipeline, textureId, x, y, 0.0f, 0.0f,
                 width, height, image.getWidth(), image.getHeight());
         return true;
     }
@@ -295,18 +295,18 @@ public final class UtBrowserHandle implements WebBrowserHandle {
             pendingFull = false;
         }
         if (frame == null) return;
-        MinecraftClient mc = MinecraftClient.getInstance();
+        Minecraft mc = Minecraft.getInstance();
         if (mc == null) return;
         try {
             if (image == null || image.getWidth() != w || image.getHeight() != h) {
                 NativeImage newImage = new NativeImage(NativeImage.Format.RGBA, w, h, false);
                 if (texture == null) {
-                    textureId = Identifier.of("ultimate_transportation",
+                    textureId = Identifier.fromNamespaceAndPath("ultimate_transportation",
                             "webui/browser_" + SEQ.incrementAndGet());
-                    texture = new NativeImageBackedTexture(() -> "ut-webui", newImage);
-                    mc.getTextureManager().registerTexture(textureId, texture);
+                    texture = new DynamicTexture(() -> "ut-webui", newImage);
+                    mc.getTextureManager().register(textureId, texture);
                 } else {
-                    texture.setImage(newImage);
+                    texture.setPixels(newImage);
                 }
                 image = newImage;
                 full = true; // size changed: repaint everything
@@ -339,7 +339,7 @@ public final class UtBrowserHandle implements WebBrowserHandle {
                         | (frame[i + 2] & 0xFF) << 16
                         | (frame[i + 1] & 0xFF) << 8
                         | (frame[i] & 0xFF);
-                image.setColorArgb(xx, yy, argb);
+                image.setPixel(xx, yy, argb);
             }
         }
     }
@@ -573,15 +573,15 @@ public final class UtBrowserHandle implements WebBrowserHandle {
             }
         });
         Identifier id = textureId;
-        NativeImageBackedTexture tex = texture;
+        DynamicTexture tex = texture;
         texture = null;
         textureId = null;
         image = null;
         if (id != null && tex != null) {
             UtCefEngine.runOnClientThread(() -> {
                 try {
-                    MinecraftClient mc = MinecraftClient.getInstance();
-                    if (mc != null) mc.getTextureManager().destroyTexture(id);
+                    Minecraft mc = Minecraft.getInstance();
+                    if (mc != null) mc.getTextureManager().release(id);
                 } catch (Throwable ignored) {
                 }
                 try {

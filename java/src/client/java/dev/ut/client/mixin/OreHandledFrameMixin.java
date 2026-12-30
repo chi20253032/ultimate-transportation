@@ -2,8 +2,8 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,10 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * anything they draw inside the panel. Panel bounds are read
  * reflectively (see OreReflect).
  */
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public class OreHandledFrameMixin {
-    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"))
-    private void ut$oreFrame(DrawContext context, int mouseX, int mouseY, float delta,
+    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("HEAD"))
+    private void ut$oreFrame(GuiGraphics context, int mouseX, int mouseY, float delta,
                              CallbackInfo ci) {
         if (!OreUi.enabled() || OreUi.isOwnScreen(this)) return;
         int[] b = OreReflect.handledBounds(this);

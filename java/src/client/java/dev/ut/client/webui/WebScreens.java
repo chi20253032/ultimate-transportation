@@ -8,10 +8,9 @@ import dev.ut.network.DestinationListPayload;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.phone.PhoneChatDataPayload;
 import dev.ut.phone.PhoneDataPayload;
-import net.minecraft.client.gui.screen.Screen;
-
 import java.util.UUID;
 import java.util.function.Supplier;
+import net.minecraft.client.gui.screens.Screen;
 
 /**
  * Screen factories (improvement session 3, team N): every migrated

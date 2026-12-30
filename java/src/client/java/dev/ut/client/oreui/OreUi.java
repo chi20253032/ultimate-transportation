@@ -3,11 +3,9 @@ package dev.ut.client.oreui;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.multiplayer.ClientLevel;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -163,8 +161,8 @@ public final class OreUi {
      * screen that matches where the player came from (verified against
      * the 1.21.11 GameMenuScreen / MinecraftClient bytecode).
      */
-    public static void exitToTitle(MinecraftClient client) {
-        client.disconnect(ClientWorld.QUITTING_MULTIPLAYER_TEXT);
+    public static void exitToTitle(Minecraft client) {
+        client.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
     }
 
     // ------------------------------------------------------------------
@@ -172,20 +170,20 @@ public final class OreUi {
     // ------------------------------------------------------------------
 
     /** Full-screen OreUI menu background: dark vertical gradient + green foot line. */
-    public static void drawMenuBackground(DrawContext ctx, int width, int height) {
+    public static void drawMenuBackground(GuiGraphics ctx, int width, int height) {
         ctx.fillGradient(0, 0, width, height, MENU_BG_TOP, MENU_BG_BOTTOM);
         ctx.fill(0, height - 3, width, height - 2, ACCENT);
     }
 
     /** Flat panel with a dark outline and a lighter inner top line. */
-    public static void drawPanel(DrawContext ctx, int x, int y, int w, int h) {
+    public static void drawPanel(GuiGraphics ctx, int x, int y, int w, int h) {
         ctx.fill(x, y, x + w, y + h, PANEL_EDGE);
         ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, PANEL_BG);
         ctx.fill(x + 1, y + 1, x + w - 1, y + 2, PANEL_LINE);
     }
 
     /** One container slot: dark inset square with a light edge. */
-    public static void drawSlot(DrawContext ctx, int x, int y) {
+    public static void drawSlot(GuiGraphics ctx, int x, int y) {
         ctx.fill(x, y, x + 18, y + 18, SLOT_EDGE);
         ctx.fill(x + 1, y + 1, x + 17, y + 17, SLOT_BG);
     }
@@ -196,11 +194,11 @@ public final class OreUi {
      * positions the vanilla texture uses (slot x/y are relative to the
      * panel origin; the frame is drawn 1 px around the 16x16 item).
      */
-    public static void drawContainerPanel(DrawContext ctx, int x, int y, int w, int h,
-                                          net.minecraft.screen.ScreenHandler handler) {
+    public static void drawContainerPanel(GuiGraphics ctx, int x, int y, int w, int h,
+                                          net.minecraft.world.inventory.AbstractContainerMenu handler) {
         drawPanel(ctx, x, y, w, h);
         if (handler != null) {
-            for (net.minecraft.screen.slot.Slot slot : handler.slots) {
+            for (net.minecraft.world.inventory.Slot slot : handler.slots) {
                 drawSlot(ctx, x + slot.x - 1, y + slot.y - 1);
             }
         }
@@ -212,7 +210,7 @@ public final class OreUi {
      * Hover turns the face green, a primary button is always green,
      * focus adds a white outline.
      */
-    public static void drawButtonFace(DrawContext ctx, int x, int y, int w, int h,
+    public static void drawButtonFace(GuiGraphics ctx, int x, int y, int w, int h,
                                       boolean active, boolean hovered, boolean focused,
                                       boolean primary) {
         int face;

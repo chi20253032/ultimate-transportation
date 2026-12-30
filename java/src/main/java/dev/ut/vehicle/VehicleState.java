@@ -1,12 +1,11 @@
 package dev.ut.vehicle;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.util.Uuids;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Runtime state of one vehicle. This object is the ONLY representation of a
@@ -15,7 +14,7 @@ import java.util.UUID;
 public class VehicleState {
     public final UUID uuid;
     public final String definitionId;
-    public Vec3d position;
+    public Vec3 position;
     public float yaw;
     public float pitch;
     public double speed;
@@ -47,7 +46,7 @@ public class VehicleState {
     /** player uuid -> seat index */
     public final Map<UUID, Integer> riders = new HashMap<>();
 
-    public VehicleState(UUID uuid, String definitionId, Vec3d position, float yaw) {
+    public VehicleState(UUID uuid, String definitionId, Vec3 position, float yaw) {
         this.uuid = uuid;
         this.definitionId = definitionId;
         this.position = position;
@@ -107,12 +106,12 @@ public class VehicleState {
             energy = Math.max(0.0, energy - dt * rate * drive);
         }
         double rad = Math.toRadians(yaw);
-        Vec3d dir = new Vec3d(-Math.sin(rad), 0, Math.cos(rad));
-        position = position.add(dir.multiply(speed * dt));
+        Vec3 dir = new Vec3(-Math.sin(rad), 0, Math.cos(rad));
+        position = position.add(dir.scale(speed * dt));
     }
 
     /** World position of a seat (used by the rider-follow system). */
-    public Vec3d seatWorldPosition(VehicleDefinition def, int seatIndex) {
+    public Vec3 seatWorldPosition(VehicleDefinition def, int seatIndex) {
         VehicleDefinition.Seat seat = def.seats().get(seatIndex);
         double sx = seat.x(), sy = seat.y(), sz = seat.z();
         if ("road".equals(def.category()) && pitch != 0.0f) {
@@ -134,9 +133,9 @@ public class VehicleState {
         return position.add(rx, sy, rz);
     }
 
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.put("uuid", Uuids.INT_STREAM_CODEC, uuid);
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.store("uuid", UUIDUtil.CODEC, uuid);
         nbt.putString("definitionId", definitionId);
         nbt.putDouble("x", position.x);
         nbt.putDouble("y", position.y);
@@ -150,29 +149,29 @@ public class VehicleState {
         nbt.putDouble("energy", energy);
         nbt.putBoolean("airborne", airborne);
         nbt.putDouble("verticalSpeed", verticalSpeed);
-        if (consistId != null) nbt.put("consistId", Uuids.INT_STREAM_CODEC, consistId);
+        if (consistId != null) nbt.store("consistId", UUIDUtil.CODEC, consistId);
         nbt.putInt("consistIndex", consistIndex);
         if (routeId != null) nbt.putString("routeId", routeId);
         return nbt;
     }
 
-    public static VehicleState fromNbt(NbtCompound nbt) {
+    public static VehicleState fromNbt(CompoundTag nbt) {
         VehicleState s = new VehicleState(
-                nbt.get("uuid", Uuids.INT_STREAM_CODEC).orElse(new UUID(0L, 0L)),
-                nbt.getString("definitionId", ""),
-                new Vec3d(nbt.getDouble("x", 0.0), nbt.getDouble("y", 0.0), nbt.getDouble("z", 0.0)),
-                nbt.getFloat("yaw", 0.0f));
-        s.pitch = nbt.getFloat("pitch", 0.0f);
-        s.speed = nbt.getDouble("speed", 0.0);
-        s.doorsOpen = nbt.getBoolean("doorsOpen", false);
-        s.lightsOn = nbt.getBoolean("lightsOn", false);
-        s.locked = nbt.getBoolean("locked", false);
-        s.energy = nbt.getDouble("energy", 0.0);
-        s.airborne = nbt.getBoolean("airborne", false);
-        s.verticalSpeed = nbt.getDouble("verticalSpeed", 0.0);
-        nbt.get("consistId", Uuids.INT_STREAM_CODEC).ifPresent(id -> s.consistId = id);
-        s.consistIndex = nbt.getInt("consistIndex", 0);
-        if (nbt.contains("routeId")) s.routeId = nbt.getString("routeId", "");
+                nbt.read("uuid", UUIDUtil.CODEC).orElse(new UUID(0L, 0L)),
+                nbt.getStringOr("definitionId", ""),
+                new Vec3(nbt.getDoubleOr("x", 0.0), nbt.getDoubleOr("y", 0.0), nbt.getDoubleOr("z", 0.0)),
+                nbt.getFloatOr("yaw", 0.0f));
+        s.pitch = nbt.getFloatOr("pitch", 0.0f);
+        s.speed = nbt.getDoubleOr("speed", 0.0);
+        s.doorsOpen = nbt.getBooleanOr("doorsOpen", false);
+        s.lightsOn = nbt.getBooleanOr("lightsOn", false);
+        s.locked = nbt.getBooleanOr("locked", false);
+        s.energy = nbt.getDoubleOr("energy", 0.0);
+        s.airborne = nbt.getBooleanOr("airborne", false);
+        s.verticalSpeed = nbt.getDoubleOr("verticalSpeed", 0.0);
+        nbt.read("consistId", UUIDUtil.CODEC).ifPresent(id -> s.consistId = id);
+        s.consistIndex = nbt.getIntOr("consistIndex", 0);
+        if (nbt.contains("routeId")) s.routeId = nbt.getStringOr("routeId", "");
         return s;
     }
 }

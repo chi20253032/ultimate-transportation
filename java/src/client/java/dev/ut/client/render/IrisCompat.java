@@ -1,8 +1,8 @@
 package dev.ut.client.render;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -117,9 +117,9 @@ public final class IrisCompat {
             if (!noticeShown && anyFeatureRequested()) {
                 noticeShown = true;
                 try {
-                    MinecraftClient client = MinecraftClient.getInstance();
+                    Minecraft client = Minecraft.getInstance();
                     if (client != null && client.player != null) {
-                        client.player.sendMessage(Text.literal(
+                        client.player.displayClientMessage(Component.literal(
                                 "Irisのシェーダーパックを検出しました。競合回避のため "
                                         + "FSR / UTフレーム生成 / RTX は自動で停止します"
                                         + "（設定値は保持され、パックを切ると戻ります）。"), false);

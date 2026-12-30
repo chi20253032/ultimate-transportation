@@ -3,13 +3,13 @@ package dev.ut.client.webui;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import de.keksuccino.rinku.RinkuBrowser;
 import de.keksuccino.rinku.RinkuRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.function.Consumer;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 // session5-webui: {@link WebBrowserHandle} over a Rinku browser.
 // Input semantics verified against Rinku 3.0.4's own ExampleScreen:
@@ -92,7 +92,7 @@ final class RinkuBrowserHandle implements WebBrowserHandle {
     }
 
     @Override
-    public boolean draw(DrawContext context, int x, int y, int width, int height) {
+    public boolean draw(GuiGraphics context, int x, int y, int width, int height) {
         if (browser == null || closed) return false;
         try {
             if (!browser.isTextureReady()) return false;
@@ -103,7 +103,7 @@ final class RinkuBrowserHandle implements WebBrowserHandle {
             int texH = renderer.getTextureHeight();
             if (texW <= 0 || texH <= 0) return false;
             RenderPipeline pipeline = RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA;
-            context.drawTexture(pipeline, textureId, x, y, 0.0f, 0.0f,
+            context.blit(pipeline, textureId, x, y, 0.0f, 0.0f,
                     width, height, texW, texH);
             return true;
         } catch (Throwable t) {

@@ -168,8 +168,8 @@ final class GlSupport {
     /** GL texture id of a game framebuffer attachment, or 0 if the
      *  backend is not the GL one (fail-safe under e.g. a Vulkan mod). */
     static int glTextureId(com.mojang.blaze3d.textures.GpuTexture tex) {
-        if (tex instanceof net.minecraft.client.texture.GlTexture gl) {
-            return gl.getGlId();
+        if (tex instanceof com.mojang.blaze3d.opengl.GlTexture gl) {
+            return gl.glId();
         }
         return 0;
     }

@@ -5,9 +5,8 @@ import dev.ut.client.screen.VehicleControlScreen;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -27,7 +26,7 @@ public class WebControlScreen extends WebScreen {
 
     public WebControlScreen(UUID vehicleUuid,
                             Supplier<VehicleSyncPayload.Entry> stateSupplier) {
-        super(Text.literal("ULTIMATE TRANSPORTATION — Control"), "control.html");
+        super(Component.literal("ULTIMATE TRANSPORTATION — Control"), "control.html");
         this.vehicleUuid = vehicleUuid;
         this.stateSupplier = stateSupplier;
     }

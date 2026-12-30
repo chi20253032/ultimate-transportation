@@ -1,5 +1,6 @@
 package dev.ut.client.webui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.phone.AdminDataPayload;
@@ -11,10 +12,8 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
@@ -55,10 +54,10 @@ public class WebUiClient implements ClientModInitializer {
         // entrypoint order is not guaranteed). Category is a record,
         // so a fresh instance with the same id is equal by value and
         // groups with the registered one.
-        KeyBinding.Category category =
-                new KeyBinding.Category(Identifier.of("ultimate_transportation", "category"));
-        KeyBinding naviKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.ultimate_transportation.navi", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_N,
+        KeyMapping.Category category =
+                new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
+        KeyMapping naviKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                "key.ultimate_transportation.navi", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N,
                 category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (naviKey.wasPressed()) {

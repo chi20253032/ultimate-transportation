@@ -1,7 +1,7 @@
 package dev.ut.sns;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 
 import java.util.ArrayList;
@@ -69,7 +69,7 @@ public final class SnsStore {
     }
 
     private static void markDirty() {
-        if (state != null) state.markDirty();
+        if (state != null) state.setDirty();
     }
 
     // ------------------------------------------------------------------
@@ -140,25 +140,25 @@ public final class SnsStore {
     // Persistence (driven by SnsPersistentState)
     // ------------------------------------------------------------------
 
-    static void restoreFromNbt(NbtCompound nbt) {
+    static void restoreFromNbt(CompoundTag nbt) {
         POSTS.clear();
-        nextId = nbt.getLong("nextId", 1L);
-        NbtList postList = nbt.getListOrEmpty("posts");
+        nextId = nbt.getLongOr("nextId", 1L);
+        ListTag postList = nbt.getListOrEmpty("posts");
         for (int i = 0; i < postList.size(); i++) {
-            NbtCompound e = postList.getCompoundOrEmpty(i);
+            CompoundTag e = postList.getCompoundOrEmpty(i);
             try {
                 Set<UUID> likes = new HashSet<>();
-                NbtList likeList = e.getListOrEmpty("likes");
+                ListTag likeList = e.getListOrEmpty("likes");
                 for (int j = 0; j < likeList.size(); j++) {
-                    NbtCompound l = likeList.getCompoundOrEmpty(j);
-                    likes.add(UUID.fromString(l.getString("uuid", "")));
+                    CompoundTag l = likeList.getCompoundOrEmpty(j);
+                    likes.add(UUID.fromString(l.getStringOr("uuid", "")));
                 }
                 StoredPost p = new StoredPost(
-                        e.getLong("id", 0L),
-                        UUID.fromString(e.getString("author", "")),
-                        e.getString("authorName", ""),
-                        e.getLong("time", 0L),
-                        e.getString("text", ""),
+                        e.getLongOr("id", 0L),
+                        UUID.fromString(e.getStringOr("author", "")),
+                        e.getStringOr("authorName", ""),
+                        e.getLongOr("time", 0L),
+                        e.getStringOr("text", ""),
                         likes);
                 POSTS.add(p);
                 nextId = Math.max(nextId, p.id() + 1);
@@ -168,20 +168,20 @@ public final class SnsStore {
         POSTS.sort(Comparator.comparingLong(StoredPost::id));
     }
 
-    static NbtCompound writeToNbt() {
-        NbtCompound nbt = new NbtCompound();
+    static CompoundTag writeToNbt() {
+        CompoundTag nbt = new CompoundTag();
         nbt.putLong("nextId", nextId);
-        NbtList posts = new NbtList();
+        ListTag posts = new ListTag();
         for (StoredPost p : POSTS) {
-            NbtCompound c = new NbtCompound();
+            CompoundTag c = new CompoundTag();
             c.putLong("id", p.id());
             c.putString("author", p.author().toString());
             c.putString("authorName", p.authorName());
             c.putLong("time", p.timeMillis());
             c.putString("text", p.text());
-            NbtList likes = new NbtList();
+            ListTag likes = new ListTag();
             for (UUID u : p.likedBy()) {
-                NbtCompound l = new NbtCompound();
+                CompoundTag l = new CompoundTag();
                 l.putString("uuid", u.toString());
                 likes.add(l);
             }

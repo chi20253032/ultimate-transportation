@@ -1,12 +1,11 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.screen.advancement.AdvancementsScreen;
-import net.minecraft.client.gui.screen.option.OptionsScreen;
-import net.minecraft.client.gui.screen.StatsScreen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.achievement.StatsScreen;
+import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.network.chat.Component;
 
 /**
  * OreUI pause (game menu) screen (session 3, Team U). Replaces the
@@ -23,7 +22,7 @@ import net.minecraft.text.Text;
  */
 public class OrePauseScreen extends Screen {
     public OrePauseScreen() {
-        super(Text.translatable("menu.game"));
+        super(Component.translatable("menu.game"));
     }
 
     @Override
@@ -38,46 +37,46 @@ public class OrePauseScreen extends Screen {
         // the title a clear band; the exit row still ends 28 px above
         // the panel bottom.
         int y = this.height / 2 - 60;
-        addDrawableChild(OreButtonWidget.primary(x, y, bw, 20,
-                Text.translatable("menu.returnToGame"),
+        addRenderableWidget(OreButtonWidget.primary(x, y, bw, 20,
+                Component.translatable("menu.returnToGame"),
                 b -> {
-                    this.client.setScreen(null);
-                    this.client.mouse.lockCursor();
+                    this.minecraft.setScreen(null);
+                    this.minecraft.mouseHandler.grabMouse();
                 }));
         int half = (bw - 4) / 2;
-        addDrawableChild(OreButtonWidget.of(x, y + 24, half, 20,
-                Text.translatable("gui.advancements"),
-                b -> this.client.setScreen(new AdvancementsScreen(
-                        this.client.player.networkHandler.getAdvancementHandler(), this))));
-        addDrawableChild(OreButtonWidget.of(x + half + 4, y + 24, half, 20,
-                Text.translatable("gui.stats"),
-                b -> this.client.setScreen(new StatsScreen(
-                        this, this.client.player.getStatHandler()))));
-        addDrawableChild(OreButtonWidget.of(x, y + 48, bw, 20,
-                Text.translatable("menu.options"),
-                b -> this.client.setScreen(new OptionsScreen(this, this.client.options))));
-        addDrawableChild(OreButtonWidget.of(x, y + 96, bw, 20,
-                Text.translatable(this.client.isInSingleplayer()
+        addRenderableWidget(OreButtonWidget.of(x, y + 24, half, 20,
+                Component.translatable("gui.advancements"),
+                b -> this.minecraft.setScreen(new AdvancementsScreen(
+                        this.minecraft.player.connection.getAdvancements(), this))));
+        addRenderableWidget(OreButtonWidget.of(x + half + 4, y + 24, half, 20,
+                Component.translatable("gui.stats"),
+                b -> this.minecraft.setScreen(new StatsScreen(
+                        this, this.minecraft.player.getStats()))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 48, bw, 20,
+                Component.translatable("menu.options"),
+                b -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 96, bw, 20,
+                Component.translatable(this.minecraft.isLocalServer()
                         ? "menu.returnToTitle" : "menu.disconnect"),
                 b -> {
                     // Identical to the vanilla game menu: an unsent
                     // abuse-report draft is offered first, then exit.
                     b.active = false;
-                    this.client.getAbuseReportContext().tryShowDraftScreen(
-                            this.client, this,
-                            () -> OreUi.exitToTitle(this.client), true);
+                    this.minecraft.getReportingContext().draftReportHandled(
+                            this.minecraft, this,
+                            () -> OreUi.exitToTitle(this.minecraft), true);
                 }));
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, this.width, this.height, OreUi.WORLD_OVERLAY);
         int pw = 228;
         int ph = 168;
         int px = this.width / 2 - pw / 2;
         int py = this.height / 2 - ph / 2;
         OreUi.drawPanel(context, px, py, pw, ph);
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title,
+        context.drawCenteredString(this.font, this.title,
                 this.width / 2, py + 10, OreUi.TEXT_MAIN);
         super.render(context, mouseX, mouseY, delta);
     }

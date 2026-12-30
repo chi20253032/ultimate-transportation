@@ -1,11 +1,7 @@
 package dev.ut.client.render.fsr;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import dev.ut.client.render.GfxSettings;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.lwjgl.BufferUtils;
@@ -17,6 +13,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.FloatBuffer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * UT frame generation (UTフレーム生成) — this mod's own frame
@@ -81,9 +81,9 @@ public final class FgRuntime {
     private static int captureFrameStamp = -1;
     private static Matrix4f capVpInv;
     private static Matrix4f capProj;
-    private static Vec3d capCamPos;
+    private static Vec3 capCamPos;
     private static Quaternionf capQuat;
-    private static ClientWorld captureWorld;
+    private static ClientLevel captureWorld;
 
     private static int progWarp = 0;
     private static int progDepthCopy = 0;
@@ -121,18 +121,18 @@ public final class FgRuntime {
                                        Camera camera) {
         if (sessionDisabled || !GfxSettings.fgEnabled()) return;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.world == null || camera == null) return;
-            Framebuffer worldFb = client.getFramebuffer();
-            if (worldFb == null || worldFb.getDepthAttachment() == null) return;
-            int depthTex = GlSupport.glTextureId(worldFb.getDepthAttachment());
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.level == null || camera == null) return;
+            RenderTarget worldFb = client.getMainRenderTarget();
+            if (worldFb == null || worldFb.getDepthTexture() == null) return;
+            int depthTex = GlSupport.glTextureId(worldFb.getDepthTexture());
             if (depthTex == 0) {
                 failSafe("深度テクスチャIDを取得できないバックエンド", null);
                 return;
             }
             if (!ensurePrograms()) return;
-            int w = worldFb.textureWidth;
-            int h = worldFb.textureHeight;
+            int w = worldFb.width;
+            int h = worldFb.height;
             if (w <= 0 || h <= 0) return;
             ensureHistoryDepth(w, h);
             try (GlSupport.GlState ignored = new GlSupport.GlState()) {
@@ -153,9 +153,9 @@ public final class FgRuntime {
             if (Math.abs(vp.determinant()) < 1e-12f) return;
             capVpInv = new Matrix4f(vp).invert();
             capProj = new Matrix4f(projectionMatrix);
-            capCamPos = camera.getCameraPos();
-            capQuat = new Quaternionf(camera.getRotation());
-            captureWorld = client.world;
+            capCamPos = camera.position();
+            capQuat = new Quaternionf(camera.rotation());
+            captureWorld = client.level;
             depthStamp = frameCounter;
         } catch (Throwable t) {
             failSafe("深度キャプチャ例外", t);
@@ -171,17 +171,17 @@ public final class FgRuntime {
     static void captureColorAfterWorld() {
         if (sessionDisabled || !GfxSettings.fgEnabled()) return;
         if (depthStamp != frameCounter) return;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) return;
-        Framebuffer main = client.getFramebuffer();
-        if (main == null || main.getColorAttachment() == null) return;
-        int colorTex = GlSupport.glTextureId(main.getColorAttachment());
+        RenderTarget main = client.getMainRenderTarget();
+        if (main == null || main.getColorTexture() == null) return;
+        int colorTex = GlSupport.glTextureId(main.getColorTexture());
         if (colorTex == 0) {
             failSafe("カラーテクスチャIDを取得できないバックエンド", null);
             return;
         }
-        int w = main.textureWidth;
-        int h = main.textureHeight;
+        int w = main.width;
+        int h = main.height;
         if (w <= 0 || h <= 0) return;
         ensureHistoryColor(w, h);
         if (blitSrcFbo == 0) blitSrcFbo = GlSupport.genFbo();
@@ -211,30 +211,30 @@ public final class FgRuntime {
         if (!captureValid) return false;
         // Only ever generate on the frame right after the capture.
         if (frameCounter - captureFrameStamp != 1) return false;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null || client.player == null) return false;
-        if (client.currentScreen != null) return false;
-        if (captureWorld != client.world) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null || client.player == null) return false;
+        if (client.screen != null) return false;
+        if (captureWorld != client.level) {
             captureValid = false;
             return false;
         }
-        Framebuffer main = client.getFramebuffer();
-        if (main == null || main.textureWidth != histColorW || main.textureHeight != histColorH) {
+        RenderTarget main = client.getMainRenderTarget();
+        if (main == null || main.width != histColorW || main.height != histColorH) {
             return false;
         }
-        Camera camera = client.gameRenderer.getCamera();
-        if (camera == null || !camera.isReady()) return false;
-        Vec3d curPos = camera.getCameraPos();
+        Camera camera = client.gameRenderer.getMainCamera();
+        if (camera == null || !camera.isInitialized()) return false;
+        Vec3 curPos = camera.position();
         double dx = capCamPos.x - curPos.x;
         double dy = capCamPos.y - curPos.y;
         double dz = capCamPos.z - curPos.z;
         if (dx * dx + dy * dy + dz * dz > 16.0 * 16.0) return false;
-        Quaternionf curQuat = camera.getRotation();
+        Quaternionf curQuat = camera.rotation();
         double dot = Math.abs((double) capQuat.x * curQuat.x + (double) capQuat.y * curQuat.y
                 + (double) capQuat.z * curQuat.z + (double) capQuat.w * curQuat.w);
         if (dot < 0.7071) return false; // >45 degrees in one frame
         if (!ensurePrograms()) return false;
-        int dstTex = GlSupport.glTextureId(main.getColorAttachment());
+        int dstTex = GlSupport.glTextureId(main.getColorTexture());
         if (dstTex == 0) {
             failSafe("カラーテクスチャIDを取得できないバックエンド", null);
             return false;
@@ -244,7 +244,7 @@ public final class FgRuntime {
         // Current view-projection: captured projection (adjacent
         // frames share FOV/bob to sub-pixel accuracy) times the
         // current camera rotation, exactly as renderWorld builds it.
-        Quaternionf conj = camera.getRotation().conjugate(new Quaternionf());
+        Quaternionf conj = camera.rotation().conjugate(new Quaternionf());
         Matrix4f vpCur = new Matrix4f(capProj).mul(new Matrix4f().rotation(conj));
         boolean performance = GfxSettings.fgMode() == 2;
         try (GlSupport.GlState ignored = new GlSupport.GlState()) {

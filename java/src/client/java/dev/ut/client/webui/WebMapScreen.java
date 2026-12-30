@@ -6,8 +6,8 @@ import dev.ut.client.screen.DestinationMapScreen;
 import dev.ut.network.DestinationListPayload;
 import dev.ut.network.DriveGoPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * The autopilot destination map as a web page (improvement session 3,
@@ -21,7 +21,7 @@ public class WebMapScreen extends WebScreen {
     private final DestinationListPayload payload;
 
     public WebMapScreen(DestinationListPayload payload) {
-        super(Text.literal("自動運転 — 目的地マップ"), "map.html");
+        super(Component.literal("自動運転 — 目的地マップ"), "map.html");
         this.payload = payload;
     }
 
@@ -74,6 +74,6 @@ public class WebMapScreen extends WebScreen {
         DestinationListPayload.Entry e = payload.destinations().get(index);
         ClientPlayNetworking.send(new DriveGoPayload(
                 e.label(), e.x(), e.y(), e.z(), e.parking(), e.heightSensitive()));
-        close();
+        onClose();
     }
 }

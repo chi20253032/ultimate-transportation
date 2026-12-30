@@ -36,7 +36,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.util.Identifier;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -53,7 +53,7 @@ public class UltimateTransportation implements ModInitializer {
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
     public static Identifier id(String path) {
-        return Identifier.of(MOD_ID, path);
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
     /** Last time each player was warned about a locked vehicle (ms). */
@@ -101,32 +101,32 @@ public class UltimateTransportation implements ModInitializer {
         // authority stays server-side: the sender must be the seat-0
         // driver of a road vehicle and hold the key when it is locked.
         ServerPlayNetworking.registerGlobalReceiver(DriveGoPayload.ID, (payload, context) -> {
-            VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(context.player().getUuid());
+            VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(context.player().getUUID());
             if (ridden == null) return;
-            Integer seat = ridden.riders.get(context.player().getUuid());
+            Integer seat = ridden.riders.get(context.player().getUUID());
             if (seat == null || seat != 0) return;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(ridden.definitionId);
             if (def == null || !"road".equals(def.category())) return;
             // Taxi passengers pick their destination in the smartphone
             // instead; the map screen must not start a taxi ride.
             if (TaxiService.TAXI_DEF.equals(ridden.definitionId)) {
-                context.player().sendMessage(net.minecraft.text.Text.literal(
+                context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                         "タクシー乗車中は操作できません。行き先はスマホのタクシータブで指定してください。"), false);
                 return;
             }
             if (ridden.locked && !UtBlocks.hasKey(context.player(), ridden.uuid)) {
-                context.player().sendMessage(net.minecraft.text.Text.literal(
+                context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                         "施錠されています。対応する車両キーが必要です。"), false);
                 return;
             }
             RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
                     payload.label(),
-                    new net.minecraft.util.math.Vec3d(payload.x(), payload.y(), payload.z()),
+                    new net.minecraft.world.phys.Vec3(payload.x(), payload.y(), payload.z()),
                     payload.parking(), payload.heightSensitive());
             VehicleManager.INSTANCE.cancelParkAssist(ridden.uuid);
             String msg = RoadDriveManager.INSTANCE.startDrive(
                     context.server(), context.player(), ridden, dest);
-            context.player().sendMessage(net.minecraft.text.Text.literal(msg), false);
+            context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
             // Team C: feed the start/refusal into the phone notifications.
             PhoneService.recordDriveStart(context.player(), msg);
         });
@@ -136,10 +136,10 @@ public class UltimateTransportation implements ModInitializer {
             // from the vehicle named in the payload: the client addresses
             // the nearest vehicle, which in a coupled consist is usually a
             // follower car rather than the vehicle the player rides.
-            VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(context.player().getUuid());
+            VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(context.player().getUUID());
             if (ridden == null) return;
             // Only the current rider (seat 0 = driver) may drive.
-            Integer seat = ridden.riders.get(context.player().getUuid());
+            Integer seat = ridden.riders.get(context.player().getUUID());
             if (seat == null || seat != 0) return;
             // Taxi passengers never drive (session 2 taxi improvements):
             // aboard a taxi the player is a passenger, so every driving
@@ -153,10 +153,10 @@ public class UltimateTransportation implements ModInitializer {
                         || payload.steerYawDelta() != 0
                         || payload.toggleDoors() || payload.toggleLights()) {
                     long now = System.currentTimeMillis();
-                    Long last = TAXI_WARN_MS.get(context.player().getUuid());
+                    Long last = TAXI_WARN_MS.get(context.player().getUUID());
                     if (last == null || now - last > 3000) {
-                        TAXI_WARN_MS.put(context.player().getUuid(), now);
-                        context.player().sendMessage(net.minecraft.text.Text.literal(
+                        TAXI_WARN_MS.put(context.player().getUUID(), now);
+                        context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "タクシー乗車中は操作できません。"), true);
                     }
                 }
@@ -173,10 +173,10 @@ public class UltimateTransportation implements ModInitializer {
                     && !UtBlocks.hasKey(context.player(), v.uuid)) {
                 v.throttle = 0;
                 long now = System.currentTimeMillis();
-                Long last = LOCK_WARN_MS.get(context.player().getUuid());
+                Long last = LOCK_WARN_MS.get(context.player().getUUID());
                 if (last == null || now - last > 3000) {
-                    LOCK_WARN_MS.put(context.player().getUuid(), now);
-                    context.player().sendMessage(net.minecraft.text.Text.literal(
+                    LOCK_WARN_MS.put(context.player().getUUID(), now);
+                    context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                             "この車両は施錠されています。対応する車両キーが必要です。"), true);
                 }
                 return;
@@ -185,7 +185,7 @@ public class UltimateTransportation implements ModInitializer {
             if (RoadDriveManager.INSTANCE.isDriving(v.uuid)
                     && (payload.throttle() != 0 || payload.brake() != 0 || payload.steerYawDelta() != 0)) {
                 RoadDriveManager.INSTANCE.cancel(v.uuid, false);
-                context.player().sendMessage(net.minecraft.text.Text.literal(
+                context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                         "手動操作のため自動運転を解除しました。"), false);
             }
             // The same manual input cancels a running parking assist
@@ -193,7 +193,7 @@ public class UltimateTransportation implements ModInitializer {
             if (VehicleManager.INSTANCE.isParkAssisting(v.uuid)
                     && (payload.throttle() != 0 || payload.brake() != 0 || payload.steerYawDelta() != 0)) {
                 VehicleManager.INSTANCE.cancelParkAssist(v.uuid);
-                context.player().sendMessage(net.minecraft.text.Text.literal(
+                context.player().displayClientMessage(net.minecraft.network.chat.Component.literal(
                         "手動操作のため駐車アシストを解除しました。"), false);
             }
             // Brake hold from /ut stop: payloads stream in every tick
@@ -223,7 +223,7 @@ public class UltimateTransportation implements ModInitializer {
         // boarding, the long-press autopilot stop key, stand/sit toggle.
         // Authority always comes from the server-side rider state.
         ServerPlayNetworking.registerGlobalReceiver(VehicleActionPayload.ID, (payload, context) -> {
-            net.minecraft.server.network.ServerPlayerEntity player = context.player();
+            net.minecraft.server.level.ServerPlayer player = context.player();
             switch (payload.action()) {
                 case VehicleActionPayload.ACTION_BOARD -> {
                     java.util.UUID uuid;
@@ -234,14 +234,14 @@ public class UltimateTransportation implements ModInitializer {
                     }
                     VehicleState v = VehicleManager.INSTANCE.get(uuid);
                     if (v == null) return;
-                    if (VehicleManager.INSTANCE.vehicleAboard(player.getUuid()) != null) return;
+                    if (VehicleManager.INSTANCE.vehicleAboard(player.getUUID()) != null) return;
                     VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
                     if (def == null) return;
                     // The click raycast reached ~6.5 m from the camera;
                     // allow slack for long vehicles (centre distance).
                     double maxDist = def.length() / 2.0 + 10.0;
-                    if (player.getEntityPos().distanceTo(v.position) > maxDist) {
-                        player.sendMessage(net.minecraft.text.Text.literal(
+                    if (player.position().distanceTo(v.position) > maxDist) {
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "車両が遠すぎて乗れません。"), true);
                         return;
                     }
@@ -254,7 +254,7 @@ public class UltimateTransportation implements ModInitializer {
                     // key on locked road vehicles (session 2).
                     String msg = VehicleManager.INSTANCE.boardClicked(player, v, payload.seat());
                     if (msg != null) {
-                        player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                     }
                 }
                 case VehicleActionPayload.ACTION_DOOR_CLICK -> {
@@ -271,21 +271,21 @@ public class UltimateTransportation implements ModInitializer {
                     }
                     VehicleState v = VehicleManager.INSTANCE.get(uuid);
                     if (v == null) return;
-                    VehicleState aboard = VehicleManager.INSTANCE.vehicleAboard(player.getUuid());
+                    VehicleState aboard = VehicleManager.INSTANCE.vehicleAboard(player.getUUID());
                     if (aboard != null && aboard != v) return;
                     if (aboard == null) {
                         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
                         if (def == null) return;
                         double maxDist = def.length() / 2.0 + 10.0;
-                        if (player.getEntityPos().distanceTo(v.position) > maxDist) {
-                            player.sendMessage(net.minecraft.text.Text.literal(
+                        if (player.position().distanceTo(v.position) > maxDist) {
+                            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                     "車両が遠すぎます。"), true);
                             return;
                         }
                     }
                     String msg = VehicleManager.INSTANCE.clickDoor(player, v);
                     if (msg != null) {
-                        player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                     }
                 }
                 case VehicleActionPayload.ACTION_UNSTUCK -> {
@@ -293,11 +293,11 @@ public class UltimateTransportation implements ModInitializer {
                     // recovery (buried push-out / overlap separation).
                     String msg = VehicleManager.INSTANCE.unstick(player);
                     if (msg != null) {
-                        player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                     }
                 }
                 case VehicleActionPayload.ACTION_STOP_AUTOPILOT -> {
-                    VehicleState ridden = VehicleManager.INSTANCE.vehicleAboard(player.getUuid());
+                    VehicleState ridden = VehicleManager.INSTANCE.vehicleAboard(player.getUUID());
                     if (ridden == null) return;
                     VehicleState head = VehicleManager.INSTANCE.consistHead(ridden);
                     boolean stopped = InfraManager.INSTANCE.stopAutopilot(head);
@@ -305,14 +305,14 @@ public class UltimateTransportation implements ModInitializer {
                         RoadDriveManager.INSTANCE.cancel(ridden.uuid, true);
                         stopped = true;
                     }
-                    player.sendMessage(net.minecraft.text.Text.literal(stopped
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(stopped
                             ? "自動運転を停止しました。"
                             : "自動運転中ではありません。"), true);
                 }
                 case VehicleActionPayload.ACTION_TOGGLE_STAND -> {
                     String msg = VehicleManager.INSTANCE.toggleStand(player);
                     if (msg != null) {
-                        player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                     }
                 }
                 case VehicleActionPayload.ACTION_LEAVE -> {
@@ -322,30 +322,30 @@ public class UltimateTransportation implements ModInitializer {
                     // on every vehicle category.
                     VehicleState v = VehicleManager.INSTANCE.disembarkToGround(player);
                     if (v != null) {
-                        player.sendMessage(net.minecraft.text.Text.literal(
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "降車しました（" + v.definitionId + "）。"), true);
                     }
                 }
                 case VehicleActionPayload.ACTION_PARK_ASSIST -> {
                     // Parking assist (session 2 additions): only the
                     // seat-0 driver of the vehicle they are riding.
-                    VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(player.getUuid());
+                    VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
                     if (ridden == null) return;
-                    Integer seat = ridden.riders.get(player.getUuid());
+                    Integer seat = ridden.riders.get(player.getUUID());
                     if (seat == null || seat != 0) {
-                        player.sendMessage(net.minecraft.text.Text.literal(
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "駐車アシストは運転席でのみ使えます。"), true);
                         return;
                     }
                     // Taxi passengers cannot operate the vehicle at all.
                     if (TaxiService.TAXI_DEF.equals(ridden.definitionId)) {
-                        player.sendMessage(net.minecraft.text.Text.literal(
+                        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                                 "タクシー乗車中は操作できません。"), true);
                         return;
                     }
                     String msg = VehicleManager.INSTANCE.startParkAssist(
                             context.server(), player, ridden);
-                    player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                 }
                 case VehicleActionPayload.ACTION_TAXI_START -> {
                     // Taxi ride start (session 2 taxi improvements):
@@ -353,7 +353,7 @@ public class UltimateTransportation implements ModInitializer {
                     // session, the seat and the chosen destination;
                     // without a destination the taxi does not move.
                     String msg = TaxiService.INSTANCE.startRide(context.server(), player);
-                    player.sendMessage(net.minecraft.text.Text.literal(msg), false);
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(msg), false);
                 }
                 default -> {
                 }
@@ -413,7 +413,7 @@ public class UltimateTransportation implements ModInitializer {
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            VehicleManager.INSTANCE.setCurrentPlayers(server.getPlayerManager().getPlayerList());
+            VehicleManager.INSTANCE.setCurrentPlayers(server.getPlayerList().getPlayers());
             // Road autopilot writes its driving inputs before the vehicle
             // integration runs, so they apply in the same tick.
             RoadDriveManager.INSTANCE.tick(server);

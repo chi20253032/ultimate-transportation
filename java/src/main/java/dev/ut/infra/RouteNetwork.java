@@ -1,8 +1,7 @@
 package dev.ut.infra;
 
-import net.minecraft.util.math.Vec3d;
-
 import java.util.List;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Geometry of one built-in rail line (mirrors common/routes-example.json).
@@ -38,14 +37,14 @@ public final class RouteNetwork {
     private final String id;
     private final String name;
     private final String shortName;
-    private final Vec3d[] points;
+    private final Vec3[] points;
     private final double scheduledEndToEndS;
     private final double headwayS;
     private final double[] cumulative; // arc length at each point
     private final double length;
     private final List<Station> stops;
 
-    private RouteNetwork(String id, String name, String shortName, Vec3d[] points,
+    private RouteNetwork(String id, String name, String shortName, Vec3[] points,
                          double scheduledEndToEndS, double headwayS,
                          List<StopSpec> stopSpecs) {
         this.id = id;
@@ -74,12 +73,12 @@ public final class RouteNetwork {
     public static RouteNetwork loopLine() {
         return new RouteNetwork(
                 LOOP_ROUTE_ID, "Central Loop Line", "Loop Line",
-                new Vec3d[]{
-                        new Vec3d(0, 64, 0),
-                        new Vec3d(60, 64, 20),
-                        new Vec3d(120, 64, 40),
-                        new Vec3d(180, 64, 20),
-                        new Vec3d(240, 64, 0),
+                new Vec3[]{
+                        new Vec3(0, 64, 0),
+                        new Vec3(60, 64, 20),
+                        new Vec3(120, 64, 40),
+                        new Vec3(180, 64, 20),
+                        new Vec3(240, 64, 0),
                 },
                 300.0, 1200.0,
                 List.of(
@@ -92,11 +91,11 @@ public final class RouteNetwork {
     public static RouteNetwork airportExpress() {
         return new RouteNetwork(
                 EXPRESS_ROUTE_ID, "Airport Express Line", "Express Line",
-                new Vec3d[]{
-                        new Vec3d(0, 64, 0),
-                        new Vec3d(80, 64, -16),
-                        new Vec3d(160, 64, -16),
-                        new Vec3d(240, 64, 0),
+                new Vec3[]{
+                        new Vec3(0, 64, 0),
+                        new Vec3(80, 64, -16),
+                        new Vec3(160, 64, -16),
+                        new Vec3(240, 64, 0),
                 },
                 240.0, 900.0,
                 List.of(
@@ -131,7 +130,7 @@ public final class RouteNetwork {
     }
 
     /** The polyline vertices in local coordinates (unmodifiable view). */
-    public List<Vec3d> points() {
+    public List<Vec3> points() {
         return List.of(points);
     }
 
@@ -152,7 +151,7 @@ public final class RouteNetwork {
     }
 
     /** Local position at arc length s (clamped to the route). */
-    public Vec3d positionAt(double s) {
+    public Vec3 positionAt(double s) {
         s = Math.max(0, Math.min(length, s));
         int seg = segmentAt(s);
         double segLen = cumulative[seg + 1] - cumulative[seg];
@@ -161,16 +160,16 @@ public final class RouteNetwork {
     }
 
     /** Unit direction of travel (xz) at arc length s, for +arc travel. */
-    public Vec3d directionAt(double s) {
+    public Vec3 directionAt(double s) {
         int seg = segmentAt(Math.max(0, Math.min(length, s)));
-        Vec3d d = points[seg + 1].subtract(points[seg]);
+        Vec3 d = points[seg + 1].subtract(points[seg]);
         double len = Math.hypot(d.x, d.z);
-        return len <= 0 ? new Vec3d(0, 0, 1) : new Vec3d(d.x / len, 0, d.z / len);
+        return len <= 0 ? new Vec3(0, 0, 1) : new Vec3(d.x / len, 0, d.z / len);
     }
 
     /** Yaw (degrees) facing the +arc direction of travel at arc length s. */
     public float yawAt(double s) {
-        Vec3d d = directionAt(s);
+        Vec3 d = directionAt(s);
         return (float) Math.toDegrees(Math.atan2(-d.x, d.z));
     }
 
@@ -178,16 +177,16 @@ public final class RouteNetwork {
      * Arc length of the point on the route nearest to a local position.
      * Also returns the lateral distance via {@link #lateralDistance}.
      */
-    public double arcOf(Vec3d local) {
+    public double arcOf(Vec3 local) {
         double best = 0;
         double bestDistSq = Double.MAX_VALUE;
         for (int i = 0; i < points.length - 1; i++) {
-            Vec3d a = points[i], b = points[i + 1];
-            Vec3d ab = b.subtract(a);
+            Vec3 a = points[i], b = points[i + 1];
+            Vec3 ab = b.subtract(a);
             double lenSq = ab.x * ab.x + ab.z * ab.z;
             double t = lenSq <= 0 ? 0 : Math.max(0, Math.min(1,
                     ((local.x - a.x) * ab.x + (local.z - a.z) * ab.z) / lenSq));
-            Vec3d p = a.lerp(b, t);
+            Vec3 p = a.lerp(b, t);
             double dx = local.x - p.x, dz = local.z - p.z;
             double distSq = dx * dx + dz * dz;
             if (distSq < bestDistSq) {
@@ -199,8 +198,8 @@ public final class RouteNetwork {
     }
 
     /** Horizontal distance from a local position to the nearest route point. */
-    public double lateralDistance(Vec3d local) {
-        Vec3d on = positionAt(arcOf(local));
+    public double lateralDistance(Vec3 local) {
+        Vec3 on = positionAt(arcOf(local));
         return Math.hypot(local.x - on.x, local.z - on.z);
     }
 

@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import me.friwi.jcefmaven.CefAppBuilder;
 import me.friwi.jcefmaven.MavenCefAppHandlerAdapter;
-import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.Minecraft;
 import org.cef.CefApp;
 import org.cef.CefClient;
 import org.cef.CefSettings;
@@ -222,9 +222,9 @@ public final class UtCefEngine implements UtWebBackend.Engine {
 
     /** Run on the Minecraft client thread when a game is running. */
     static void runOnClientThread(Runnable task) {
-        MinecraftClient mc = null;
+        Minecraft mc = null;
         try {
-            mc = MinecraftClient.getInstance();
+            mc = Minecraft.getInstance();
         } catch (Throwable ignored) {
         }
         if (mc != null) {

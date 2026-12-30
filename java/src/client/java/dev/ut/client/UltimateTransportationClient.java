@@ -1,5 +1,6 @@
 package dev.ut.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.ut.client.render.InfraRenderer;
 import dev.ut.client.render.RiderViewSmoother;
 import dev.ut.client.render.VehicleRenderer;
@@ -18,15 +19,13 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
@@ -49,16 +48,16 @@ public class UltimateTransportationClient implements ClientModInitializer {
         for (VehicleDefinition d : VehicleDefinition.builtins()) DEFS.put(d.id(), d);
     }
 
-    private static KeyBinding openControlKey;
-    private static KeyBinding doorsKey;
-    private static KeyBinding lightsKey;
-    private static KeyBinding standKey;
-    private static KeyBinding stopAutopilotKey;
-    private static KeyBinding leaveKey;
-    private static KeyBinding parkAssistKey;
-    private static KeyBinding taxiStartKey;
-    private static KeyBinding unstickKey;
-    private static KeyBinding chestKey; // session4-chest
+    private static KeyMapping openControlKey;
+    private static KeyMapping doorsKey;
+    private static KeyMapping lightsKey;
+    private static KeyMapping standKey;
+    private static KeyMapping stopAutopilotKey;
+    private static KeyMapping leaveKey;
+    private static KeyMapping parkAssistKey;
+    private static KeyMapping taxiStartKey;
+    private static KeyMapping unstickKey;
+    private static KeyMapping chestKey; // session4-chest
     /** Sneak key state last tick, for edge-triggered sneak dismount. */
     private static boolean sneakWasDown;
     private static boolean inputActive;
@@ -107,52 +106,52 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // RiderViewSmoother needs no registration: it is driven once per
         // frame by the GameRenderer mixin (item 18).
 
-        KeyBinding.Category category =
-                KeyBinding.Category.create(Identifier.of("ultimate_transportation", "category"));
-        openControlKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        KeyMapping.Category category =
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
+        openControlKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.control",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, category));
-        doorsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, category));
+        doorsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.doors",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, category));
-        lightsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, category));
+        lightsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.lights",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
-        standKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
+        standKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.stand",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, category));
-        stopAutopilotKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, category));
+        stopAutopilotKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.stop_autopilot",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, category));
         // Session 2 easy-driving additions: one-press disembark and
         // the parking assist. Defaults are V and B: both are unbound
         // in vanilla (the mnemonic letters L and P are already taken
         // by vanilla — advancements and the social interactions
         // screen — and would pop a screen on every use). G/O/K/R/X
         // are the mod's own keys. Both are rebindable in the options.
-        leaveKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        leaveKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.leave",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, category));
-        parkAssistKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, category));
+        parkAssistKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.park_assist",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
         // Session 2 taxi improvements: hold to start the taxi ride to
         // the destination chosen in the smartphone. H is unbound in
         // vanilla and unused by this mod (G/O/K/R/X/V/B are taken).
-        taxiStartKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        taxiStartKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.taxi_start",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
         // Session 3 (Team V): manual stuck recovery. U is unbound in
         // vanilla and unused by this mod.
-        unstickKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        unstickKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.unstick",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_U, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, category));
         // session4-chest: open the storage of the vehicle being ridden
         // (any seat) or stood next to. C is unbound in vanilla and
         // unused by this mod (G/O/K/R/X/V/B/H/U/N are taken).
-        chestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        chestKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.ultimate_transportation.chest",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
+                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
         // session4-chest: chest key polling lives in its own tick
         // handler so the driving-input handler below stays untouched.
         // The target is only a hint — the vehicle the player is aboard
@@ -401,16 +400,16 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * the vehicle wins for a player on foot, so players do not
      * interact through walls or when they meant a block.
      */
-    private record ClickTarget(VehicleSyncPayload.Entry entry, Vec3d localPoint, boolean aboard) {
+    private record ClickTarget(VehicleSyncPayload.Entry entry, Vec3 localPoint, boolean aboard) {
     }
 
-    private static ClickTarget clickTarget(PlayerEntity player) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private static ClickTarget clickTarget(Player player) {
+        Minecraft client = Minecraft.getInstance();
         if (player != client.player) return null;
-        if (client.currentScreen != null) return null;
-        String me = player.getUuid().toString();
-        Vec3d origin = player.getCameraPosVec(1.0f);
-        Vec3d dir = player.getRotationVec(1.0f);
+        if (client.screen != null) return null;
+        String me = player.getUUID().toString();
+        Vec3 origin = player.getEyePosition(1.0f);
+        Vec3 dir = player.getViewVector(1.0f);
         // Aboard: only the player's own vehicle can be door-clicked,
         // and only through its SIDE faces (where the doors are). The
         // camera sits inside the body box, so the test is where the
@@ -446,8 +445,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
             }
         }
         if (best == null) return null;
-        if (client.crosshairTarget instanceof BlockHitResult blockHit
-                && blockHit.getPos().distanceTo(origin) < bestT) {
+        if (client.hitResult instanceof BlockHitResult blockHit
+                && blockHit.getLocation().distanceTo(origin) < bestT) {
             return null;
         }
         return new ClickTarget(best, bestHit.localEnter(), false);
@@ -461,7 +460,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
      *  - doors open                   -> board the seat nearest the
      *    click point (click 2)
      */
-    private static boolean onVehicleClick(PlayerEntity player) {
+    private static boolean onVehicleClick(Player player) {
         ClickTarget target = clickTarget(player);
         if (target == null) return false;
         VehicleSyncPayload.Entry e = target.entry();
@@ -477,7 +476,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
     }
 
     /** The seat nearest a click point (vehicle-local coordinates). */
-    private static int nearestSeat(VehicleSyncPayload.Entry e, Vec3d localPoint) {
+    private static int nearestSeat(VehicleSyncPayload.Entry e, Vec3 localPoint) {
         VehicleDefinition def = DEFS.get(e.definitionId());
         if (def == null) return -1;
         int best = -1;
@@ -497,8 +496,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
     }
 
     /** Right-click vehicle interaction, item-use callback path. */
-    private static ActionResult tryVehicleClick(PlayerEntity player) {
-        return onVehicleClick(player) ? ActionResult.SUCCESS : ActionResult.PASS;
+    private static InteractionResult tryVehicleClick(Player player) {
+        return onVehicleClick(player) ? InteractionResult.SUCCESS : InteractionResult.PASS;
     }
 
     /**
@@ -520,10 +519,10 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * board action. Clicks that do not resolve to a vehicle are
      * never touched: the phone still opens, blocks still place.
      */
-    private static void vehicleClickTick(MinecraftClient client) {
-        if (client.player == null || client.currentScreen != null) return;
+    private static void vehicleClickTick(Minecraft client) {
+        if (client.player == null || client.screen != null) return;
         if (clickTarget(client.player) == null) return;
-        if (!client.options.useKey.wasPressed()) return;
+        if (!client.options.keyUse.consumeClick()) return;
         onVehicleClick(client.player);
     }
 
@@ -535,13 +534,13 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * — the door flow needs the exit face for a player whose camera
      * is inside the box. Null on a miss.
      */
-    private record RayBoxHit(double tEnter, double tExit, Vec3d localEnter, Vec3d localExit, int exitAxis) {
+    private record RayBoxHit(double tEnter, double tExit, Vec3 localEnter, Vec3 localExit, int exitAxis) {
     }
 
-    private static RayBoxHit rayBox(Vec3d origin, Vec3d dir,
+    private static RayBoxHit rayBox(Vec3 origin, Vec3 dir,
                                     VehicleSyncPayload.Entry e, VehicleDefinition def) {
-        Vec3d lo = rotateYaw(origin.subtract(e.x(), e.y(), e.z()), -e.yaw());
-        Vec3d ld = rotateYaw(dir, -e.yaw());
+        Vec3 lo = rotateYaw(origin.subtract(e.x(), e.y(), e.z()), -e.yaw());
+        Vec3 ld = rotateYaw(dir, -e.yaw());
         double[] o = {lo.x, lo.y, lo.z};
         double[] d = {ld.x, ld.y, ld.z};
         double[] mn = {-def.width() / 2.0, 0.0, -def.length() / 2.0};
@@ -569,13 +568,13 @@ public class UltimateTransportationClient implements ClientModInitializer {
             }
         }
         return new RayBoxHit(tmin, tmax,
-                lo.add(ld.multiply(tmin)), lo.add(ld.multiply(tmax)), exitAxis);
+                lo.add(ld.scale(tmin)), lo.add(ld.scale(tmax)), exitAxis);
     }
 
     /** Rotate a horizontal vector by a yaw (vehicle-model convention). */
-    private static Vec3d rotateYaw(Vec3d v, double degrees) {
+    private static Vec3 rotateYaw(Vec3 v, double degrees) {
         double rad = Math.toRadians(degrees);
         double cos = Math.cos(rad), sin = Math.sin(rad);
-        return new Vec3d(v.x * cos - v.z * sin, v.y, v.x * sin + v.z * cos);
+        return new Vec3(v.x * cos - v.z * sin, v.y, v.x * sin + v.z * cos);
     }
 }

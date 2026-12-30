@@ -1,10 +1,10 @@
 package dev.ut.storage;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client -> server: "open the storage of this vehicle"
@@ -18,16 +18,16 @@ import net.minecraft.network.packet.CustomPayload;
  * standing) or within reach of it, and a locked road vehicle refuses
  * anyone not holding its key — the same rule as boarding.
  */
-public record OpenVehicleChestPayload(String vehicleUuid) implements CustomPayload {
-    public static final Id<OpenVehicleChestPayload> ID =
-            new Id<>(UltimateTransportation.id("vehicle_chest_open"));
+public record OpenVehicleChestPayload(String vehicleUuid) implements CustomPacketPayload {
+    public static final Type<OpenVehicleChestPayload> ID =
+            new Type<>(UltimateTransportation.id("vehicle_chest_open"));
 
-    public static final PacketCodec<RegistryByteBuf, OpenVehicleChestPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.STRING, OpenVehicleChestPayload::vehicleUuid,
+    public static final StreamCodec<RegistryFriendlyByteBuf, OpenVehicleChestPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, OpenVehicleChestPayload::vehicleUuid,
             OpenVehicleChestPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }
