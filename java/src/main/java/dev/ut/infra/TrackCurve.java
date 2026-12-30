@@ -32,34 +32,43 @@ public final class TrackCurve {
     private TrackCurve() {
     }
 
-    /** @param level which of the nodes are stations and have to lie level */
     public static Curve through(List<Point> nodes, boolean[] level) {
+        return through(nodes, level, false);
+    }
+
+    /**
+     * @param level which of the nodes are stations and have to lie level
+     * @param ring  whether the track goes on from the last node to the first; the curve then ends where it begins
+     */
+    public static Curve through(List<Point> nodes, boolean[] level, boolean ring) {
         int n = nodes.size();
-        if (n < 2) throw new IllegalArgumentException("a track needs two points");
+        if (n < (ring ? 3 : 2)) throw new IllegalArgumentException("a track needs two points, a ring three");
         List<double[]> flat = new ArrayList<>();
         int[] index = new int[n];
-        for (int i = 0; i < n - 1; i++) {
-            Point p1 = nodes.get(i), p2 = nodes.get(i + 1);
-            Point p0 = i > 0 ? nodes.get(i - 1) : new Point(2 * p1.x - p2.x, 0, 2 * p1.z - p2.z);
-            Point p3 = i + 2 < n ? nodes.get(i + 2) : new Point(2 * p2.x - p1.x, 0, 2 * p2.z - p1.z);
+        for (int i = 0; i < (ring ? n : n - 1); i++) {
+            Point p1 = nodes.get(i), p2 = nodes.get((i + 1) % n);
+            Point p0 = i > 0 || ring ? nodes.get((i + n - 1) % n) : new Point(2 * p1.x - p2.x, 0, 2 * p1.z - p2.z);
+            Point p3 = i + 2 < n || ring ? nodes.get((i + 2) % n) : new Point(2 * p2.x - p1.x, 0, 2 * p2.z - p1.z);
             index[i] = flat.size();
             int steps = Math.max(1, (int) Math.round(p1.flat(p2) / STEP));
             for (int k = 0; k < steps; k++) flat.add(centripetal(p0, p1, p2, p3, (double) k / steps));
         }
-        index[n - 1] = flat.size();
-        flat.add(new double[]{nodes.get(n - 1).x, nodes.get(n - 1).z});
+        if (!ring) index[n - 1] = flat.size();
+        Point end = nodes.get(ring ? 0 : n - 1);
+        flat.add(new double[]{end.x, end.z});
 
         double[] arc = new double[flat.size()];
         for (int i = 1; i < arc.length; i++) {
             arc[i] = arc[i - 1] + Math.hypot(flat.get(i)[0] - flat.get(i - 1)[0], flat.get(i)[1] - flat.get(i - 1)[1]);
         }
-        double[] y = heights(nodes, level, index, arc);
+        double[] y = ring ? ringHeights(nodes, level, index, arc) : heights(nodes, level, index, arc);
         List<Point> out = new ArrayList<>(arc.length);
         double steepest = 0, tightest = Double.POSITIVE_INFINITY;
         for (int i = 0; i < arc.length; i++) {
             out.add(new Point(flat.get(i)[0], y[i], flat.get(i)[1]));
             if (i > 0 && arc[i] > arc[i - 1]) steepest = Math.max(steepest, Math.abs(y[i] - y[i - 1]) / (arc[i] - arc[i - 1]));
             if (i > 1) tightest = Math.min(tightest, radius(flat.get(i - 2), flat.get(i - 1), flat.get(i)));
+            else if (i == 1 && ring) tightest = Math.min(tightest, radius(flat.get(flat.size() - 2), flat.get(0), flat.get(1)));
         }
         return new Curve(List.copyOf(out), index, steepest, tightest);
     }
@@ -94,6 +103,24 @@ public final class TrackCurve {
         double ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]), ca = Math.hypot(a[0] - c[0], a[1] - c[1]);
         double area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
         return area < 1e-9 ? Double.POSITIVE_INFINITY : ab * bc * ca / (4 * area);
+    }
+
+    /** Three times round, of which the middle one counts: so it meets itself without a step or a kink. */
+    private static double[] ringHeights(List<Point> nodes, boolean[] level, int[] index, double[] arc) {
+        int n = nodes.size(), m = arc.length - 1;
+        List<Point> laps = new ArrayList<>();
+        boolean[] levels = new boolean[3 * n];
+        int[] places = new int[3 * n];
+        double[] arcs = new double[3 * m + 1];
+        for (int lap = 0; lap < 3; lap++) {
+            laps.addAll(nodes);
+            for (int i = 0; i < n; i++) {
+                levels[lap * n + i] = level[i];
+                places[lap * n + i] = lap * m + index[i];
+            }
+            for (int i = 0; i <= m; i++) arcs[lap * m + i] = lap * arc[m] + arc[i];
+        }
+        return java.util.Arrays.copyOfRange(heights(laps, levels, places, arcs), m, 2 * m + 1);
     }
 
     /** The height along the track: through every node without overshooting, level around the stations. */

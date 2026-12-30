@@ -169,7 +169,10 @@ public final class TrackRenderer {
 
     /** The way across the track at a point: a unit vector to the platform side. */
     private static double[] side(TracksPayload.Line line, int i) {
-        Vec3 a = line.at(Math.max(0, i - 1)), b = line.at(Math.min(line.size() - 1, i + 1));
+        int last = line.size() - 1;
+        // Where a ring closes, its two ends have to meet without a gap.
+        boolean ring = last > 2 && line.at(0).distanceToSqr(line.at(last)) < 1e-4;
+        Vec3 a = line.at(i > 0 ? i - 1 : ring ? last - 1 : 0), b = line.at(i < last ? i + 1 : ring ? 1 : last);
         double dx = b.x - a.x, dz = b.z - a.z, l = Math.max(1e-6, Math.hypot(dx, dz));
         return new double[]{dz / l, -dx / l};
     }

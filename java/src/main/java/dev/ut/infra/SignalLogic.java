@@ -48,6 +48,12 @@ public final class SignalLogic {
         return Aspect.GREEN;
     }
 
+    /** The same on a ring, where the first block follows the last. */
+    public static Aspect aspectFor(int index, List<Boolean> occupied, boolean ring) {
+        Aspect aspect = aspectFor(index, occupied);
+        return ring && aspect == Aspect.GREEN && index == occupied.size() - 1 && occupied.get(0) ? Aspect.YELLOW : aspect;
+    }
+
     /**
      * Split a route of `lengthM` into consecutive blocks of `blockLengthM`
      * (the last block may be shorter). Block ids are `prefix-0`, `prefix-1`, ...

@@ -86,10 +86,10 @@ public final class TrackDrafts {
             InfraManager.Spot spot = infra.spotNear(at, 3.0);
             OwnLine line = spot != null && spot.own() ? infra.ownLine(spot.lineId()) : null;
             if (line != null) {
-                if (spot.at().distanceTo(line.nodes().getLast().at()) < 4) {
+                if (!line.ring() && spot.at().distanceTo(line.nodes().getLast().at()) < 4) {
                     set(who, new Draft(line.id(), line.nodes()));
                     say(player, "「" + line.name() + "」の終わりから続けます。");
-                } else if (spot.at().distanceTo(line.nodes().getFirst().at()) < 4) {
+                } else if (!line.ring() && spot.at().distanceTo(line.nodes().getFirst().at()) < 4) {
                     set(who, new Draft(line.id(), line.nodes().reversed()));
                     say(player, "「" + line.name() + "」の始まりから続けます。");
                 } else if (station) {
@@ -107,8 +107,19 @@ public final class TrackDrafts {
             say(player, "1番駅を置きました。次の場所を右クリック。しゃがんで右クリックすると駅になります。");
             return;
         }
-        Node last = draft.nodes().getLast();
+        Node first = draft.nodes().getFirst(), last = draft.nodes().getLast();
         double gap = Math.hypot(at.x - last.at().x, at.z - last.at().z);
+        if (draft.nodes().size() > 1 && Math.hypot(at.x - first.at().x, at.z - first.at().z) < NEAREST) {
+            // Back at the beginning: the line becomes a ring.
+            if (draft.nodes().size() < 3) {
+                say(player, "輪にするには、もう1か所まわり道をしてから始まりの駅を右クリックしてください。");
+            } else if (gap > FARTHEST) {
+                say(player, "始まりの駅まで遠すぎます（" + Math.round(gap) + " m）。" + Math.round(FARTHEST) + " m までで区切ってください。");
+            } else {
+                player.sendSystemMessage(Component.literal(finish(player, true)));
+            }
+            return;
+        }
         if (gap < NEAREST) {
             if (station && !last.isStation()) {
                 List<Node> nodes = new ArrayList<>(draft.nodes());
@@ -132,12 +143,12 @@ public final class TrackDrafts {
             say(player, "1本の線路に置ける点は" + OwnLine.MAX_NODES + "個までです。空に向けて右クリックすると完成します。");
             return;
         }
-        String trouble = node.isStation() ? stationTrouble(nodes) : null;
+        String trouble = node.isStation() ? stationTrouble(nodes, false) : null;
         if (trouble != null) {
             say(player, trouble);
             return;
         }
-        TrackCurve.Curve curve = OwnLine.curve(nodes);
+        TrackCurve.Curve curve = OwnLine.curve(nodes, false);
         double length = length(curve);
         if (length > LONGEST) {
             say(player, "1本の線路は " + Math.round(LONGEST / 1000) + " km までです。");
@@ -148,7 +159,9 @@ public final class TrackDrafts {
         sb.append("全長 ").append(Math.round(length)).append(" m");
         if (curve.steepest() > 0.08) sb.append("（急な坂 ").append(Math.round(curve.steepest() * 100)).append("%）");
         if (curve.tightest() < 20) sb.append("（急カーブ 半径").append(Math.round(curve.tightest())).append(" m）");
-        sb.append("。空に向けて右クリックで完成、しゃがんで空に右クリックでひとつ戻す。");
+        sb.append("。空に向けて右クリックで完成、しゃがんで空に右クリックでひとつ戻す");
+        if (nodes.size() > 2) sb.append("、始まりの駅を右クリックで輪になる");
+        sb.append("。");
         say(player, sb.toString());
     }
 
@@ -159,8 +172,8 @@ public final class TrackDrafts {
     }
 
     /** Why the last node cannot be a station, or null when it can. */
-    private static String stationTrouble(List<Node> nodes) {
-        TrackCurve.Curve curve = OwnLine.curve(nodes);
+    private static String stationTrouble(List<Node> nodes, boolean ring) {
+        TrackCurve.Curve curve = OwnLine.curve(nodes, ring);
         double[] at = new double[nodes.size()];
         double arc = 0;
         for (int i = 1, node = 0; i < curve.points().size(); i++) {
@@ -171,6 +184,10 @@ public final class TrackDrafts {
             }
         }
         double before = Double.NEGATIVE_INFINITY;
+        if (ring) {
+            if (nodes.stream().filter(Node::isStation).count() < 2) return "輪にするには駅が2つ以上いります。しゃがんで右クリックすると駅になります。";
+            for (int i = 0; i < at.length; i++) if (nodes.get(i).isStation()) before = at[i] - arc;
+        }
         for (int i = 0; i < at.length; i++) {
             if (!nodes.get(i).isStation()) continue;
             if (at[i] - before < STATION_GAP) return "駅と駅の間は " + Math.round(STATION_GAP) + " m 以上あけてください。";
@@ -205,6 +222,11 @@ public final class TrackDrafts {
     }
 
     public String finish(ServerPlayer player) {
+        return finish(player, false);
+    }
+
+    /** @param ring joins the end to the beginning, so that trains run round and round */
+    private String finish(ServerPlayer player, boolean ring) {
         UUID who = player.getUUID();
         Draft draft = drafts.get(who);
         if (draft == null) return "作りかけの線路はありません。";
@@ -212,11 +234,11 @@ public final class TrackDrafts {
         if (nodes.size() < 2) return "まだ駅がひとつです。次の場所を右クリックしてから完成させてください。";
         // A line ends at a station, so that trains can turn back there.
         Node last = nodes.getLast();
-        if (!last.isStation()) {
+        if (!ring && !last.isStation()) {
             nodes.removeLast();
             nodes.add(new Node(last.at(), stationName(nodes)));
         }
-        String trouble = stationTrouble(nodes);
+        String trouble = stationTrouble(nodes, ring);
         if (trouble != null) return "完成できません。" + trouble;
         InfraManager infra = InfraManager.INSTANCE;
         OwnLine before = draft.id().isEmpty() ? null : infra.ownLine(draft.id());
@@ -227,14 +249,15 @@ public final class TrackDrafts {
         } else {
             String id = infra.freeLineId();
             int number = Integer.parseInt(id.substring(4));
-            line = new OwnLine(id, "路線" + number, OwnLine.COLORS[(number - 1) % OwnLine.COLORS.length], nodes);
+            line = new OwnLine(id, "路線" + number, OwnLine.COLORS[(number - 1) % OwnLine.COLORS.length], nodes, false);
         }
+        if (ring) line = line.closed();
         infra.putLine(line);
         infra.buildStations(player.level(), line.id());
         set(who, null);
         int blocks = inTheWay(player.level(), line, false);
         long stations = nodes.stream().filter(Node::isStation).count();
-        return "「" + line.name() + "」ができました：駅 " + stations + "、全長 " + Math.round(length(line.curve())) + " m。"
+        return "「" + line.name() + "」" + (ring ? "が輪になりました" : "ができました") + "：駅 " + stations + "、全長 " + Math.round(length(line.curve())) + " m。"
                 + (blocks > 0 ? "線路の上に " + blocks + " 個のブロックがあり、電車が止まります。道具を空に向けて右クリックし「じゃまなブロックを掘る」を押してください。" : "")
                 + "道具を空に向けて右クリックすると、電車を走らせたり名前を変えたりできます。";
     }
@@ -248,6 +271,8 @@ public final class TrackDrafts {
             TrackCurve.Point p = curve.points().get(i), q = curve.points().get(nearest);
             if (Math.hypot(p.x() - at.x, p.z() - at.z) < Math.hypot(q.x() - at.x, q.z() - at.z)) nearest = i;
         }
+        // The last points of a ring lie at its first station.
+        if (line.ring() && nearest > curve.points().size() - 4) nearest = 0;
         int after = 0;
         while (after + 1 < curve.nodeIndex().length && curve.nodeIndex()[after + 1] <= nearest) after++;
         List<Node> nodes = new ArrayList<>(line.nodes());
@@ -260,7 +285,7 @@ public final class TrackDrafts {
         } else {
             nodes.add(after + 1, station);
         }
-        String trouble = stationTrouble(nodes);
+        String trouble = stationTrouble(nodes, line.ring());
         if (trouble != null) return trouble;
         infra.clearStations(world, line.id());
         infra.putLine(line.withNodes(nodes));

@@ -99,6 +99,22 @@ public final class StationBuilder {
         Geom(RouteNetwork route) {
             List<Vec3> base = route.points();
             int n = base.size();
+            if (route.ring()) {
+                // Before its beginning lies its end, and after its end its beginning.
+                List<Vec3> round = new java.util.ArrayList<>();
+                double len = route.length(), at = 0;
+                round.add(route.positionAt(len - EXT));
+                for (int i = 1; i < n; i++) if ((at += base.get(i).distanceTo(base.get(i - 1))) > len - EXT + 0.01 && i < n - 1) round.add(base.get(i));
+                round.addAll(base);
+                at = 0;
+                for (int i = 1; i < n && (at += base.get(i).distanceTo(base.get(i - 1))) < EXT - 0.01; i++) round.add(base.get(i));
+                round.add(route.positionAt(EXT));
+                pts = round.toArray(Vec3[]::new);
+                cum = new double[pts.length];
+                for (int i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + pts[i].distanceTo(pts[i - 1]);
+                length = cum[cum.length - 1];
+                return;
+            }
             pts = new Vec3[n + 2];
             Vec3 d0 = base.get(1).subtract(base.get(0));
             Vec3 dN = base.get(n - 1).subtract(base.get(n - 2));
@@ -237,7 +253,7 @@ public final class StationBuilder {
                 double lx = bx + 0.5 - anchor.x;
                 double lz = bz + 0.5 - anchor.z;
                 double[] pr = g.project(lx, lz);
-                double s = pr[0], lat = pr[1];
+                double s = sSt + route.apart(sSt, pr[0]), lat = pr[1];
                 if (s < sSt - HALF_LENGTH || s > sSt + HALF_LENGTH) continue;
                 if (lat < LAT_MIN || lat > LAT_MAX) continue;
                 // Platform surface (the defining layer: always written).

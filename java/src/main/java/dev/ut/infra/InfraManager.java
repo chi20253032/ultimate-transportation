@@ -340,10 +340,14 @@ public final class InfraManager {
         return linesVersion;
     }
 
+    /** What a train that runs round a ring shows for where it is going. */
+    public static final String AROUND = "環状線";
+
     /** Where a train that runs by itself is going: the last stop ahead of it. Null for any other. */
     public String goalOf(UUID head) {
         LineOps line = lineOfAutopilot(head);
         if (line == null) return null;
+        if (line.route.ring()) return AROUND;
         Auto a = line.autopilots.get(head);
         int last = line.route.stops().size() - 1, dir = a.dir;
         // Standing at the end of the line it already shows where it goes next.
@@ -371,10 +375,19 @@ public final class InfraManager {
         return linesByRouteId.get(lineId).route.yawAt(arc);
     }
 
-    /** A train as a crossing sees it: from where to where it stands, and which way it goes, if it goes. */
-    record Body(double lo, double hi, int dir, double speed, boolean leaving) {
+    /**
+     * A train as a crossing sees it: from where to where it stands, and which way it goes, if it goes.
+     * {@code round} is the length of the ring it runs on, or 0.
+     */
+    record Body(double lo, double hi, int dir, double speed, boolean leaving, double round) {
         /** Whether the crossing at {@code arc} has to be closed for it. */
         boolean comes(double arc) {
+            if (round <= 0) return near(arc);
+            double from = lo + (arc - lo) - Math.floor((arc - lo) / round) * round;
+            return near(from) || near(from - round);
+        }
+
+        private boolean near(double arc) {
             if (arc > lo - 3 && arc < hi + 3) return true;
             double ahead = dir > 0 ? arc - hi : lo - arc;
             return ahead > 0 && (leaving ? ahead < 45 : speed > 0.3 && ahead < Math.max(28, speed * 8));
@@ -391,8 +404,9 @@ public final class InfraManager {
             int dir = s.dir();
             boolean leaving = a != null && a.dwelling && !a.yielding && !a.departHeld && a.dwellTicks < 70;
             // At the end of the line the train leaves the way it came.
-            if (leaving && (a.targetStop + dir < 0 || a.targetStop + dir >= line.route.stops().size())) dir = -dir;
-            out.add(new Body(s.lo(), s.hi(), dir, head == null ? 0 : Math.abs(head.speed), leaving));
+            if (leaving && !line.route.ring() && (a.targetStop + dir < 0 || a.targetStop + dir >= line.route.stops().size())) dir = -dir;
+            out.add(new Body(s.lo(), s.hi(), dir, head == null ? 0 : Math.abs(head.speed), leaving,
+                    line.route.ring() ? line.route.length() : 0));
         }
         return out;
     }
@@ -543,17 +557,21 @@ public final class InfraManager {
         }
         double tail = behind[behind.length - 1];
         List<Span> spans = spansFor(line);
+        boolean ring = line.route.ring();
+        if (ring && tail + half[0] + half[half.length - 1] + 2 * MIN_GAP_M > line.route.length()) return null;
         for (int stop = 0; stop < line.route.stops().size(); stop++) {
             double head = haltArc(line, stop, 1, tail);
             boolean free = true;
             for (Span s : spans) {
-                if (s.lo() < head + half[0] + MIN_GAP_M && s.hi() > head - tail - half[half.length - 1] - MIN_GAP_M) free = false;
+                double from = head - tail - half[half.length - 1] - MIN_GAP_M, to = head + half[0] + MIN_GAP_M;
+                if (ring ? line.route.ahead(from, s.lo(), 1) < to - from || line.route.ahead(s.lo(), from, 1) < s.hi() - s.lo()
+                        : s.lo() < to && s.hi() > from) free = false;
             }
             if (!free) continue;
             List<UUID> uuids = new ArrayList<>();
             VehicleState first = null;
             for (int i = 0; i < cars.size(); i++) {
-                double arc = Math.max(0, head - behind[i]);
+                double arc = line.route.place(head - behind[i]);
                 VehicleState v = VehicleManager.INSTANCE.spawn(cars.get(i), line.toWorld(line.route.positionAt(arc)), line.route.yawAt(arc));
                 if (v == null) continue;
                 uuids.add(v.uuid);
@@ -590,6 +608,7 @@ public final class InfraManager {
     /** Where the first car stands when the train is at a stop: no car may hang over the end of the track. */
     private static double haltArc(LineOps line, int stop, int facing, double tail) {
         double at = line.route.stop(stop).arcM(), end = line.route.length();
+        if (line.route.ring()) return at;
         if (tail >= end) return facing > 0 ? end : 0;
         return facing > 0 ? Math.max(at, tail) : Math.min(at, end - tail);
     }
@@ -597,6 +616,7 @@ public final class InfraManager {
     /** A place on the track; beyond its ends it goes straight on. */
     private static Vec3 along(RouteNetwork route, double arc) {
         Vec3 on = route.positionAt(arc);
+        if (route.ring()) return on;
         double over = arc < 0 ? arc : Math.max(0, arc - route.length());
         return over == 0 ? on : on.add(route.directionAt(arc).scale(over));
     }
@@ -663,7 +683,10 @@ public final class InfraManager {
         double lowest = facing > 0 ? Math.min(tail, line.route.length()) : 0;
         double highest = facing > 0 ? line.route.length() : Math.max(0, line.route.length() - tail);
         double speed = head.speed;
-        if (arc <= lowest && speed * facing < 0 || arc >= highest && speed * facing > 0) speed = 0;
+        if (line.route.ring()) {
+            lowest = 0;
+            highest = line.route.length();
+        } else if (arc <= lowest && speed * facing < 0 || arc >= highest && speed * facing > 0) speed = 0;
         place(line, head, Math.max(lowest, Math.min(highest, arc)), facing, speed, server);
         return true;
     }
@@ -674,7 +697,7 @@ public final class InfraManager {
         double look = cruise * cruise / (2 * ObstacleStopLogic.BRAKE_A) + 10;
         for (double d = 0; d <= look; d += 10) {
             double at = arc + dir * d;
-            if (at < 0 || at > line.route.length()) break;
+            if (!line.route.ring() && (at < 0 || at > line.route.length())) break;
             double turn = Math.abs(Math.toRadians(VehicleManager.yawDelta(line.route.yawAt(at - 6), line.route.yawAt(at + 6))));
             if (turn < 0.02) continue;
             double inBend = Math.max(5.0, Math.sqrt(1.1 * 12.0 / turn));
@@ -794,7 +817,7 @@ public final class InfraManager {
             if (assignedLine(v) != line) continue;
             if (!v.doorsOpen || v.speed >= 0.05) continue;
             double arc = line.route.arcOf(line.toLocal(v.position));
-            if (Math.abs(arc - stop.arcM()) < 3.5) return true;
+            if (Math.abs(line.route.apart(arc, stop.arcM())) < 3.5) return true;
         }
         return false;
     }
@@ -948,6 +971,26 @@ public final class InfraManager {
         a.arc = route.arcOf(line.toLocal(v.position));
         a.facing = yawDir(line, v);
         if (cars.size() == 1) a.facing = 1;
+        if (route.ring()) {
+            // Round a ring they all go the same way, so that none ever meets another.
+            double nearest = Double.POSITIVE_INFINITY;
+            for (int i = 0; i < route.stops().size(); i++) {
+                double halt = route.stop(i).arcM(), ahead = route.ahead(a.arc, halt, 1);
+                if (Math.abs(route.apart(a.arc, halt)) < 1.5) {
+                    a.arc = halt;
+                    a.targetStop = i;
+                    a.dwelling = true;
+                    a.dwellTicks = DWELL_TICKS;
+                    v.doorsOpen = true;
+                    return a;
+                }
+                if (ahead < nearest) {
+                    nearest = ahead;
+                    a.targetStop = i;
+                }
+            }
+            return a;
+        }
         a.dir = a.facing;
         a.arc = a.facing > 0 ? Math.max(a.arc, Math.min(tail, route.length())) : Math.min(a.arc, Math.max(0, route.length() - tail));
         // Start with a dwell if we are already at a stop.
@@ -1055,11 +1098,22 @@ public final class InfraManager {
                     // Intended departure, terminus reversal included.
                     int depDir = a.dir;
                     int next = a.targetStop + depDir;
-                    if (next < 0 || next >= route.stops().size()) {
+                    if (route.ring()) {
+                        // Nobody comes the other way: it waits only until the one ahead has left the next block.
+                        if (constraintFor(line, a, cars, tail, spans, myKey, server).limitDist <= 0.35) {
+                            a.departHeld = true;
+                            a.dwellTicks = 10;
+                            v.throttle = 0;
+                            v.brake = 0;
+                            place(line, v, a.arc, a.facing, 0, server);
+                            continue;
+                        }
+                        next = Math.floorMod(next, route.stops().size());
+                    } else if (next < 0 || next >= route.stops().size()) {
                         depDir = -depDir;
                         next = a.targetStop + depDir;
                     }
-                    Span blocker = departureBlocker(line, a, myKey, spans, depDir, next);
+                    Span blocker = route.ring() ? null : departureBlocker(line, a, myKey, spans, depDir, next);
                     if (blocker != null) {
                         a.departHeld = true;
                         if (blocker.foreign()) {
@@ -1105,7 +1159,9 @@ public final class InfraManager {
                 if (a.retreating) a.delayS += dt;
                 if (cars.size() == 1) a.facing = a.dir;
                 double targetArc = haltArc(line, a.targetStop, a.facing, tail);
-                double remaining = (targetArc - a.arc) * a.dir;
+                double remaining = route.ahead(a.arc, targetArc, a.dir);
+                // On a ring, a hand's breadth past the stop is not a whole round before it.
+                if (route.ring() && remaining > route.length() - 2) remaining = 0;
                 double cruise = bendLimit(line, a.arc, a.dir, cruiseOf(line, def));
                 double desired = approach(remaining, cruise);
                 // Session 16: block-signal and train-ahead limits. The
@@ -1128,7 +1184,7 @@ public final class InfraManager {
                         a.speed = 0;
                     }
                 }
-                if (remaining <= 0.25 || (targetArc - a.arc) * a.dir < 0) {
+                if (remaining <= 0.25 || remaining < (a.arc - prevArc) * a.dir) {
                     a.arc = targetArc;
                     a.speed = 0;
                     a.dwelling = true;
@@ -1158,7 +1214,7 @@ public final class InfraManager {
                         // another train is real delay.
                         a.delayS += dt;
                         if (a.conflictTicks >= CONFLICT_RETREAT_TICKS
-                                && !a.retreating) {
+                                && !a.retreating && !route.ring()) {
                             tryStartRetreat(line, a, v, c);
                         }
                     } else if (c.limitDist > 0.35) {
@@ -1168,6 +1224,7 @@ public final class InfraManager {
             }
             v.throttle = 0;
             v.brake = 0;
+            if (route.ring()) a.arc = route.place(a.arc);
             place(line, v, a.arc, a.facing, a.speed, server);
         }
         for (UUID id : dead) line.autopilots.remove(id);
@@ -1219,7 +1276,7 @@ public final class InfraManager {
                 double half = def.length() / 2.0;
                 boolean inStationZone = false;
                 for (Station s : line.route.stops()) {
-                    if (Math.abs(arc - s.arcM()) < 25.0 + half) {
+                    if (Math.abs(line.route.apart(arc, s.arcM())) < 25.0 + half) {
                         inStationZone = true;
                         break;
                     }
@@ -1236,10 +1293,14 @@ public final class InfraManager {
         for (Map.Entry<UUID, List<VehicleState>> e : byConsist.entrySet()) {
             double lo = Double.MAX_VALUE, hi = -Double.MAX_VALUE;
             VehicleState head = null;
+            // A train over the seam of a ring is still one piece: every car counts from the one before.
+            if (line.route.ring()) e.getValue().sort(java.util.Comparator.comparingInt(v -> v.consistIndex));
+            double before = arcByVehicle.get(e.getValue().getFirst().uuid);
             for (VehicleState v : e.getValue()) {
                 VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
                 double half = (def != null ? def.length() : 20.0) / 2.0;
-                double arc = arcByVehicle.get(v.uuid);
+                double arc = before + line.route.apart(before, arcByVehicle.get(v.uuid));
+                before = arc;
                 lo = Math.min(lo, arc - half);
                 hi = Math.max(hi, arc + half);
                 if (v.consistIndex == 0) head = v;
@@ -1254,7 +1315,7 @@ public final class InfraManager {
             } else if (head.speed < 0.05 && head.doorsOpen) {
                 double arc = arcByVehicle.get(head.uuid);
                 for (int i = 0; i < line.route.stops().size(); i++) {
-                    if (Math.abs(arc - line.route.stop(i).arcM()) < 3.5) {
+                    if (Math.abs(line.route.apart(arc, line.route.stop(i).arcM())) < 3.5) {
                         dwellStop = i;
                         break;
                     }
@@ -1318,7 +1379,9 @@ public final class InfraManager {
         // A train that is pushed leads with its last car.
         boolean pushed = a.facing != a.dir;
         VehicleState head = pushed ? cars.getLast() : cars.getFirst();
+        boolean ring = line.route.ring();
         double at = a.arc + (pushed ? a.dir * tail : 0);
+        if (ring) at = line.route.place(at);
         VehicleDefinition def = VehicleManager.INSTANCE.definition(head.definitionId);
         double headHalf = (def != null ? def.length() : 20.0) / 2.0;
         double front = at + a.dir * headHalf;
@@ -1327,17 +1390,20 @@ public final class InfraManager {
         int idx = blockIndex(line, at);
         // As far as the train needs to stop: a fast one looks several blocks ahead.
         double look = a.speed * a.speed / (2 * ObstacleStopLogic.BRAKE_A) + BLOCK_LENGTH_M;
-        for (int next = idx + a.dir; next >= 0 && next < line.blocks.size(); next += a.dir) {
+        for (int k = 1; k < line.blocks.size(); k++) {
+            int next = idx + k * a.dir;
+            if (ring) next = Math.floorMod(next, line.blocks.size());
+            else if (next < 0 || next >= line.blocks.size()) break;
             SignalLogic.Block block = line.blocks.get(next);
             double boundary = a.dir > 0 ? block.startM() : block.endM();
-            double d = Math.max(0, (boundary - at) * a.dir - headHalf);
-            if (next != idx + a.dir && d > look) break;
+            double d = Math.max(0, line.route.ahead(at, boundary, a.dir) - headHalf);
+            if (k > 1 && d > look) break;
             if (occ.get(next)) {
                 if (d < c.limitDist) {
                     c.limitDist = d;
                     c.blocker = spanInBlock(spans, myKey, line, next);
                 }
-                c.yellow = next == idx + 2 * a.dir;
+                c.yellow = k == 2;
                 break;
             }
         }
@@ -1346,7 +1412,11 @@ public final class InfraManager {
         for (Span s : spans) {
             if (s.key().equals(myKey)) continue;
             double d;
-            if (a.dir > 0) {
+            if (ring) {
+                double near = a.dir > 0 ? s.lo() : s.hi(), length = s.hi() - s.lo();
+                // Over it already, or that far away.
+                d = line.route.ahead(near, front, a.dir) < length ? 0 : Math.max(0, line.route.ahead(front, near, a.dir) - MIN_GAP_M);
+            } else if (a.dir > 0) {
                 if (s.hi() <= front) continue;
                 d = Math.max(0, (s.lo() - MIN_GAP_M - headHalf) - at);
             } else {
@@ -1375,7 +1445,7 @@ public final class InfraManager {
                 if (!line.route.near(local, 20.0)) continue;
                 double lateral = line.route.lateralDistance(local);
                 if (lateral > 20.0) continue;
-                double arc = line.route.arcOf(local);
+                double arc = at + line.route.apart(at, line.route.arcOf(local));
                 Vec3 routeDir = line.route.directionAt(arc);
                 double rad = Math.toRadians(v.yaw);
                 double cos = Math.abs((-Math.sin(rad)) * routeDir.x
@@ -1405,7 +1475,7 @@ public final class InfraManager {
                 double d = ObstacleStopLogic.obstacleLimitDist(
                         at, a.dir, headHalf, trainHalfWidth,
                         head.position.y, def.height(),
-                        line.route.arcOf(local), lateral,
+                        at + line.route.apart(at, line.route.arcOf(local)), lateral,
                         0.3, 0.0, pos.y, 1.8,
                         ObstacleStopLogic.OBSTACLE_GAP_M);
                 if (d < c.limitDist) {
@@ -1457,7 +1527,7 @@ public final class InfraManager {
              d += ObstacleStopLogic.BLOCK_SCAN_STEP_M) {
             if (d - ObstacleStopLogic.OBSTACLE_GAP_M >= currentLimit) break;
             double arc = front + dir * d;
-            if (arc < 0.0 || arc > line.route.length()) break;
+            if (!line.route.ring() && (arc < 0.0 || arc > line.route.length())) break;
             Vec3 centre = line.route.positionAt(arc);
             Vec3 dirVec = line.route.directionAt(arc);
             Vec3 side = new Vec3(dirVec.z, 0, -dirVec.x);
@@ -1710,7 +1780,7 @@ public final class InfraManager {
         List<Boolean> occupied = SignalLogic.occupancy(line.blocks, arr);
         List<SignalLogic.Aspect> aspects = new ArrayList<>(line.blocks.size());
         for (int i = 0; i < line.blocks.size(); i++) {
-            aspects.add(SignalLogic.aspectFor(i, occupied));
+            aspects.add(SignalLogic.aspectFor(i, occupied, line.route.ring()));
         }
         return aspects;
     }
@@ -1732,7 +1802,7 @@ public final class InfraManager {
             if (assignedLine(v) != line) continue;
             anyOnRoute = true;
             double arc = route.arcOf(line.toLocal(v.position));
-            double dist = Math.abs(arc - stop.arcM());
+            double way = route.apart(arc, stop.arcM()), dist = Math.abs(way);
             if (v.doorsOpen && v.speed < 0.05 && dist < 3.0) {
                 return "停車中";
             }
@@ -1745,7 +1815,7 @@ public final class InfraManager {
                 double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
                 Auto own = line.autopilots.get(VehicleManager.INSTANCE.consistHead(v).uuid);
                 double moveSign = own != null ? own.dir : dot >= 0 ? 1 : -1;
-                if ((stop.arcM() - arc) * moveSign > 0 && dist < nearestApproach) {
+                if (way * moveSign > 0 && dist < nearestApproach) {
                     nearestApproach = dist;
                 }
             }
@@ -1778,6 +1848,20 @@ public final class InfraManager {
         Station stop = route.stop(stopIndex);
         List<String> rows = new ArrayList<>();
         int last = route.stops().size() - 1;
+        if (route.ring()) {
+            // One way only: the next stop says which.
+            String next = route.stop((stopIndex + 1) % (last + 1)).name();
+            double[] live = bestDeparture(line, stopIndex, +1);
+            if (live != null) {
+                rows.add("for " + next + "  " + liveMinutesText(live[0]) + delayText(live[1]));
+            } else {
+                for (DepartureBoard.Row r : DepartureBoard.board(0, route.headwayS(), stop.travelOffsetS(), next, nowS, 1)) {
+                    rows.add("for " + r.destination() + "  " + (r.minutesUntil() <= 0 ? "due" : r.minutesUntil() + " min"));
+                }
+            }
+            rows.add(liveStatus(line, stopIndex));
+            return rows;
+        }
         if (stopIndex < last) {
             double[] live = bestDeparture(line, stopIndex, +1);
             if (live != null) {
@@ -2063,7 +2147,7 @@ public final class InfraManager {
                 SignalLogic.Block b = line.blocks.get(i);
                 sb.append("Signal ").append(i).append(" [")
                         .append(String.format("%.0f-%.0f", b.startM(), b.endM())).append(" m]: ")
-                        .append(SignalLogic.aspectFor(i, occupied))
+                        .append(SignalLogic.aspectFor(i, occupied, route.ring()))
                         .append(occupied.get(i) ? " (block occupied)" : "").append("\n");
             }
             for (int i = 0; i < route.stops().size(); i++) {
@@ -2194,29 +2278,31 @@ public final class InfraManager {
         double arc = src.arc, speed = src.speed, dwellLeft = src.dwellTicks / 20.0;
         int dir = src.dir, facing = src.facing, target = src.targetStop;
         boolean dwelling = src.dwelling;
-        int left = stopCount * 3 - 2 - (dwelling ? 1 : 0);
+        boolean ring = line.route.ring();
+        int left = ring ? stopCount * 2 : stopCount * 3 - 2 - (dwelling ? 1 : 0);
         double dt = 0.2, limit = cruise;
         int step = 0;
         for (double t = 0; t <= FORECAST_S && left > 0; t += dt) {
             if (dwelling) {
                 dwellLeft -= dt;
                 if (dwellLeft > 0) continue;
-                if (target + dir < 0 || target + dir >= stopCount) dir = -dir; // terminus reversal
+                if (!ring && (target + dir < 0 || target + dir >= stopCount)) dir = -dir; // terminus reversal
                 double[] leaving = out.departs[dir > 0 ? 1 : 0];
                 if (leaving[target] < 0) {
                     leaving[target] = t + dt;
                     left--;
                 }
-                target += dir;
+                target = Math.floorMod(target + dir, stopCount);
                 if (cars.size() == 1) facing = dir;
                 dwelling = false;
             } else {
                 double targetArc = haltArc(line, target, facing, tail);
-                double remaining = (targetArc - arc) * dir;
+                double remaining = line.route.ahead(arc, targetArc, dir);
+                if (ring && remaining > line.route.length() - 2) remaining = 0;
                 if (step++ % 5 == 0) limit = bendLimit(line, arc, dir, cruise);
                 speed = ObstacleStopLogic.stepSpeed(speed, approach(remaining, limit), dt);
                 arc += dir * speed * dt;
-                if (remaining <= 0.5 || (targetArc - arc) * dir < 0) {
+                if (remaining <= 0.5 || remaining < speed * dt) {
                     arc = targetArc;
                     speed = 0;
                     dwelling = true;

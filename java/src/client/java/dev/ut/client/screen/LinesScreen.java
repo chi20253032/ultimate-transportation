@@ -157,7 +157,7 @@ public final class LinesScreen extends Screen {
             List<String> help = new ArrayList<>(List.of(
                     "まだ線路がありません。", "", "「線路づくり」を手に持って、",
                     "地面を右クリック：線路がのびる", "しゃがんで右クリック：そこに駅ができる",
-                    "空に向けて右クリック：完成", "しゃがんで空に右クリック：ひとつ戻す"));
+                    "空に向けて右クリック：完成", "始まりの駅を右クリック：輪になる","しゃがんで空に右クリック：ひとつ戻す"));
             for (int i = 0; i < help.size(); i++) context.centeredText(font, Component.literal(help.get(i)), width / 2, height / 2 - 42 + i * 13, 0xFFE6EDF3);
             return;
         }

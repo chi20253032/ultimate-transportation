@@ -45,6 +45,24 @@ public final class TrackCurveTest {
         TrackCurve.Curve close = TrackCurve.through(List.of(new Point(0, 64, 0), new Point(16, 66, 0), new Point(30, 64, 0)), new boolean[]{true, true, true});
         for (Point p : close.points()) check(!Double.isNaN(p.y()) && p.y() >= 64 - 1e-9 && p.y() <= 66 + 1e-9, "stations side by side: " + p);
 
+        // A ring: it closes, without a corner or a step where it does.
+        List<Point> corners = List.of(new Point(0, 64, 0), new Point(80, 64, 0), new Point(110, 70, 50), new Point(80, 70, 110), new Point(0, 66, 110), new Point(-30, 64, 50));
+        TrackCurve.Curve ring = TrackCurve.through(corners, new boolean[]{true, false, false, true, false, false}, true);
+        List<Point> round = ring.points();
+        check(round.getFirst().equals(round.getLast()), "ends where it begins: " + round.getFirst() + " " + round.getLast());
+        for (int i = 0; i < corners.size(); i++) {
+            Point want = corners.get(i), got = round.get(ring.nodeIndex()[i]);
+            check(Math.hypot(want.x() - got.x(), want.z() - got.z()) < 1e-6 && Math.abs(want.y() - got.y()) < 1e-6, "the ring passes over node " + i + ": " + got);
+        }
+        int m = round.size() - 1;
+        for (int i = 0; i < m; i++) {
+            Point a = round.get((i + m - 1) % m), b = round.get(i), c = round.get(i + 1);
+            double bend = Math.atan2(c.z() - b.z(), c.x() - b.x()) - Math.atan2(b.z() - a.z(), b.x() - a.x());
+            check(Math.abs(Math.IEEEremainder(bend, 2 * Math.PI)) < 0.2, "no corner on the ring at " + i + ": " + bend);
+            check(Math.abs((c.y() - b.y()) - (b.y() - a.y())) < 0.12, "no kink on the ring at " + i);
+        }
+        for (int i = -5; i <= 5; i++) check(Math.abs(round.get((i + m) % m).y() - 64) < 1e-6, "level on both sides of where it closes: " + i);
+
         System.out.println(checks + " checks, " + failures + " failed");
         if (failures > 0) System.exit(1);
     }

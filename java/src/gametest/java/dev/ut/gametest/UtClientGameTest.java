@@ -31,6 +31,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             run(world, "time set 5000");
             run(world, "gamerule minecraft:advance_time false");
             ownLine(context, world);
+            ringLine(context, world);
             road(context, world);
             everyVehicle(context, world);
             many(context, world);
@@ -115,6 +116,77 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         int left = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().size() + dev.ut.infra.InfraManager.INSTANCE.ownLines().size());
         check(left == 0, "the line and its train are gone: " + left);
+    }
+
+    /** A line that closes: two trains run round it one behind the other, always the same way. */
+    private static void ringLine(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 40 -20 200 facing 40 -60 290");
+        context.waitTicks(20);
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            double[][] clicks = {{0, -60, 220, 1}, {80, -60, 220, 0}, {120, -60, 260, 0}, {120, -60, 320, 1}, {70, -60, 360, 0}, {0, -60, 360, 1},
+                    {-40, -60, 320, 0}, {-40, -60, 260, 0}, {1, -60, 221, 0}};
+            for (double[] c : clicks) dev.ut.infra.TrackDrafts.INSTANCE.click(player, new Vec3(c[0] + 0.5, c[1], c[2] + 0.5), c[3] > 0);
+        });
+        context.waitTicks(10);
+        String made = world.getServer().computeOnServer(server -> {
+            var lines = dev.ut.infra.InfraManager.INSTANCE.ownLines();
+            return lines.size() + " " + (lines.isEmpty() ? "" : lines.getFirst().ring() + " " + lines.getFirst().nodes().size());
+        });
+        check(made.equals("1 true 8"), "the line closes to a ring: " + made);
+        run(world, "ut line train 1 commuter 3");
+        context.waitTicks(10);
+        run(world, "ut line train 1 express 2");
+        context.waitTicks(20);
+        context.takeScreenshot("ring");
+        run(world, "tp @s -16 -57 206 facing 4 -59 220");
+        context.waitTicks(10);
+        context.takeScreenshot("ring_joint");
+        // Until the first train has been at all three stations and is back at the first.
+        StringBuilder stops = new StringBuilder();
+        double turned = 0, yaw = Double.NaN, closest = 1e9;
+        boolean pictured = false;
+        for (int i = 0; i < 700 && stops.toString().split(" ").length < 5; i++) {
+            context.waitTicks(5);
+            Object[] now = world.getServer().computeOnServer(server -> {
+                var infra = dev.ut.infra.InfraManager.INSTANCE;
+                var heads = infra.trainHeads("own:1");
+                var first = heads.stream().filter(v -> v.definitionId.contains("commuter")).findFirst().orElseThrow();
+                var other = heads.stream().filter(v -> v.definitionId.contains("express")).findFirst().orElseThrow();
+                double near = 1e9;
+                String torn = "";
+                var cars = VehicleManager.INSTANCE.trainOf(first);
+                for (var a : cars) for (var b : VehicleManager.INSTANCE.trainOf(other)) near = Math.min(near, a.position.distanceTo(b.position));
+                for (int k = 1; k < cars.size(); k++) {
+                    double d = cars.get(k).position.distanceTo(cars.get(k - 1).position);
+                    if (d < 17 || d > 21.5) torn = "cars " + (k - 1) + " and " + k + " are " + d + " m apart";
+                }
+                String at = "";
+                if (first.doorsOpen && first.speed == 0) for (var s : infra.stationPlaces().entrySet()) if (s.getValue().distanceTo(first.position) < 3) at = s.getKey();
+                return new Object[]{at, (double) first.yaw, near, torn, dev.ut.vehicle.Looks.sign(first)};
+            });
+            check(((String) now[3]).isEmpty(), (String) now[3]);
+            check(now[4].equals("環状線"), "the sign on the front: " + now[4]);
+            closest = Math.min(closest, (double) now[2]);
+            String at = ((String) now[0]).replace(" ", "");
+            if (!at.isEmpty() && !stops.toString().endsWith(at + " ")) stops.append(at).append(' ');
+            if (!Double.isNaN(yaw)) turned += Math.IEEEremainder((double) now[1] - yaw, 360);
+            yaw = (double) now[1];
+            if (!pictured && stops.toString().split(" ").length == 4) {
+                pictured = true;
+                run(world, "tp @s 14 -57 212 facing -4 -58 221");
+                context.waitTicks(3);
+                context.takeScreenshot("ring_train");
+            }
+        }
+        System.out.println("UTTEST ring: stops " + stops + "turned " + turned + ", trains never closer than " + closest);
+        String[] seen = stops.toString().split(" ");
+        check(seen.length >= 5 && seen[0].equals(seen[3]) && seen[1].equals(seen[4]), "round and round: " + stops);
+        check(Math.abs(turned) > 350, "it never turns back: " + turned);
+        check(closest > 18, "the trains keep apart: " + closest);
+        run(world, "ut line clear 1");
+        run(world, "ut line remove 1");
+        context.waitTicks(5);
     }
 
     private static boolean lamps(TestSingleplayerContext world) {

@@ -10,8 +10,10 @@ import net.minecraft.world.phys.Vec3;
  * A rail line a player laid: the points they clicked, in world coordinates, and which of them are stations.
  * The smooth track between the points is computed ({@link TrackCurve}), never saved. Pure data: no blocks and
  * no entities belong to the track itself.
+ *
+ * @param ring whether the track goes on from the last point to the first: trains then run round and round
  */
-public record OwnLine(String id, String name, int color, List<Node> nodes) {
+public record OwnLine(String id, String name, int color, List<Node> nodes, boolean ring) {
     public static final int[] COLORS = {0x2E7DD1, 0xE8543F, 0x36A852, 0xF2B632, 0x8E5BD0, 0x1FA7A2, 0xE06AA0, 0x8A5A3B};
     public static final int MAX_NODES = 400;
 
@@ -27,22 +29,26 @@ public record OwnLine(String id, String name, int color, List<Node> nodes) {
     }
 
     public OwnLine withName(String name) {
-        return new OwnLine(id, name, color, nodes);
+        return new OwnLine(id, name, color, nodes, ring);
     }
 
     public OwnLine withColor(int color) {
-        return new OwnLine(id, name, color, nodes);
+        return new OwnLine(id, name, color, nodes, ring);
     }
 
     public OwnLine withNodes(List<Node> nodes) {
-        return new OwnLine(id, name, color, nodes);
+        return new OwnLine(id, name, color, nodes, ring);
+    }
+
+    public OwnLine closed() {
+        return new OwnLine(id, name, color, nodes, true);
     }
 
     public TrackCurve.Curve curve() {
-        return curve(nodes);
+        return curve(nodes, ring);
     }
 
-    public static TrackCurve.Curve curve(List<Node> nodes) {
+    public static TrackCurve.Curve curve(List<Node> nodes, boolean ring) {
         List<TrackCurve.Point> points = new ArrayList<>(nodes.size());
         boolean[] level = new boolean[nodes.size()];
         for (int i = 0; i < level.length; i++) {
@@ -50,7 +56,7 @@ public record OwnLine(String id, String name, int color, List<Node> nodes) {
             points.add(new TrackCurve.Point(at.x, at.y, at.z));
             level[i] = nodes.get(i).isStation();
         }
-        return TrackCurve.through(points, level);
+        return TrackCurve.through(points, level, ring);
     }
 
     /** Stations by the key commands and saved data use: the line's id and the number of the station's point. */
@@ -65,7 +71,7 @@ public record OwnLine(String id, String name, int color, List<Node> nodes) {
         }
         // The board's clock runs 72 times as fast as ours; a train covers about 9 m a second, stops included.
         double end = Math.max(60, length / 9.0 * 72.0);
-        return new RouteNetwork(id, name, name, points, end, Math.max(600, end), stops);
+        return new RouteNetwork(id, name, name, points, end, Math.max(600, end), stops, ring);
     }
 
     public CompoundTag toNbt() {
@@ -73,6 +79,7 @@ public record OwnLine(String id, String name, int color, List<Node> nodes) {
         nbt.putString("id", id);
         nbt.putString("name", name);
         nbt.putInt("color", color);
+        if (ring) nbt.putBoolean("ring", true);
         ListTag list = new ListTag();
         for (Node node : nodes) {
             CompoundTag c = new CompoundTag();
@@ -96,6 +103,7 @@ public record OwnLine(String id, String name, int color, List<Node> nodes) {
         }
         String id = nbt.getStringOr("id", "");
         if (id.isEmpty() || nodes.stream().filter(Node::isStation).count() < 2) return null;
-        return new OwnLine(id, nbt.getStringOr("name", id), nbt.getIntOr("color", COLORS[0]), nodes);
+        return new OwnLine(id, nbt.getStringOr("name", id), nbt.getIntOr("color", COLORS[0]), nodes,
+                nbt.getBooleanOr("ring", false) && nodes.size() > 2);
     }
 }

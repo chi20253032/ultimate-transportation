@@ -133,7 +133,7 @@ public record TracksPayload(List<Line> lines) implements CustomPacketPayload {
         if (nodes.size() < 2) {
             return line("", "", 0xFFFFFF, DRAFT, List.of(nodes.getFirst().at()), List.of(new Stop(nodes.getFirst().station(), 0)), 0);
         }
-        TrackCurve.Curve curve = OwnLine.curve(nodes);
+        TrackCurve.Curve curve = OwnLine.curve(nodes, false);
         for (int i = 0; i < nodes.size(); i++) if (nodes.get(i).isStation()) stops.add(new Stop(nodes.get(i).station(), curve.nodeIndex()[i]));
         return line(draft.id(), "", 0xFFFFFF, DRAFT, world(curve), stops, 0);
     }

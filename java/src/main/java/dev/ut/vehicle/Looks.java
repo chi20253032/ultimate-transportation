@@ -56,6 +56,7 @@ public final class Looks {
         String to = "ut:city_bus".equals(v.definitionId)
                 ? RoadDriveManager.INSTANCE.goalOf(v.uuid) : InfraManager.INSTANCE.goalOf(head.uuid);
         if (to == null) return "回送";
+        if (to.equals(InfraManager.AROUND)) return to;
         String name = to.replaceAll("\\s*\\([^)]*\\)", "").replaceFirst("^駅: ", "").replace(" Station", "").strip();
         String words = name.isEmpty() ? "臨時" : name + " ゆき";
         return words.length() > LONGEST_SIGN ? words.substring(0, LONGEST_SIGN) : words;

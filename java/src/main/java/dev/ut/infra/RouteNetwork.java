@@ -52,10 +52,19 @@ public final class RouteNetwork {
     private final double[] answered = new double[64];
     private final double length;
     private final List<Station> stops;
+    private final boolean ring;
 
     public RouteNetwork(String id, String name, String shortName, Vec3[] points,
                          double scheduledEndToEndS, double headwayS,
                          List<StopSpec> stopSpecs) {
+        this(id, name, shortName, points, scheduledEndToEndS, headwayS, stopSpecs, false);
+    }
+
+    /** @param ring the last point is the first one again, and arc lengths count round and round */
+    public RouteNetwork(String id, String name, String shortName, Vec3[] points,
+                         double scheduledEndToEndS, double headwayS,
+                         List<StopSpec> stopSpecs, boolean ring) {
+        this.ring = ring;
         this.id = id;
         this.name = name;
         this.shortName = shortName;
@@ -158,6 +167,27 @@ public final class RouteNetwork {
         return length;
     }
 
+    public boolean ring() {
+        return ring;
+    }
+
+    /** The place on the track an arc length means: round a ring as often as need be, else no further than the ends. */
+    public double place(double s) {
+        return ring ? s - Math.floor(s / length) * length : Math.max(0, Math.min(length, s));
+    }
+
+    /** How far {@code to} is from {@code from} along the track; on a ring the shorter way, negative backwards. */
+    public double apart(double from, double to) {
+        double d = to - from;
+        return ring ? d - Math.rint(d / length) * length : d;
+    }
+
+    /** How far a train going {@code dir} has from one place to another; on a ring never negative. */
+    public double ahead(double from, double to, int dir) {
+        double d = (to - from) * dir;
+        return ring ? d - Math.floor(d / length) * length : d;
+    }
+
     /** The polyline vertices in local coordinates (unmodifiable view). */
     public List<Vec3> points() {
         return List.of(points);
@@ -179,9 +209,9 @@ public final class RouteNetwork {
         return -1;
     }
 
-    /** Local position at arc length s (clamped to the route). */
+    /** Local position at arc length s (see {@link #place}). */
     public Vec3 positionAt(double s) {
-        s = Math.max(0, Math.min(length, s));
+        s = place(s);
         int seg = segmentAt(s);
         double segLen = cumulative[seg + 1] - cumulative[seg];
         double t = segLen <= 0 ? 0 : (s - cumulative[seg]) / segLen;
@@ -190,7 +220,7 @@ public final class RouteNetwork {
 
     /** Unit direction of travel (xz) at arc length s, for +arc travel. */
     public Vec3 directionAt(double s) {
-        int seg = segmentAt(Math.max(0, Math.min(length, s)));
+        int seg = segmentAt(place(s));
         Vec3 d = points[seg + 1].subtract(points[seg]);
         double len = Math.hypot(d.x, d.z);
         return len <= 0 ? new Vec3(0, 0, 1) : new Vec3(d.x / len, 0, d.z / len);
@@ -204,7 +234,7 @@ public final class RouteNetwork {
 
     /** Slope at arc length s for +arc travel: 0.03 climbs 3 m in 100 m. */
     public double slopeAt(double s) {
-        int seg = segmentAt(Math.max(0, Math.min(length, s)));
+        int seg = segmentAt(place(s));
         Vec3 d = points[seg + 1].subtract(points[seg]);
         double flat = Math.hypot(d.x, d.z);
         return flat <= 0 ? 0 : d.y / flat;
