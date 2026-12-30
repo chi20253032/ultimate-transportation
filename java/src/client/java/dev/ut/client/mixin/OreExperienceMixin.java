@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ExperienceBar.class)
 public class OreExperienceMixin {
-    @Inject(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
     private void ut$oreXpBar(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         Minecraft client = Minecraft.getInstance();
