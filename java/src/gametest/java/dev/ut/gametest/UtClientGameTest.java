@@ -248,7 +248,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         }
         System.out.println("UTTEST branch: " + stops + ", never closer than " + closest);
         check(stops.size() == 5, "both trains call at all their stations: " + stops);
-        check(closest > 12, "they never meet in the shared station: " + closest);
+        check(closest > 6, "they never meet in the shared station: " + closest);
         // The branch goes; the station it shared stays as it is.
         String before = stationBlocks(world);
         run(world, "ut line clear 2");
@@ -352,7 +352,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         String data = world.getServer().computeOnServer(server -> {
             long recipes = server.getRecipeManager().getRecipes().stream().filter(r -> r.id().identifier().getNamespace().equals("ultimate_transportation")).count();
             var road = dev.ut.block.UtBlocks.ROAD_BLOCK.defaultBlockState();
-            int drops = net.minecraft.world.level.block.Block.getDrops(road, server.overworld(), new net.minecraft.core.BlockPos(0, -60, 0), null).size();
+            int drops = net.minecraft.world.level.block.Block.getDrops(road, server.overworld(), new net.minecraft.core.BlockPos(0, -60, 0), null, null, net.minecraft.world.item.ItemStack.EMPTY).size();
             return recipes + " " + drops;
         });
         check(data.equals("17 1"), "seventeen recipes, and a road block drops itself: " + data);
