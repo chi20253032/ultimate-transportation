@@ -583,9 +583,8 @@ public class VehicleManager {
             boolean dark = false;
             if (cars.stream().anyMatch(car -> !car.riders.isEmpty()) || InfraManager.INSTANCE.isAutopilot(head.uuid) || dev.ut.road.RoadDriveManager.INSTANCE.isDriving(head.uuid)) {
                 net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(head.position.x, head.position.y + 2, head.position.z);
-                if (!level.isLoaded(at)) continue;
-                // Not on and off again at the edge of a shadow.
-                dark = level.getMaxLocalRawBrightness(at) < (head.inTheDark ? 11 : 8);
+                // Not on and off again at the edge of a shadow. Where nothing is loaded, only the hour counts.
+                dark = (level.isLoaded(at) ? level.getMaxLocalRawBrightness(at) : 15 - level.getSkyDarken()) < (head.inTheDark ? 11 : 8);
             }
             for (VehicleState car : cars) if (dark != car.inTheDark) {
                 car.inTheDark = dark;
