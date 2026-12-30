@@ -14,7 +14,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
  * nothing here creates a game object in the world.
  */
 public record InfraSyncPayload(List<SignalEntry> signals, List<BoardEntry> boards,
-                               List<PlatformDoorEntry> platformDoors)
+                               List<PlatformDoorEntry> platformDoors, List<CrossingEntry> crossings, List<LightEntry> lights)
         implements CustomPacketPayload {
     public static final Type<InfraSyncPayload> ID = new Type<>(UltimateTransportation.id("infra_sync"));
 
@@ -60,10 +60,34 @@ public record InfraSyncPayload(List<SignalEntry> signals, List<BoardEntry> board
                 PlatformDoorEntry::new);
     }
 
+    /** A level crossing: the middle of the track there, and the direction (yaw) the track runs in. */
+    public record CrossingEntry(double x, double y, double z, float yaw, boolean closed) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, CrossingEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.DOUBLE, CrossingEntry::x,
+                ByteBufCodecs.DOUBLE, CrossingEntry::y,
+                ByteBufCodecs.DOUBLE, CrossingEntry::z,
+                ByteBufCodecs.FLOAT, CrossingEntry::yaw,
+                ByteBufCodecs.BOOL, CrossingEntry::closed,
+                CrossingEntry::new);
+    }
+
+    /** A traffic light; its lamps face {@code yaw}. aspect: 0=green, 1=yellow, 2=red. */
+    public record LightEntry(double x, double y, double z, float yaw, int aspect) {
+        public static final StreamCodec<RegistryFriendlyByteBuf, LightEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.DOUBLE, LightEntry::x,
+                ByteBufCodecs.DOUBLE, LightEntry::y,
+                ByteBufCodecs.DOUBLE, LightEntry::z,
+                ByteBufCodecs.FLOAT, LightEntry::yaw,
+                ByteBufCodecs.INT, LightEntry::aspect,
+                LightEntry::new);
+    }
+
     public static final StreamCodec<RegistryFriendlyByteBuf, InfraSyncPayload> CODEC = StreamCodec.composite(
             SignalEntry.CODEC.apply(ByteBufCodecs.list()), InfraSyncPayload::signals,
             BoardEntry.CODEC.apply(ByteBufCodecs.list()), InfraSyncPayload::boards,
             PlatformDoorEntry.CODEC.apply(ByteBufCodecs.list()), InfraSyncPayload::platformDoors,
+            CrossingEntry.CODEC.apply(ByteBufCodecs.list()), InfraSyncPayload::crossings,
+            LightEntry.CODEC.apply(ByteBufCodecs.list()), InfraSyncPayload::lights,
             InfraSyncPayload::new);
 
     @Override

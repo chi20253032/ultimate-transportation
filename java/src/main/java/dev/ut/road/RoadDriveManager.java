@@ -2880,6 +2880,7 @@ public class RoadDriveManager {
                 targetSpeed = Math.min(targetSpeed,
                         Math.max(approach, remaining < 2.0 ? 1.2 : 0.0));
                 if (vehicleAheadClose(v)) targetSpeed = Math.min(targetSpeed, 5.0);
+                targetSpeed = Math.min(targetSpeed, dev.ut.infra.Roadside.INSTANCE.limit(v, def));
                 if (Math.abs(err) > 25.0) {
                     targetSpeed = Math.min(targetSpeed, Math.max(3.0, def.maxSpeed() * 0.22));
                 }

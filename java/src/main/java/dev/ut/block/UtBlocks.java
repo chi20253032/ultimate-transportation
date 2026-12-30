@@ -66,6 +66,8 @@ public final class UtBlocks {
     public static Item VEHICLE_KEY;
     /** Lays rail lines (see TrackTool). */
     public static Item TRACK_TOOL;
+    public static Item LEVEL_CROSSING;
+    public static Item TRAFFIC_LIGHT;
 
     /** Creative-mode item group holding every UT block and item (item 14). */
     public static CreativeModeTab ITEM_GROUP;
@@ -84,6 +86,11 @@ public final class UtBlocks {
         Identifier toolId = UltimateTransportation.id("track_tool");
         TRACK_TOOL = Registry.register(BuiltInRegistries.ITEM, toolId, new dev.ut.infra.TrackTool(
                 new Item.Properties().setId(ResourceKey.create(Registries.ITEM, toolId)).stacksTo(1)));
+        Identifier crossingId = UltimateTransportation.id("level_crossing"), lightId = UltimateTransportation.id("traffic_light");
+        LEVEL_CROSSING = Registry.register(BuiltInRegistries.ITEM, crossingId, new dev.ut.infra.RoadsideItem(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, crossingId)), true));
+        TRAFFIC_LIGHT = Registry.register(BuiltInRegistries.ITEM, lightId, new dev.ut.infra.RoadsideItem(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, lightId)), false));
         // Item 14: until now the blocks and the key existed but appeared
         // in no creative tab, so they could only be obtained via /give.
         // They now live in a dedicated UT creative tab.
@@ -102,6 +109,8 @@ public final class UtBlocks {
                             entries.accept(CHARGER_BLOCK);
                             entries.accept(VEHICLE_KEY);
                             entries.accept(TRACK_TOOL);
+                            entries.accept(LEVEL_CROSSING);
+                            entries.accept(TRAFFIC_LIGHT);
                             // Improvement session 2, team C: the smartphone
                             // joins the same tab. The lambda runs lazily
                             // (when the creative inventory is built), after

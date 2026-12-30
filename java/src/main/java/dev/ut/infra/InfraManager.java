@@ -340,6 +340,52 @@ public final class InfraManager {
         return linesVersion;
     }
 
+    // -- What the roadside asks -------------------------------------------
+
+    void changed() {
+        dirty();
+    }
+
+    boolean knows(String lineId) {
+        return linesByRouteId.containsKey(lineId);
+    }
+
+    /** The place on a line, in the world, or null when the line is not there. */
+    Vec3 placeOn(String lineId, double arc) {
+        LineOps line = linesByRouteId.get(lineId);
+        return line == null || !line.inUse() || arc > line.route.length() + 1 ? null : line.toWorld(line.route.positionAt(arc));
+    }
+
+    float yawOn(String lineId, double arc) {
+        return linesByRouteId.get(lineId).route.yawAt(arc);
+    }
+
+    /** A train as a crossing sees it: from where to where it stands, and which way it goes, if it goes. */
+    record Body(double lo, double hi, int dir, double speed, boolean leaving) {
+        /** Whether the crossing at {@code arc} has to be closed for it. */
+        boolean comes(double arc) {
+            if (arc > lo - 3 && arc < hi + 3) return true;
+            double ahead = dir > 0 ? arc - hi : lo - arc;
+            return ahead > 0 && (leaving ? ahead < 45 : speed > 0.3 && ahead < Math.max(28, speed * 8));
+        }
+    }
+
+    List<Body> bodies(String lineId) {
+        LineOps line = linesByRouteId.get(lineId);
+        List<Body> out = new ArrayList<>();
+        for (Span s : spansFor(line)) {
+            if (s.foreign()) continue;
+            VehicleState head = VehicleManager.INSTANCE.get(s.headUuid());
+            Auto a = s.auto();
+            int dir = s.dir();
+            boolean leaving = a != null && a.dwelling && !a.yielding && !a.departHeld && a.dwellTicks < 70;
+            // At the end of the line the train leaves the way it came.
+            if (leaving && (a.targetStop + dir < 0 || a.targetStop + dir >= line.route.stops().size())) dir = -dir;
+            out.add(new Body(s.lo(), s.hi(), dir, head == null ? 0 : Math.abs(head.speed), leaving));
+        }
+        return out;
+    }
+
     /** Changes whenever the players have to be sent the tracks again. */
     public String tracksState() {
         StringBuilder sb = new StringBuilder().append(linesVersion).append(builtInPlaced() ? anchor.toString() : "");
@@ -764,6 +810,7 @@ public final class InfraManager {
             if (line.own != null) linesByRouteId.remove(line.route.id());
         }
         lines.removeIf(line -> line.own != null);
+        Roadside.INSTANCE.clear();
         linesVersion++;
         anchor = new Vec3(0, 64, 0);
         anchorSet = false;
@@ -930,6 +977,7 @@ public final class InfraManager {
             stepAutopilots(line, server);
             line.lastAspects = computeAspects(line);
         }
+        Roadside.INSTANCE.tick(server.overworld().getGameTime());
         if (server.getTickCount() % 10 == 0) {
             broadcast(server);
         }
@@ -1882,7 +1930,8 @@ public final class InfraManager {
             doors.add(new InfraSyncPayload.PlatformDoorEntry(
                     dg.x(), dg.y(), dg.z(), dg.yaw(), doorOpen[dg.lineIndex()][dg.stopIndex()]));
         }
-        InfraSyncPayload payload = new InfraSyncPayload(signals, boards, doors);
+        InfraSyncPayload payload = new InfraSyncPayload(signals, boards, doors,
+                Roadside.INSTANCE.crossingEntries(), Roadside.INSTANCE.lightEntries());
         // Session 3 (Team U): deliver only what changed, per session —
         // an unchanged payload is not re-sent to a player whose current
         // session already received it.
@@ -2225,6 +2274,7 @@ public final class InfraManager {
         ListTag own = new ListTag();
         for (OwnLine line : ownLines()) own.add(line.toNbt());
         nbt.put("ownLines", own);
+        Roadside.INSTANCE.save(nbt);
         nbt.putBoolean("anchorSet", anchorSet);
         nbt.putDouble("anchorX", anchor.x);
         nbt.putDouble("anchorY", anchor.y);
@@ -2276,6 +2326,7 @@ public final class InfraManager {
             OwnLine line = OwnLine.fromNbt(own.getCompoundOrEmpty(i));
             if (line != null) putLine(line);
         }
+        Roadside.INSTANCE.load(nbt);
         ListTag list = nbt.getListOrEmpty("autopilots");
         for (int i = 0; i < list.size(); i++) {
             CompoundTag c = list.getCompoundOrEmpty(i);

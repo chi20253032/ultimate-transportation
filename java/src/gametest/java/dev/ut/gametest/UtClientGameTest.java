@@ -38,7 +38,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
 
     /** Lays a line over flat land and a dip, runs a train of four on it, and watches it for a while. */
     private static void ownLine(ClientGameTestContext context, TestSingleplayerContext world) {
-        context.runOnClient(client -> client.options.hideGui = true);
+        context.runOnClient(client -> client.gui.hud.toggle());
         run(world, "tp @s 0 -40 200 0 60");
         context.waitTicks(20);
         world.getServer().runOnServer(server -> {
@@ -126,7 +126,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
     }
 
     private static void screens(ClientGameTestContext context, TestSingleplayerContext world) {
-        context.runOnClient(client -> client.options.hideGui = false);
+        context.runOnClient(client -> client.gui.hud.toggle());
         context.getInput().pressKey(options -> options.keyInventory);
         context.waitTicks(5);
         context.takeScreenshot("inventory");

@@ -324,7 +324,11 @@ public class RemoteDriveManager {
                 if (remaining < 10.0) targetSpeed = Math.min(targetSpeed, 3.0);
                 if (remaining < 4.0) targetSpeed = Math.min(targetSpeed, 1.3);
                 if (Math.abs(err) > 25.0) targetSpeed = Math.min(targetSpeed, 3.5);
-                if (v.speed < targetSpeed) {
+                targetSpeed = Math.min(targetSpeed, dev.ut.infra.Roadside.INSTANCE.limit(v, def));
+                if (targetSpeed < 0.05) {
+                    v.throttle = 0.0;
+                    v.brake = 1.0;
+                } else if (v.speed < targetSpeed) {
                     v.throttle = 0.75;
                     v.brake = 0.0;
                 } else if (v.speed > targetSpeed + 1.0) {
