@@ -80,6 +80,8 @@ final class TwoPlayers {
                 return seat != null && seat == 1;
             }));
             context.takeScreenshot("two_players_host");
+            server.runOnServer(s -> List.copyOf(VehicleManager.INSTANCE.all()).stream()
+                    .filter(v -> !v.definitionId.equals("ut:city_car")).forEach(v -> VehicleManager.INSTANCE.remove(v.uuid)));
             await(context, "the guest has seen enough", 120, () -> server.computeOnServer(s -> s.getPlayerList().getPlayers().size() == 1));
         }
     }
@@ -107,8 +109,9 @@ final class TwoPlayers {
         connect(context, 60);
         await(context, "the guest is in the car again", 40, () -> seen(context) != null && seen(context).riders().size() == 2);
         // A vehicle that is taken away goes away here too, though only changes are sent.
-        context.waitTicks(40);
+        await(context, "the train is gone for the guest too", 30, () -> context.computeOnClient(client -> ClientVehicleStore.INSTANCE.all().size()) == 1);
         leave(context);
+        context.setScreen(TitleScreen::new);
     }
 
     private static VehicleSyncPayload.Entry seen(ClientGameTestContext context) {

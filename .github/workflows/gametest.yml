@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: gametest-${{ github.sha }}
+  group: gametest-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,9 +41,6 @@ jobs:
           name: pictures
           path: java/build/run/clientGameTest/screenshots
           if-no-files-found: warn
-      - name: Pictures for the log
-        if: always() && github.ref != 'refs/heads/main'
-        run: "[ ! -f ../.github/tmp/shots.py ] || python3 ../.github/tmp/shots.py build/run/clientGameTest"
 
   two:
     name: Two people on a server
@@ -83,7 +80,3 @@ jobs:
             java/build/run/clientGameTest/screenshots
             guest/build/run/clientGameTest/screenshots
           if-no-files-found: warn
-      - name: Pictures for the log
-        if: always() && github.ref != 'refs/heads/main'
-        run: |
-          [ ! -f .github/tmp/shots.py ] || for d in java guest; do python3 .github/tmp/shots.py $d/build/run/clientGameTest; done
