@@ -371,7 +371,10 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "tp @s 400.5 -60 300.5 0 35");
         for (String item : List.of("city_car", "city_bus", "helicopter", "ferry", "commuter_train", "shinkansen", "panorama_express", "maglev", "tram")) run(world, "give @s ultimate_transportation:" + item);
         context.waitTicks(20);
+        context.runOnClient(client -> client.gui.hud.toggle());
+        context.waitTicks(3);
         context.takeScreenshot("items_hotbar");
+        context.runOnClient(client -> client.gui.hud.toggle());
         String put = use(world, 0);
         context.waitTicks(20);
         run(world, "tp @s 404.5 -60 298.5 facing 400.5 -59 303");
