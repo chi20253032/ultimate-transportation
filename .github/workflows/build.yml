@@ -17,8 +17,8 @@ jobs:
         with: {gradle-version: "9.2.1"}
       - run: |
           gradle --no-daemon --console=plain tasks --all | grep -i migrat || true
-          gradle --no-daemon --console=plain migrateMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --input src/main/java --output src/main/java
-          gradle --no-daemon --console=plain migrateClientMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --input src/client/java --output src/client/java
-          git status --short | head -5
-          tar czf /tmp/o.tgz src/main/java src/client/java
+          gradle --no-daemon --console=plain migrateMappings --mappings "net.minecraft:mappings:1.21.11"
+          gradle --no-daemon --console=plain migrateClientMappings --mappings "net.minecraft:mappings:1.21.11"
+          find . -name remapped* | head; find remapped* -maxdepth 3 | head -20
+          tar czf /tmp/o.tgz remapped*
           echo "=====BEGIN"; base64 -w 3000 /tmp/o.tgz; echo "=====END"
