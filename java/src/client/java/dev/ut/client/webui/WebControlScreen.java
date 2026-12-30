@@ -1,13 +1,13 @@
 package dev.ut.client.webui;
 
 import com.google.gson.JsonObject;
+import dev.ut.client.ClientVehicleStore;
 import dev.ut.client.screen.VehicleControlScreen;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
-
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -27,7 +27,7 @@ public class WebControlScreen extends WebScreen {
 
     public WebControlScreen(UUID vehicleUuid,
                             Supplier<VehicleSyncPayload.Entry> stateSupplier) {
-        super(Text.literal("ULTIMATE TRANSPORTATION — Control"), "control.html");
+        super(Component.literal("ULTIMATE TRANSPORTATION — Control"), "control.html");
         this.vehicleUuid = vehicleUuid;
         this.stateSupplier = stateSupplier;
     }
@@ -87,6 +87,7 @@ public class WebControlScreen extends WebScreen {
             }
             case "doors" -> send(true, false);
             case "lights" -> send(false, true);
+            case "paint" -> dev.ut.client.screen.VehicleControlScreen.nextPaint(ClientVehicleStore.INSTANCE.get(vehicleUuid));
             default -> {
             }
         }
@@ -94,7 +95,7 @@ public class WebControlScreen extends WebScreen {
 
     private void send(boolean toggleDoors, boolean toggleLights) {
         ClientPlayNetworking.send(new VehicleInputPayload(
-                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f));
+                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f, 0f));
         if (brake > 0) brake = 0; // one-shot brake pulse, as in the vanilla screen
     }
 }

@@ -9,12 +9,11 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.command.DefaultPermissions;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -57,14 +56,14 @@ public final class PhoneService {
     // Data for the phone screen
     // ------------------------------------------------------------------
 
-    public static PhoneDataPayload buildData(MinecraftServer server, ServerPlayerEntity player) {
+    public static PhoneDataPayload buildData(MinecraftServer server, ServerPlayer player) {
         List<PhoneDataPayload.VehicleEntry> vehicles = new ArrayList<>();
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"road".equals(def.category())) continue;
             if (TaxiService.TAXI_DEF.equals(v.definitionId)) continue; // taxis are public
             if (!UtBlocks.hasKey(player, v.uuid)) continue;
-            int dist = (int) Math.round(v.position.distanceTo(player.getEntityPos()));
+            int dist = (int) Math.round(v.position.distanceTo(player.position()));
             boolean busy = RoadDriveManager.INSTANCE.isDriving(v.uuid)
                     || RemoteDriveManager.INSTANCE.isActive(v.uuid)
                     || !v.riders.isEmpty();
@@ -84,7 +83,7 @@ public final class PhoneService {
         String taxiChosen = "";
         RoadDriveManager.Destination chosen = TaxiService.INSTANCE.chosenFor(player);
         if (chosen != null) taxiChosen = chosen.label();
-        VehicleState taxi = TaxiService.INSTANCE.sessionTaxi(player.getUuid());
+        VehicleState taxi = TaxiService.INSTANCE.sessionTaxi(player.getUUID());
         List<RoadDriveManager.Destination> dests =
                 TaxiService.INSTANCE.destinationsFor(server, player);
         for (int i = 0; i < dests.size() && i < MAX_TAXI_DESTINATIONS; i++) {
@@ -99,14 +98,14 @@ public final class PhoneService {
         return new PhoneDataPayload(
                 TaxiService.INSTANCE.statusFor(player),
                 vehicles,
-                NotifyLog.list(player.getUuid(), MAX_NOTICES),
+                NotifyLog.list(player.getUUID(), MAX_NOTICES),
                 taxiDests,
                 taxiChosen,
                 // session5-sns: the SNS timeline for this player.
                 SnsService.buildEntries(player));
     }
 
-    public static void sendData(MinecraftServer server, ServerPlayerEntity player) {
+    public static void sendData(MinecraftServer server, ServerPlayer player) {
         // Chat data goes first: the client pairs the two payloads, and
         // the phone data payload is what (re)opens the screen, so the
         // chat half must already be fresh when it lands.
@@ -120,19 +119,19 @@ public final class PhoneService {
 
     /** The messaging half of the phone data for one player. */
     public static PhoneChatDataPayload buildChatData(MinecraftServer server,
-                                                     ServerPlayerEntity player) {
+                                                     ServerPlayer player) {
         // Keep the name directory current for everyone online, so
         // conversation partners can be named (and reached) later.
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            MessageStore.notePlayer(p.getUuid(), p.getName().getString());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            MessageStore.notePlayer(p.getUUID(), p.getName().getString());
         }
-        UUID me = player.getUuid();
+        UUID me = player.getUUID();
 
         List<PhoneChatDataPayload.PlayerEntry> players = new ArrayList<>();
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            if (p.getUuid().equals(me)) continue;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.getUUID().equals(me)) continue;
             players.add(new PhoneChatDataPayload.PlayerEntry(
-                    p.getUuid().toString(), p.getName().getString()));
+                    p.getUUID().toString(), p.getName().getString()));
         }
         players.sort(Comparator.comparing(PhoneChatDataPayload.PlayerEntry::name));
 
@@ -160,40 +159,40 @@ public final class PhoneService {
     }
 
     /** Open (or close, on an empty/invalid target) a conversation. */
-    private static void openThread(MinecraftServer server, ServerPlayerEntity player,
+    private static void openThread(MinecraftServer server, ServerPlayer player,
                                    String uuidStr) {
         UUID partner = parseUuid(uuidStr);
-        if (partner == null || partner.equals(player.getUuid())
+        if (partner == null || partner.equals(player.getUUID())
                 || !MessageStore.isKnown(partner)) {
-            MessageStore.setOpenThread(player.getUuid(), null);
+            MessageStore.setOpenThread(player.getUUID(), null);
             return;
         }
-        MessageStore.setOpenThread(player.getUuid(), partner);
-        MessageStore.markRead(player.getUuid(), partner);
+        MessageStore.setOpenThread(player.getUUID(), partner);
+        MessageStore.markRead(player.getUUID(), partner);
     }
 
     /** Validate and store one outgoing message, then notify the peer. */
-    private static void sendMessage(MinecraftServer server, ServerPlayerEntity player,
+    private static void sendMessage(MinecraftServer server, ServerPlayer player,
                                     String uuidStr, String text) {
         UUID partner = parseUuid(uuidStr);
         if (partner == null || !MessageStore.isKnown(partner)) {
-            player.sendMessage(Text.literal("送信できません（相手が見つかりません）。"), false);
+            player.sendSystemMessage(Component.literal("送信できません（相手が見つかりません）。"));
             return;
         }
-        ServerPlayerEntity recipient = server.getPlayerManager().getPlayer(partner);
+        ServerPlayer recipient = server.getPlayerList().getPlayer(partner);
         String partnerName = recipient != null
                 ? recipient.getName().getString()
                 : MessageStore.nameOf(partner, "プレイヤー");
         MessageStore.StoredMessage stored = MessageStore.send(
-                player.getUuid(), player.getName().getString(),
+                player.getUUID(), player.getName().getString(),
                 partner, partnerName, text);
         if (stored == null) {
-            player.sendMessage(Text.literal("送信できません（メッセージが空です）。"), false);
+            player.sendSystemMessage(Component.literal("送信できません（メッセージが空です）。"));
             return;
         }
         // Sending implies the sender is looking at this conversation.
-        MessageStore.setOpenThread(player.getUuid(), partner);
-        MessageStore.markRead(player.getUuid(), partner);
+        MessageStore.setOpenThread(player.getUUID(), partner);
+        MessageStore.markRead(player.getUUID(), partner);
         // Notify the recipient: a history entry in their お知らせ tab
         // (kept even while offline), a quiet chat line, and a fresh
         // phone payload so an open phone shows the unread badge / the
@@ -201,7 +200,7 @@ public final class PhoneService {
         String notice = player.getName().getString() + " さんからメッセージが届きました";
         NotifyLog.push(partner, notice);
         if (recipient != null) {
-            recipient.sendMessage(Text.literal("【スマホ】" + notice), false);
+            recipient.sendSystemMessage(Component.literal("【スマホ】" + notice));
             sendData(server, recipient);
         }
     }
@@ -223,7 +222,7 @@ public final class PhoneService {
     // Actions from the phone screen
     // ------------------------------------------------------------------
 
-    public static void handleAction(MinecraftServer server, ServerPlayerEntity player,
+    public static void handleAction(MinecraftServer server, ServerPlayer player,
                                     PhoneActionPayload payload) {
         switch (payload.action()) {
             case "refresh" -> {
@@ -234,7 +233,7 @@ public final class PhoneService {
             }
             case "call_taxi" -> {
                 String msg = TaxiService.INSTANCE.callTaxi(server, player);
-                player.sendMessage(Text.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "taxi_dest" -> {
                 // The target string carries the destination index.
@@ -245,18 +244,18 @@ public final class PhoneService {
                     index = -1;
                 }
                 String msg = TaxiService.INSTANCE.chooseDestination(player, index);
-                player.sendMessage(Text.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "taxi_coord" -> {
                 // X travels in the uuid field, Z in the text field
                 // (the phone payload's two free strings).
                 String msg = TaxiService.INSTANCE.setCoordinateDestination(
                         server, player, payload.vehicleUuid(), payload.text());
-                player.sendMessage(Text.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "cancel_taxi" -> {
                 String msg = TaxiService.INSTANCE.cancelTaxi(server, player);
-                player.sendMessage(Text.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "summon" -> summon(server, player, payload.vehicleUuid());
             case "toggle_lock" -> toggleLock(server, player, payload.vehicleUuid());
@@ -280,63 +279,63 @@ public final class PhoneService {
         sendData(server, player);
     }
 
-    private static void summon(MinecraftServer server, ServerPlayerEntity player, String uuidStr) {
+    private static void summon(MinecraftServer server, ServerPlayer player, String uuidStr) {
         VehicleState v = keyedRoadVehicle(player, uuidStr);
         if (v == null) {
-            player.sendMessage(Text.literal("呼び寄せできません（対象車両が見つからないか、鍵がありません）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（対象車両が見つからないか、鍵がありません）。"));
             return;
         }
         if (!v.riders.isEmpty()) {
-            player.sendMessage(Text.literal("呼び寄せできません（誰かが乗車中です）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（誰かが乗車中です）。"));
             return;
         }
         if (RoadDriveManager.INSTANCE.isDriving(v.uuid)
                 || RemoteDriveManager.INSTANCE.isActive(v.uuid)) {
-            player.sendMessage(Text.literal("その車両はすでに移動中です。"), false);
+            player.sendSystemMessage(Component.literal("その車両はすでに移動中です。"));
             return;
         }
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         if (def != null && "battery".equals(def.powerType()) && v.energy <= 0.0) {
-            player.sendMessage(Text.literal("呼び寄せできません（バッテリー切れです）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（バッテリー切れです）。"));
             return;
         }
         final VehicleState target = v;
         final String label = shortName(v.definitionId);
         RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
-                "呼び寄せ地点", player.getEntityPos(), false, false);
-        String result = RemoteDriveManager.INSTANCE.start(server, v, dest, player.getUuid(),
+                "呼び寄せ地点", player.position(), false, false);
+        String result = RemoteDriveManager.INSTANCE.start(server, v, dest, player.getUUID(),
                 (success, message) -> {
-                    ServerPlayerEntity owner = server.getPlayerManager().getPlayer(player.getUuid());
+                    ServerPlayer owner = server.getPlayerList().getPlayer(player.getUUID());
                     String msg = success
                             ? "車両が到着しました: " + label
                             : "車両の呼び寄せが終了しました: " + label + "（" + message + "）";
-                    NotifyLog.push(player.getUuid(), msg);
+                    NotifyLog.push(player.getUUID(), msg);
                     if (owner != null) {
-                        owner.sendMessage(Text.literal(msg), false);
+                        owner.sendSystemMessage(Component.literal(msg));
                         sendData(server, owner);
                     }
                 });
         if ("出発しました".equals(result)) {
             String msg = "車両の呼び寄せを開始しました: " + label;
-            NotifyLog.push(player.getUuid(), msg);
-            player.sendMessage(Text.literal(msg), false);
+            NotifyLog.push(player.getUUID(), msg);
+            player.sendSystemMessage(Component.literal(msg));
         } else {
             String msg = "呼び寄せできません: " + label + " — " + result;
-            NotifyLog.push(player.getUuid(), msg);
-            player.sendMessage(Text.literal(msg), false);
+            NotifyLog.push(player.getUUID(), msg);
+            player.sendSystemMessage(Component.literal(msg));
         }
     }
 
-    private static void toggleLock(MinecraftServer server, ServerPlayerEntity player, String uuidStr) {
+    private static void toggleLock(MinecraftServer server, ServerPlayer player, String uuidStr) {
         VehicleState v = keyedRoadVehicle(player, uuidStr);
         if (v == null) {
-            player.sendMessage(Text.literal("操作できません（対象車両が見つからないか、鍵がありません）。"), false);
+            player.sendSystemMessage(Component.literal("操作できません（対象車両が見つからないか、鍵がありません）。"));
             return;
         }
         v.locked = !v.locked;
         String msg = (v.locked ? "施錠しました: " : "解錠しました: ") + shortName(v.definitionId);
-        NotifyLog.push(player.getUuid(), msg);
-        player.sendMessage(Text.literal(msg), false);
+        NotifyLog.push(player.getUUID(), msg);
+        player.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -345,12 +344,12 @@ public final class PhoneService {
     // ------------------------------------------------------------------
 
     /** Permission level 2 (gamemaster) or above, via the 1.21.11 permission API. */
-    public static boolean isAdmin(ServerPlayerEntity player) {
-        return player.getPermissions().hasPermission(DefaultPermissions.GAMEMASTERS);
+    public static boolean isAdmin(ServerPlayer player) {
+        return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
     }
 
     public static AdminDataPayload buildAdminData(MinecraftServer server,
-                                                  ServerPlayerEntity player) {
+                                                  ServerPlayer player) {
         if (!isAdmin(player)) {
             return new AdminDataPayload(false, List.of(), List.of());
         }
@@ -372,7 +371,7 @@ public final class PhoneService {
             String state;
             if (!v.riders.isEmpty()) {
                 UUID driver = v.riders.keySet().iterator().next();
-                ServerPlayerEntity dp = server.getPlayerManager().getPlayer(driver);
+                ServerPlayer dp = server.getPlayerList().getPlayer(driver);
                 state = "乗車中（" + (dp != null ? dp.getName().getString() : "プレイヤー")
                         + "、" + v.riders.size() + "名）";
             } else if (autopilot) {
@@ -397,7 +396,7 @@ public final class PhoneService {
                 + " / 構造物ブロック " + InfraManager.INSTANCE.totalBlocks()
                 + " / 総延長 " + Math.round(InfraManager.INSTANCE.totalLength()) + " m");
         summary.add("オンラインプレイヤー: "
-                + server.getPlayerManager().getPlayerList().size() + " 名");
+                + server.getPlayerList().getPlayers().size() + " 名");
         return new AdminDataPayload(true, summary, entries);
     }
 
@@ -411,22 +410,22 @@ public final class PhoneService {
         };
     }
 
-    public static void sendAdminData(MinecraftServer server, ServerPlayerEntity player) {
+    public static void sendAdminData(MinecraftServer server, ServerPlayer player) {
         ServerPlayNetworking.send(player, buildAdminData(server, player));
     }
 
     /** One admin operation from the phone's 管理 app; OP-only, re-validated here. */
-    private static void adminOp(MinecraftServer server, ServerPlayerEntity player,
+    private static void adminOp(MinecraftServer server, ServerPlayer player,
                                 String action, String uuidStr) {
         if (!isAdmin(player)) {
-            player.sendMessage(Text.literal("管理機能にはOP権限（権限レベル2以上）が必要です。"), false);
+            player.sendSystemMessage(Component.literal("管理機能にはOP権限（権限レベル2以上）が必要です。"));
             sendAdminData(server, player);
             return;
         }
         UUID uuid = parseUuid(uuidStr);
         VehicleState v = uuid != null ? VehicleManager.INSTANCE.get(uuid) : null;
         if (v == null) {
-            player.sendMessage(Text.literal("対象車両が見つかりません。"), false);
+            player.sendSystemMessage(Component.literal("対象車両が見つかりません。"));
             sendAdminData(server, player);
             return;
         }
@@ -457,14 +456,14 @@ public final class PhoneService {
             default -> "";
         };
         if (!msg.isEmpty()) {
-            NotifyLog.push(player.getUuid(), "【管理】" + msg);
-            player.sendMessage(Text.literal(msg), false);
+            NotifyLog.push(player.getUUID(), "【管理】" + msg);
+            player.sendSystemMessage(Component.literal(msg));
         }
         sendAdminData(server, player);
     }
 
     /** The road vehicle named by uuid, but only if the player holds its key. */
-    private static VehicleState keyedRoadVehicle(ServerPlayerEntity player, String uuidStr) {
+    private static VehicleState keyedRoadVehicle(ServerPlayer player, String uuidStr) {
         UUID uuid;
         try {
             uuid = UUID.fromString(uuidStr);
@@ -487,7 +486,7 @@ public final class PhoneService {
     private static final class DriveWatch {
         final UUID vehicleUuid;
         final String label;
-        Vec3d target;
+        Vec3 target;
 
         DriveWatch(UUID vehicleUuid, String label) {
             this.vehicleUuid = vehicleUuid;
@@ -509,10 +508,10 @@ public final class PhoneService {
      * logged immediately; successful starts lend their destination
      * label to the arrival watch.
      */
-    public static void recordDriveStart(ServerPlayerEntity player, String startMessage) {
+    public static void recordDriveStart(ServerPlayer player, String startMessage) {
         if (startMessage == null) return;
         if (startMessage.startsWith("自動運転を開始できません")) {
-            NotifyLog.push(player.getUuid(), startMessage);
+            NotifyLog.push(player.getUUID(), startMessage);
             return;
         }
         String prefix = "自動運転を開始しました: ";
@@ -520,8 +519,8 @@ public final class PhoneService {
             String label = startMessage.substring(prefix.length());
             int cut = label.indexOf('（');
             if (cut >= 0) label = label.substring(0, cut);
-            pendingLabels.put(player.getUuid(), label);
-            NotifyLog.push(player.getUuid(), "自動運転を開始しました: " + label);
+            pendingLabels.put(player.getUUID(), label);
+            NotifyLog.push(player.getUUID(), "自動運転を開始しました: " + label);
         }
     }
 
@@ -536,8 +535,8 @@ public final class PhoneService {
     }
 
     private static void watchDrives(MinecraftServer server) {
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            UUID me = player.getUuid();
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            UUID me = player.getUUID();
             VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(me);
             boolean driving = ridden != null
                     && RoadDriveManager.INSTANCE.isDriving(ridden.uuid);
@@ -548,7 +547,7 @@ public final class PhoneService {
                             pendingLabels.getOrDefault(me, "目的地"));
                     driveWatches.put(me, watch);
                 }
-                List<Vec3d> route = RoadDriveManager.INSTANCE.activeRoutePoints(ridden.uuid);
+                List<Vec3> route = RoadDriveManager.INSTANCE.activeRoutePoints(ridden.uuid);
                 if (!route.isEmpty()) watch.target = route.get(route.size() - 1);
             } else if (watch != null) {
                 driveWatches.remove(me);
@@ -582,10 +581,10 @@ public final class PhoneService {
                 // The charge was observed rising and has reached full.
                 chargeAnnounced.put(v.uuid, true);
                 String msg = "充電が完了しました: " + shortName(v.definitionId);
-                for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                     if (UtBlocks.hasKey(p, v.uuid)) {
-                        NotifyLog.push(p.getUuid(), msg);
-                        p.sendMessage(Text.literal(msg), false);
+                        NotifyLog.push(p.getUUID(), msg);
+                        p.sendSystemMessage(Component.literal(msg));
                     }
                 }
             }

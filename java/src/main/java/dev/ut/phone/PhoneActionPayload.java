@@ -1,10 +1,10 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client -> server: one smartphone action (improvement session 2,
@@ -51,18 +51,18 @@ import net.minecraft.network.packet.CustomPayload;
  * the vehicle actions, a player uuid for the messaging actions.
  */
 public record PhoneActionPayload(String action, String vehicleUuid, String text)
-        implements CustomPayload {
-    public static final Id<PhoneActionPayload> ID =
-            new Id<>(UltimateTransportation.id("phone_action"));
+        implements CustomPacketPayload {
+    public static final Type<PhoneActionPayload> ID =
+            new Type<>(UltimateTransportation.id("phone_action"));
 
-    public static final PacketCodec<RegistryByteBuf, PhoneActionPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.STRING, PhoneActionPayload::action,
-            PacketCodecs.STRING, PhoneActionPayload::vehicleUuid,
-            PacketCodecs.STRING, PhoneActionPayload::text,
+    public static final StreamCodec<RegistryFriendlyByteBuf, PhoneActionPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, PhoneActionPayload::action,
+            ByteBufCodecs.STRING_UTF8, PhoneActionPayload::vehicleUuid,
+            ByteBufCodecs.STRING_UTF8, PhoneActionPayload::text,
             PhoneActionPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

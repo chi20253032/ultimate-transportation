@@ -1,10 +1,10 @@
 package dev.ut.network;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client -> server one-shot vehicle actions (improvement session).
@@ -54,7 +54,7 @@ import net.minecraft.network.packet.CustomPayload;
  *                   against (automatic recovery also runs server-side;
  *                   this is the manual trigger).
  */
-public record VehicleActionPayload(int action, String vehicleUuid, int seat) implements CustomPayload {
+public record VehicleActionPayload(int action, String vehicleUuid, int seat) implements CustomPacketPayload {
     public static final int ACTION_BOARD = 0;
     public static final int ACTION_STOP_AUTOPILOT = 1;
     public static final int ACTION_TOGGLE_STAND = 2;
@@ -64,16 +64,16 @@ public record VehicleActionPayload(int action, String vehicleUuid, int seat) imp
     public static final int ACTION_DOOR_CLICK = 6;
     public static final int ACTION_UNSTUCK = 7;
 
-    public static final Id<VehicleActionPayload> ID = new Id<>(UltimateTransportation.id("vehicle_action"));
+    public static final Type<VehicleActionPayload> ID = new Type<>(UltimateTransportation.id("vehicle_action"));
 
-    public static final PacketCodec<RegistryByteBuf, VehicleActionPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.INTEGER, VehicleActionPayload::action,
-            PacketCodecs.STRING, VehicleActionPayload::vehicleUuid,
-            PacketCodecs.INTEGER, VehicleActionPayload::seat,
+    public static final StreamCodec<RegistryFriendlyByteBuf, VehicleActionPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.INT, VehicleActionPayload::action,
+            ByteBufCodecs.STRING_UTF8, VehicleActionPayload::vehicleUuid,
+            ByteBufCodecs.INT, VehicleActionPayload::seat,
             VehicleActionPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

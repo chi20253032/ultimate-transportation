@@ -7,8 +7,8 @@ import dev.ut.network.DestinationListPayload;
 import dev.ut.phone.NaviDataPayload;
 import dev.ut.phone.NaviRequestPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 /**
  * The car navigation as a web page (improvement session 3, team N;
@@ -26,7 +26,7 @@ import net.minecraft.text.Text;
  */
 public class WebNaviScreen extends WebScreen {
     public WebNaviScreen() {
-        super(Text.literal("カーナビ"), "navi-facet.html");
+        super(Component.literal("カーナビ"), "navi-facet.html");
     }
 
     @Override

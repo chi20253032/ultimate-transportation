@@ -8,11 +8,11 @@ import dev.ut.client.render.fsr.FgRuntime;
 import dev.ut.client.render.fsr.FsrRuntime;
 import dev.ut.client.webui.WebUi;
 import dev.ut.vehicle.TpModeSettings;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
 
 // session5-settings
 /**
@@ -51,17 +51,17 @@ public class UtSettingsScreen extends Screen {
 
     private final Screen parent;
 
-    private ButtonWidget enhancedBtn;
-    private ButtonWidget shadowsBtn;
-    private ButtonWidget poolsBtn;
-    private ButtonWidget glassBtn;
-    private ButtonWidget qualityBtn;
-    private ButtonWidget fsrBtn;
-    private ButtonWidget fgBtn;
-    private ButtonWidget rtBtn;
-    private ButtonWidget rtScaleBtn;
-    private ButtonWidget oreBtn;
-    private ButtonWidget tpBtn;
+    private Button enhancedBtn;
+    private Button shadowsBtn;
+    private Button poolsBtn;
+    private Button glassBtn;
+    private Button qualityBtn;
+    private Button fsrBtn;
+    private Button fgBtn;
+    private Button rtBtn;
+    private Button rtScaleBtn;
+    private Button oreBtn;
+    private Button tpBtn;
 
     private int statusY;
     private int section2Y;
@@ -71,18 +71,18 @@ public class UtSettingsScreen extends Screen {
     private static boolean tpMirror;
 
     public UtSettingsScreen(Screen parent) {
-        super(Text.literal("ULTIMATE TRANSPORTATION 設定"));
+        super(Component.literal("ULTIMATE TRANSPORTATION 設定"));
         this.parent = parent;
     }
 
     @Override
     protected void init() {
         super.init();
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         // Re-sync the teleport-mode mirror from the real state when
         // it is directly readable (single-player = same JVM).
-        if (client != null && client.player != null && client.isInSingleplayer()) {
-            tpMirror = TpModeSettings.isEnabled(client.player.getUuid());
+        if (client != null && client.player != null && client.isLocalServer()) {
+            tpMirror = TpModeSettings.isEnabled(client.player.getUUID());
         }
         int cx = this.width / 2;
         int x0 = cx - CONTENT_W / 2;
@@ -99,54 +99,54 @@ public class UtSettingsScreen extends Screen {
         int statusBlock = compact ? 23 : 36;
         int sectionGap = compact ? 11 : 14;
 
-        enhancedBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        enhancedBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setEnhanced(!GfxSettings.enhanced()); refreshLabels(); })
-                .dimensions(x0, y, HALF_W, ROW_H).build());
-        shadowsBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+                .bounds(x0, y, HALF_W, ROW_H).build());
+        shadowsBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setShadows(!GfxSettings.shadows()); refreshLabels(); })
-                .dimensions(x1, y, HALF_W, ROW_H).build());
+                .bounds(x1, y, HALF_W, ROW_H).build());
         y += pitch;
-        poolsBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        poolsBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setPools(!GfxSettings.pools()); refreshLabels(); })
-                .dimensions(x0, y, HALF_W, ROW_H).build());
-        glassBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+                .bounds(x0, y, HALF_W, ROW_H).build());
+        glassBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setGlass(!GfxSettings.glass()); refreshLabels(); })
-                .dimensions(x1, y, HALF_W, ROW_H).build());
+                .bounds(x1, y, HALF_W, ROW_H).build());
         y += pitch;
-        qualityBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        qualityBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setQuality((GfxSettings.quality() + 1) % 3); refreshLabels(); })
-                .dimensions(x0, y, CONTENT_W, ROW_H).build());
+                .bounds(x0, y, CONTENT_W, ROW_H).build());
         y += pitch;
-        fsrBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        fsrBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setFsrPreset((GfxSettings.fsrPreset() + 1) % 5); refreshLabels(); })
-                .dimensions(x0, y, CONTENT_W, ROW_H).build());
+                .bounds(x0, y, CONTENT_W, ROW_H).build());
         y += pitch;
-        fgBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        fgBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setFgMode((GfxSettings.fgMode() + 1) % 3); refreshLabels(); })
-                .dimensions(x0, y, CONTENT_W, ROW_H).build());
+                .bounds(x0, y, CONTENT_W, ROW_H).build());
         y += pitch;
-        rtBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        rtBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setRtRequested(!GfxSettings.rtRequestedRaw()); refreshLabels(); })
-                .dimensions(x0, y, HALF_W, ROW_H).build());
-        rtScaleBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+                .bounds(x0, y, HALF_W, ROW_H).build());
+        rtScaleBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { cycleRtScale(); refreshLabels(); })
-                .dimensions(x1, y, HALF_W, ROW_H).build());
+                .bounds(x1, y, HALF_W, ROW_H).build());
         y += statusGap;
         statusY = y;
         y += statusBlock;
         section2Y = y;
         y += sectionGap;
-        oreBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+        oreBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { OreUi.setEnabled(!OreUi.enabled()); refreshLabels(); })
-                .dimensions(x0, y, HALF_W, ROW_H).build());
-        tpBtn = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+                .bounds(x0, y, HALF_W, ROW_H).build());
+        tpBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> toggleTpMode())
-                .dimensions(x1, y, HALF_W, ROW_H).build());
+                .bounds(x1, y, HALF_W, ROW_H).build());
         y += pitch + 2;
         webY = y;
-        addDrawableChild(ButtonWidget.builder(Text.literal("閉じる"),
-                        b -> close())
-                .dimensions(compact ? this.width - 66 : cx - 70, compact ? 6 : this.height - 26, compact ? 60 : 140, compact ? 18 : ROW_H).build());
+        addRenderableWidget(Button.builder(Component.literal("閉じる"),
+                        b -> onClose())
+                .bounds(compact ? this.width - 66 : cx - 70, compact ? 6 : this.height - 26, compact ? 60 : 140, compact ? 18 : ROW_H).build());
         refreshLabels();
     }
 
@@ -165,37 +165,38 @@ public class UtSettingsScreen extends Screen {
     }
 
     private void toggleTpMode() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null
-                || client.getNetworkHandler() == null) {
+                || client.getConnection() == null) {
             return;
         }
         boolean next = !tpMirror;
         tpMirror = next;
-        client.getNetworkHandler().sendChatCommand("ut tpmode " + (next ? "on" : "off"));
+        client.getConnection().sendCommand("ut tpmode " + (next ? "on" : "off"));
         refreshLabels();
     }
 
     private void refreshLabels() {
-        enhancedBtn.setMessage(Text.literal("ラスタ描画強化: " + onOff(GfxSettings.enhanced())));
-        shadowsBtn.setMessage(Text.literal("接触シャドウ: " + onOff(GfxSettings.shadows())));
-        poolsBtn.setMessage(Text.literal("光だまり: " + onOff(GfxSettings.pools())));
-        glassBtn.setMessage(Text.literal("ガラス表現: " + onOff(GfxSettings.glass())));
-        qualityBtn.setMessage(Text.literal("描画品質: " + switch (GfxSettings.quality()) {
+        enhancedBtn.setMessage(Component.literal("ラスタ描画強化: " + onOff(GfxSettings.enhanced())));
+        shadowsBtn.setMessage(Component.literal("接触シャドウ: " + onOff(GfxSettings.shadows())));
+        poolsBtn.setMessage(Component.literal("光だまり: " + onOff(GfxSettings.pools())));
+        glassBtn.setMessage(Component.literal("ガラス表現: " + onOff(GfxSettings.glass())));
+        qualityBtn.setMessage(Component.literal("描画品質: " + switch (GfxSettings.quality()) {
             case 1 -> "バランス";
             case 2 -> "パフォーマンス";
             default -> "高";
         }));
-        fsrBtn.setMessage(Text.literal("FSR 1: " + GfxSettings.fsrPresetName()));
-        fgBtn.setMessage(Text.literal("UTフレーム生成: " + GfxSettings.fgModeName()));
-        rtBtn.setMessage(Text.literal("RTX要求: " + onOff(GfxSettings.rtRequestedRaw())));
-        rtScaleBtn.setMessage(Text.literal("RTスケール: "
+        fsrBtn.setMessage(Component.literal("FSR 1: " + GfxSettings.fsrPresetName()));
+        fgBtn.setMessage(Component.literal("UTフレーム生成: " + GfxSettings.fgModeName()));
+        rtBtn.setMessage(Component.literal("RTX要求: " + onOff(GfxSettings.rtRequestedRaw())));
+        rtScaleBtn.setMessage(Component.literal("RTスケール: "
                 + Float.toString(GfxSettings.rtScale())));
-        oreBtn.setMessage(Text.literal("OreUI: " + onOff(OreUi.enabled())));
-        MinecraftClient client = MinecraftClient.getInstance();
+        oreBtn.setMessage(Component.literal(dev.ut.client.ForeignOreUi.present() ? "OreUI: 別のMODを使用中" : "OreUI: " + onOff(OreUi.enabled())));
+        oreBtn.active = !dev.ut.client.ForeignOreUi.present();
+        Minecraft client = Minecraft.getInstance();
         boolean inWorld = client != null && client.player != null;
         tpBtn.active = inWorld;
-        tpBtn.setMessage(Text.literal(inWorld
+        tpBtn.setMessage(Component.literal(inWorld
                 ? "自動運転テレポート: " + onOff(tpMirror)
                 : "自動運転テレポート: ワールド内のみ"));
     }
@@ -205,23 +206,25 @@ public class UtSettingsScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         int cx = this.width / 2;
         int x0 = cx - CONTENT_W / 2;
-        context.drawCenteredTextWithShadow(this.textRenderer, this.title, cx, 12, 0xFFFFFFFF);
-        context.drawTextWithShadow(this.textRenderer, "― 描画 ―", x0, 26, 0xFF7ED321);
+        context.centeredText(this.font, this.title, cx, 12, 0xFFFFFFFF);
+        context.text(this.font, "― 描画 ―", x0, 26, 0xFF7ED321);
         boolean standDown = IrisCompat.standDown();
         String fsrState = standDown ? "Iris検出のため停止中" : FsrRuntime.describe();
         String fgState = standDown ? "Iris検出のため停止中" : FgRuntime.describe();
-        context.drawTextWithShadow(this.textRenderer,
+        context.text(this.font,
                 "FSR状態: " + fsrState + " / FG状態: " + fgState,
                 x0, statusY, 0xFFBFBFBF);
-        context.drawTextWithShadow(this.textRenderer,
+        context.text(this.font,
                 "RT状態: " + RtBridge.stateLabel() + " / " + IrisCompat.statusLine(),
                 x0, statusY + 12, 0xFFBFBFBF);
-        context.drawTextWithShadow(this.textRenderer, "― その他 ―", x0, section2Y, 0xFF7ED321);
-        context.drawTextWithShadow(this.textRenderer,
+        context.text(this.font, "― その他 ―", x0, section2Y, 0xFF7ED321);
+        context.text(this.font,
                 webBackendLine() + "（切替は /utweb コマンド）",
                 x0, webY, 0xFFBFBFBF);
     }
@@ -251,8 +254,8 @@ public class UtSettingsScreen extends Screen {
     }
 
     @Override
-    public void close() {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client != null) client.setScreen(parent);
+    public void onClose() {
+        Minecraft client = Minecraft.getInstance();
+        if (client != null) client.gui.setScreen(parent);
     }
 }

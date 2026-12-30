@@ -1,17 +1,16 @@
 package dev.ut.client.render;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 import org.joml.Quaternionf;
 
 import java.util.ArrayList;
@@ -50,15 +49,15 @@ public final class RtBridge {
 
     private static int framesProduced = 0;
     private static long lastFrameOkNanos = 0;
-    private static NativeImageBackedTexture dynTex;
-    private static final Identifier texId = Identifier.of("ultimate_transportation", "rt_overlay_tex");
+    private static LiveTexture dynTex;
+    private static final Identifier texId = Identifier.fromNamespaceAndPath("ultimate_transportation", "rt_overlay_tex");
     private static int texW, texH;
 
     private RtBridge() {
     }
 
     public static void register() {
-        HudElementRegistry.addLast(Identifier.of("ultimate_transportation", "rt_overlay"),
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("ultimate_transportation", "rt_overlay"),
                 (HudElement) RtBridge::drawOverlay);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             lastFrameOkNanos = 0;
@@ -133,12 +132,12 @@ public final class RtBridge {
     // ------------------------------------------------------------------
     // Per-frame RT render + overlay composite (HUD pass, render thread).
     // ------------------------------------------------------------------
-    private static void drawOverlay(DrawContext context, net.minecraft.client.render.RenderTickCounter tick) {
+    private static void drawOverlay(GuiGraphicsExtractor context) {
         if (!GfxSettings.rtRequested()) return;
         ensureApi();
         if (api == null || state != State.READY) return;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.world == null) return;
+        Minecraft client = Minecraft.getInstance();
+        if (client.player == null || client.level == null) return;
         if (ClientVehicleStore.INSTANCE.all().isEmpty()) return;
 
         // Gather live instances (same interpolation as the raster pass).
@@ -156,13 +155,13 @@ public final class RtBridge {
             flat[i * 5 + 4] = e.pitch();
             i++;
         }
-        Camera cam = client.gameRenderer.getCamera();
-        float[] camPos = {(float) cam.getCameraPos().x, (float) cam.getCameraPos().y, (float) cam.getCameraPos().z};
-        Quaternionf q = cam.getRotation();
+        Camera cam = client.gameRenderer.mainCamera();
+        float[] camPos = {(float) cam.position().x, (float) cam.position().y, (float) cam.position().z};
+        Quaternionf q = cam.rotation();
         float[] camQuat = {q.x, q.y, q.z, q.w};
-        float fov = client.options.getFov().getValue().floatValue();
-        int fbW = Math.max(64, (int) (client.getWindow().getFramebufferWidth() * GfxSettings.rtScale()));
-        int fbH = Math.max(64, (int) (client.getWindow().getFramebufferHeight() * GfxSettings.rtScale()));
+        float fov = client.options.fov().get().floatValue();
+        int fbW = Math.max(64, (int) (client.getWindow().getWidth() * GfxSettings.rtScale()));
+        int fbH = Math.max(64, (int) (client.getWindow().getHeight() * GfxSettings.rtScale()));
 
         int[] pixels;
         try {
@@ -176,29 +175,28 @@ public final class RtBridge {
         framesProduced++;
         lastFrameOkNanos = System.nanoTime();
         upload(client, pixels, fbW, fbH);
-        context.drawTexture(RenderPipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f,
-                context.getScaledWindowWidth(), context.getScaledWindowHeight(), texW, texH);
+        context.blit(GuiPipeline.TEXTURED, texId, 0, 0, 0f, 0f,
+                context.guiWidth(), context.guiHeight(), texW, texH);
     }
 
-    private static void upload(MinecraftClient client, int[] argb, int w, int h) {
+    private static void upload(Minecraft client, int[] argb, int w, int h) {
         if (dynTex == null || texW != w || texH != h) {
             if (dynTex != null) {
-                client.getTextureManager().destroyTexture(texId);
+                dynTex.close();
                 dynTex = null;
             }
             NativeImage image = new NativeImage(w, h, false);
-            dynTex = new NativeImageBackedTexture(() -> "ut_rt", image);
-            client.getTextureManager().registerTexture(texId, dynTex);
+            dynTex = new LiveTexture(texId, image);
             texW = w;
             texH = h;
         }
-        NativeImage image = dynTex.getImage();
+        NativeImage image = dynTex.pixels();
         if (image == null) return;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
                 int p = argb[y * w + x];
                 int abgr = (p & 0xFF00FF00) | ((p >> 16) & 0xFF) | ((p & 0xFF) << 16);
-                image.setColor(x, y, abgr);
+                image.setPixelABGR(x, y, abgr);
             }
         }
         dynTex.upload();

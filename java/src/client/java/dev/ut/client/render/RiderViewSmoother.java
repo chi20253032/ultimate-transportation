@@ -3,12 +3,11 @@ package dev.ut.client.render;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.vehicle.VehicleDefinition;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.HashMap;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Rider view smoothing (improvement session item 18).
@@ -39,7 +38,7 @@ public final class RiderViewSmoother {
     }
 
     public static void apply() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) return;
         // Session 2: advance the store's smoothed playback clock once
         // per frame, before anything reads an interpolated entry for
@@ -47,9 +46,9 @@ public final class RiderViewSmoother {
         // frame). Runs even when nobody is seated — the clock drives
         // ALL vehicle rendering, not just the rider's own vehicle.
         ClientVehicleStore.INSTANCE.advanceFrameClock();
-        ClientPlayerEntity player = client.player;
-        if (player == null || client.world == null) return;
-        String me = player.getUuid().toString();
+        LocalPlayer player = client.player;
+        if (player == null || client.level == null) return;
+        String me = player.getUUID().toString();
         for (VehicleSyncPayload.Entry raw : ClientVehicleStore.INSTANCE.all()) {
             int idx = raw.riders().indexOf(me);
             if (idx < 0) continue;
@@ -58,11 +57,11 @@ public final class RiderViewSmoother {
             VehicleDefinition def = DEFS.get(raw.definitionId());
             if (def == null || seatIndex < 0 || seatIndex >= def.seats().size()) return;
             VehicleSyncPayload.Entry e = ClientVehicleStore.INSTANCE.interpolated(raw);
-            Vec3d seat = seatWorldPosition(e, def, seatIndex);
-            player.setPosition(seat);
+            Vec3 seat = seatWorldPosition(e, def, seatIndex);
+            player.setPos(seat);
             // Pin the render-interpolation origin to the same point so
             // the lerped render position is exactly the seat.
-            player.resetPosition();
+            player.setOldPosAndRot();
             return;
         }
     }
@@ -86,8 +85,8 @@ public final class RiderViewSmoother {
      * genuinely low cabins (city car, small plane) are lowered.
      * Consumed by the Entity eye-height mixin, local player only.
      */
-    public static Float sittingEyeHeight(ClientPlayerEntity player) {
-        String me = player.getUuid().toString();
+    public static Float sittingEyeHeight(LocalPlayer player) {
+        String me = player.getUUID().toString();
         for (VehicleSyncPayload.Entry raw : ClientVehicleStore.INSTANCE.all()) {
             int idx = raw.riders().indexOf(me);
             if (idx < 0) continue;
@@ -103,7 +102,7 @@ public final class RiderViewSmoother {
     }
 
     /** Mirror of VehicleState.seatWorldPosition on a synced entry. */
-    private static Vec3d seatWorldPosition(VehicleSyncPayload.Entry e,
+    private static Vec3 seatWorldPosition(VehicleSyncPayload.Entry e,
                                            VehicleDefinition def, int seatIndex) {
         VehicleDefinition.Seat seat = def.seats().get(seatIndex);
         double sx = seat.x(), sy = seat.y(), sz = seat.z();
@@ -119,6 +118,6 @@ public final class RiderViewSmoother {
         double cos = Math.cos(rad), sin = Math.sin(rad);
         double rx = sx * cos - sz * sin;
         double rz = sx * sin + sz * cos;
-        return new Vec3d(e.x() + rx, e.y() + sy, e.z() + rz);
+        return new Vec3(e.x() + rx, e.y() + sy, e.z() + rz);
     }
 }

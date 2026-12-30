@@ -1,8 +1,8 @@
 package dev.ut.vehicle;
 
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Teleport utilities for the autopilot teleport mode (improvement
@@ -60,7 +60,7 @@ public final class TeleportRescue {
      *         within {@link #MAX_DRIVE_TELEPORT_DISTANCE}, and strictly
      *         closer to the destination than the current position.
      */
-    public static Vec3d findDriveLanding(ServerWorld world, VehicleState v, Vec3d destination) {
+    public static Vec3 findDriveLanding(ServerLevel world, VehicleState v, Vec3 destination) {
         if (world == null || v == null || destination == null) return null;
         return VehicleManager.INSTANCE.findTeleportLanding(world, v, destination,
                 MAX_DRIVE_TELEPORT_DISTANCE);
@@ -74,7 +74,7 @@ public final class TeleportRescue {
      * final revalidation, so a stale candidate can never drop a
      * vehicle into a wall.
      */
-    public static boolean applyDriveTeleport(MinecraftServer server, VehicleState v, Vec3d landing) {
+    public static boolean applyDriveTeleport(MinecraftServer server, VehicleState v, Vec3 landing) {
         if (server == null || v == null || landing == null) return false;
         return VehicleManager.INSTANCE.applyTeleport(server, v, landing,
                 "自動運転テレポートモード: 通行できない区間をテレポートで通過しました。");

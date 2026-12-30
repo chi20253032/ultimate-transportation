@@ -1,12 +1,11 @@
 package dev.ut.network;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server -> client: the destination list for the road autopilot map
@@ -22,43 +21,43 @@ import java.util.List;
  */
 public record DestinationListPayload(double originX, double originZ, List<Entry> destinations,
                                      List<RoutePoint> activeRoute)
-        implements CustomPayload {
-    public static final Id<DestinationListPayload> ID =
-            new Id<>(UltimateTransportation.id("destination_list"));
+        implements CustomPacketPayload {
+    public static final Type<DestinationListPayload> ID =
+            new Type<>(UltimateTransportation.id("destination_list"));
 
     /** One point of a route polyline (world XZ; heights are not needed on the map). */
     public record RoutePoint(double x, double z) {
-        public static final PacketCodec<RegistryByteBuf, RoutePoint> CODEC = PacketCodec.tuple(
-                PacketCodecs.DOUBLE, RoutePoint::x,
-                PacketCodecs.DOUBLE, RoutePoint::z,
+        public static final StreamCodec<RegistryFriendlyByteBuf, RoutePoint> CODEC = StreamCodec.composite(
+                ByteBufCodecs.DOUBLE, RoutePoint::x,
+                ByteBufCodecs.DOUBLE, RoutePoint::z,
                 RoutePoint::new);
     }
 
     public record Entry(String label, double x, double y, double z, boolean parking,
                         boolean heightSensitive, List<RoutePoint> route,
                         boolean routeKnown, boolean reachable) {
-        public static final PacketCodec<RegistryByteBuf, Entry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, Entry::label,
-                PacketCodecs.DOUBLE, Entry::x,
-                PacketCodecs.DOUBLE, Entry::y,
-                PacketCodecs.DOUBLE, Entry::z,
-                PacketCodecs.BOOLEAN, Entry::parking,
-                PacketCodecs.BOOLEAN, Entry::heightSensitive,
-                RoutePoint.CODEC.collect(PacketCodecs.toList()), Entry::route,
-                PacketCodecs.BOOLEAN, Entry::routeKnown,
-                PacketCodecs.BOOLEAN, Entry::reachable,
+        public static final StreamCodec<RegistryFriendlyByteBuf, Entry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, Entry::label,
+                ByteBufCodecs.DOUBLE, Entry::x,
+                ByteBufCodecs.DOUBLE, Entry::y,
+                ByteBufCodecs.DOUBLE, Entry::z,
+                ByteBufCodecs.BOOL, Entry::parking,
+                ByteBufCodecs.BOOL, Entry::heightSensitive,
+                RoutePoint.CODEC.apply(ByteBufCodecs.list()), Entry::route,
+                ByteBufCodecs.BOOL, Entry::routeKnown,
+                ByteBufCodecs.BOOL, Entry::reachable,
                 Entry::new);
     }
 
-    public static final PacketCodec<RegistryByteBuf, DestinationListPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.DOUBLE, DestinationListPayload::originX,
-            PacketCodecs.DOUBLE, DestinationListPayload::originZ,
-            Entry.CODEC.collect(PacketCodecs.toList()), DestinationListPayload::destinations,
-            RoutePoint.CODEC.collect(PacketCodecs.toList()), DestinationListPayload::activeRoute,
+    public static final StreamCodec<RegistryFriendlyByteBuf, DestinationListPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, DestinationListPayload::originX,
+            ByteBufCodecs.DOUBLE, DestinationListPayload::originZ,
+            Entry.CODEC.apply(ByteBufCodecs.list()), DestinationListPayload::destinations,
+            RoutePoint.CODEC.apply(ByteBufCodecs.list()), DestinationListPayload::activeRoute,
             DestinationListPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

@@ -79,6 +79,50 @@ impl FlightModel {
     }
 }
 
+/// How a helicopter flies (2.0.0, the Java edition's `HelicopterModel`): straight up and down with its own
+/// keys, forward by leaning; let go, and it hovers.
+///
+/// * `lift`: -1.0 (down) .. 1.0 (up)
+/// * `pilot`: whether somebody sits at the stick; without, it comes down by itself and lands softly
+pub fn step_helicopter(v: &mut VehicleState, f: &mut FlightState, def: &VehicleDefinition, lift: f64, pilot: bool, ground_y: f64, dt: f64) {
+    const CLIMB: f64 = 9.0;
+    const SINK: f64 = 7.0;
+    let lift = if pilot { lift.clamp(-1.0, 1.0) } else { -0.45 };
+    let height = v.position.y - ground_y;
+    if !f.airborne {
+        v.position.y = ground_y;
+        f.vertical_speed = 0.0;
+        v.speed = 0.0;
+        v.pitch = 0.0;
+        if lift <= 0.1 {
+            return;
+        }
+        f.airborne = true;
+    }
+    let mut target = if lift > 0.0 { lift * CLIMB } else { lift * SINK };
+    if target < 0.0 {
+        // The last metres to the ground go slowly.
+        target = target.max(-(height * 0.9).max(0.8));
+    }
+    f.vertical_speed += (target - f.vertical_speed) * (2.5 * dt).min(1.0);
+    if v.throttle == 0.0 {
+        v.speed *= 0.45f64.powf(dt);
+    }
+    if v.speed.abs() < 0.05 {
+        v.speed = 0.0;
+    }
+    let lean = -10.0 * v.speed / def.max_speed - 6.0 * v.throttle + 6.0 * v.brake * (v.speed / 5.0).min(1.0);
+    v.pitch += (lean - v.pitch) * (3.0 * dt).min(1.0);
+    v.position.y += f.vertical_speed * dt;
+    if v.position.y <= ground_y && f.vertical_speed <= 0.0 {
+        v.position.y = ground_y;
+        v.speed = 0.0;
+        v.pitch = 0.0;
+        *f = FlightState::default();
+    }
+    v.position.y = v.position.y.max(ground_y);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,5 +184,28 @@ mod tests {
         }
         assert!(!f.airborne, "stalled plane should descend and land");
         assert_eq!(v.position.y, 64.0);
+    }
+
+    #[test]
+    fn helicopter_rises_hovers_and_lands_without_a_pilot() {
+        let def = VehicleDefinition { id: "ut:helicopter".into(), max_speed: 55.0, ..plane_def() };
+        let mut v = VehicleState::new("h", "ut:helicopter", Vec3::new(0.0, 64.0, 0.0), 0.0);
+        let mut f = FlightState::default();
+        let run = |v: &mut VehicleState, f: &mut FlightState, lift: f64, pilot: bool, seconds: f64| {
+            for _ in 0..(seconds / 0.05) as usize {
+                step_helicopter(v, f, &def, lift, pilot, 64.0, 0.05);
+            }
+        };
+        run(&mut v, &mut f, 0.0, true, 2.0);
+        assert!(!f.airborne && v.position.y == 64.0, "it stays down until asked");
+        run(&mut v, &mut f, 1.0, true, 5.0);
+        assert!(v.position.y > 100.0);
+        run(&mut v, &mut f, 0.0, true, 4.0);
+        let y = v.position.y;
+        v.speed = 30.0;
+        run(&mut v, &mut f, 0.0, true, 10.0);
+        assert!((v.position.y - y).abs() < 0.1 && v.speed == 0.0, "it hovers");
+        run(&mut v, &mut f, 0.0, false, 60.0);
+        assert!(!f.airborne && v.position.y == 64.0, "it lands by itself, at {}", v.position.y);
     }
 }

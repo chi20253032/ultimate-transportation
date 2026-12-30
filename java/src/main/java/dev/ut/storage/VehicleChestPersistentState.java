@@ -1,11 +1,12 @@
 package dev.ut.storage;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateType;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Persists the per-vehicle storage contents ({@link VehicleChestStore})
@@ -16,14 +17,15 @@ import net.minecraft.world.World;
  * into it (as raw NBT; ItemStacks are materialised lazily by the
  * store, which owns the registry lookup).
  */
-public class VehicleChestPersistentState extends PersistentState {
-    public static final String KEY = "ultimate_transportation_vehicle_chests";
+public class VehicleChestPersistentState extends SavedData {
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "vehicle_chests");
 
-    private static final Codec<VehicleChestPersistentState> CODEC = NbtCompound.CODEC.xmap(
+    private static final Codec<VehicleChestPersistentState> CODEC = CompoundTag.CODEC.xmap(
             VehicleChestPersistentState::createFromNbt,
             VehicleChestPersistentState::toNbt);
 
-    public static final PersistentStateType<VehicleChestPersistentState> TYPE = new PersistentStateType<>(
+    public static final SavedDataType<VehicleChestPersistentState> TYPE = new SavedDataType<>(
             KEY,
             VehicleChestPersistentState::new,
             CODEC,
@@ -32,17 +34,17 @@ public class VehicleChestPersistentState extends PersistentState {
     private VehicleChestPersistentState() {
     }
 
-    private static VehicleChestPersistentState createFromNbt(NbtCompound nbt) {
+    private static VehicleChestPersistentState createFromNbt(CompoundTag nbt) {
         VehicleChestPersistentState state = new VehicleChestPersistentState();
         VehicleChestStore.restoreFromNbt(nbt);
         return state;
     }
 
-    private NbtCompound toNbt() {
+    private CompoundTag toNbt() {
         return VehicleChestStore.writeToNbt();
     }
 
     public static VehicleChestPersistentState get(MinecraftServer server) {
-        return server.getWorld(World.OVERWORLD).getPersistentStateManager().getOrCreate(TYPE);
+        return server.getLevel(Level.OVERWORLD).getDataStorage().computeIfAbsent(TYPE);
     }
 }

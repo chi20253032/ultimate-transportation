@@ -1,14 +1,15 @@
 package dev.ut.client.webui;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.Click;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.client.input.CharInput;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.text.Text;
+import dev.ut.client.input.Keys;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -41,12 +42,12 @@ public class WebBrowserScreen extends Screen {
     private final String initialUrl;
     private final Screen returnTo;
     private WebBrowserHandle handle;
-    private TextFieldWidget urlField;
-    private ButtonWidget backButton;
-    private ButtonWidget forwardButton;
-    private ButtonWidget historyButton;
-    private ButtonWidget textButton;
-    private final java.util.List<ButtonWidget> historyButtons = new java.util.ArrayList<>();
+    private EditBox urlField;
+    private Button backButton;
+    private Button forwardButton;
+    private Button historyButton;
+    private Button textButton;
+    private final java.util.List<Button> historyButtons = new java.util.ArrayList<>();
     private final java.util.List<String> sessionHistory = new java.util.ArrayList<>();
     private boolean historyOpen;
     private boolean failed;
@@ -61,18 +62,18 @@ public class WebBrowserScreen extends Screen {
     }
 
     public WebBrowserScreen(String initialUrl, Screen returnTo) {
-        super(Text.literal("ブラウザ"));
+        super(Component.literal("ブラウザ"));
         this.initialUrl = normalize(initialUrl);
         this.returnTo = returnTo;
     }
 
     /** Closing returns to the phone when the browser was opened from it. */
     @Override
-    public void close() {
-        if (returnTo != null && client != null) {
-            client.setScreen(returnTo);
+    public void onClose() {
+        if (returnTo != null && minecraft != null) {
+            minecraft.gui.setScreen(returnTo);
         } else {
-            super.close();
+            super.onClose();
         }
     }
 
@@ -94,38 +95,40 @@ public class WebBrowserScreen extends Screen {
     @Override
     protected void init() {
         super.init();
-        backButton = addDrawableChild(ButtonWidget.builder(Text.literal("←"),
+        // SDL sends typed characters only while someone asks for them.
+        this.minecraft.onTextInputFocusChange(this, true);
+        backButton = addRenderableWidget(Button.builder(Component.literal("←"),
                         b -> { if (handle != null) { markLoading(); handle.goBack(); } })
-                .dimensions(MARGIN, BAR_Y, 22, 20).build());
-        forwardButton = addDrawableChild(ButtonWidget.builder(Text.literal("→"),
+                .bounds(MARGIN, BAR_Y, 22, 20).build());
+        forwardButton = addRenderableWidget(Button.builder(Component.literal("→"),
                         b -> { if (handle != null) { markLoading(); handle.goForward(); } })
-                .dimensions(MARGIN + 24, BAR_Y, 22, 20).build());
-        addDrawableChild(ButtonWidget.builder(Text.literal("↻"),
+                .bounds(MARGIN + 24, BAR_Y, 22, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("↻"),
                         b -> { if (handle != null) { markLoading(); handle.reload(); } })
-                .dimensions(MARGIN + 48, BAR_Y, 22, 20).build());
-        urlField = addDrawableChild(new TextFieldWidget(this.textRenderer,
+                .bounds(MARGIN + 48, BAR_Y, 22, 20).build());
+        urlField = addRenderableWidget(new EditBox(this.font,
                 MARGIN + 74, BAR_Y, this.width - MARGIN * 2 - 74 - 58, 20,
-                Text.literal("URL")));
+                Component.literal("URL")));
         urlField.setMaxLength(2048);
-        urlField.setText(initialUrl);
-        historyButton = addDrawableChild(ButtonWidget.builder(Text.literal("履歴"),
+        urlField.setValue(initialUrl);
+        historyButton = addRenderableWidget(Button.builder(Component.literal("履歴"),
                         b -> toggleHistory())
-                .dimensions(this.width - MARGIN - 54, BAR_Y, 54, 20).build());
-        textButton = addDrawableChild(ButtonWidget.builder(Text.literal("テキスト版で開く"),
+                .bounds(this.width - MARGIN - 54, BAR_Y, 54, 20).build());
+        textButton = addRenderableWidget(Button.builder(Component.literal("テキスト版で開く"),
                         b -> dev.ut.client.phone.PhoneClient.openTextBrowser(
                                 handle != null && !handle.getUrl().isEmpty()
                                         ? handle.getUrl() : initialUrl))
-                .dimensions(this.width / 2 - 70, BROWSER_Y + browserHeight() / 2 + 18,
+                .bounds(this.width / 2 - 70, BROWSER_Y + browserHeight() / 2 + 18,
                         140, 20).build());
-        textButton.visible = false;
+        textButton.setVisible(false);
         historyButtons.clear();
         for (int i = 0; i < HISTORY_ROWS; i++) {
             final int row = i;
-            ButtonWidget b = addDrawableChild(ButtonWidget.builder(Text.literal(""),
+            Button b = addRenderableWidget(Button.builder(Component.literal(""),
                             btn -> pickHistory(row))
-                    .dimensions(MARGIN + 74, BAR_Y + 22 + i * 22,
+                    .bounds(MARGIN + 74, BAR_Y + 22 + i * 22,
                             Math.min(460, this.width - MARGIN * 2 - 74), 20).build());
-            b.visible = false;
+            b.setVisible(false);
             historyButtons.add(b);
         }
 
@@ -141,9 +144,9 @@ public class WebBrowserScreen extends Screen {
             if (handle == null) {
                 // No dead end: the phone's text browser takes over.
                 failed = true;
-                if (client != null && client.player != null) {
-                    client.player.sendMessage(Text.literal(
-                            "Webブラウザを開けないため、テキストブラウザで開きます。"), false);
+                if (minecraft != null && minecraft.player != null) {
+                    minecraft.player.sendSystemMessage(Component.literal(
+                            "Webブラウザを開けないため、テキストブラウザで開きます。"));
                 }
                 dev.ut.client.phone.PhoneClient.openTextBrowser(initialUrl);
                 return;
@@ -153,7 +156,7 @@ public class WebBrowserScreen extends Screen {
                 loading = false;
                 statusNote = "";
                 if (urlField != null && !urlField.isFocused()) {
-                    urlField.setText(url);
+                    urlField.setValue(url);
                 }
                 recordHistory(url);
             });
@@ -183,11 +186,11 @@ public class WebBrowserScreen extends Screen {
 
     private void refreshHistoryButtons() {
         for (int i = 0; i < historyButtons.size(); i++) {
-            ButtonWidget b = historyButtons.get(i);
+            Button b = historyButtons.get(i);
             int index = sessionHistory.size() - 1 - i;
-            b.visible = historyOpen && index >= 0;
+            b.setVisible(historyOpen && index >= 0);
             if (index >= 0) {
-                b.setMessage(Text.literal(this.textRenderer.trimToWidth(
+                b.setMessage(Component.literal(this.font.plainSubstrByWidth(
                         sessionHistory.get(index), 440)));
             }
         }
@@ -204,7 +207,7 @@ public class WebBrowserScreen extends Screen {
 
     private void resizeHandle() {
         if (handle != null) {
-            double s = MinecraftClient.getInstance().getWindow().getScaleFactor();
+            double s = Minecraft.getInstance().getWindow().getGuiScale();
             handle.resize((int) (browserWidth() * s), (int) (browserHeight() * s));
         }
     }
@@ -235,29 +238,31 @@ public class WebBrowserScreen extends Screen {
         if (textButton != null) {
             // Offer the text browser when the Chromium view has
             // produced nothing for ~5 s.
-            textButton.visible = handle != null && ticksOpen > 100 && !lastDrawReady;
+            textButton.setVisible(handle != null && ticksOpen > 100 && !lastDrawReady);
         }
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         if (handle != null) {
             boolean ready = handle.draw(context, MARGIN, BROWSER_Y,
                     browserWidth(), browserHeight());
             lastDrawReady = ready;
             if (!ready) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal("読み込み中…"), this.width / 2,
+                context.centeredText(this.font,
+                        Component.literal("読み込み中…"), this.width / 2,
                         BROWSER_Y + browserHeight() / 2, 0xFFFFFFFF);
             } else if (loading) {
                 context.fill(MARGIN, BROWSER_Y, MARGIN + 118, BROWSER_Y + 16, 0xC0101418);
-                context.drawTextWithShadow(this.textRenderer,
-                        Text.literal("読み込み中…"), MARGIN + 6, BROWSER_Y + 4, 0xFFFFD76A);
+                context.text(this.font,
+                        Component.literal("読み込み中…"), MARGIN + 6, BROWSER_Y + 4, 0xFFFFD76A);
             }
             if (!statusNote.isEmpty()) {
-                context.drawCenteredTextWithShadow(this.textRenderer,
-                        Text.literal(statusNote), this.width / 2,
+                context.centeredText(this.font,
+                        Component.literal(statusNote), this.width / 2,
                         BROWSER_Y + 6, 0xFFFFD76A);
             }
         }
@@ -268,8 +273,8 @@ public class WebBrowserScreen extends Screen {
             int panelW = Math.min(460, this.width - MARGIN * 2 - 74) + 8;
             context.fill(MARGIN + 70, BAR_Y + 20, MARGIN + 70 + panelW,
                     BAR_Y + 22 + HISTORY_ROWS * 22 + 2, 0xF01C2733);
-            for (ButtonWidget b : historyButtons) {
-                if (b.visible) b.render(context, mouseX, mouseY, delta);
+            for (Button b : historyButtons) {
+                if (b.isVisible()) b.extractRenderState(context);
             }
         }
     }
@@ -280,11 +285,12 @@ public class WebBrowserScreen extends Screen {
             handle.close();
             handle = null;
         }
+        this.minecraft.onTextInputFocusChange(this, false);
         super.removed();
     }
 
     private double scale() {
-        return MinecraftClient.getInstance().getWindow().getScaleFactor();
+        return Minecraft.getInstance().getWindow().getGuiScale();
     }
 
     private boolean inBrowser(double x, double y) {
@@ -301,7 +307,7 @@ public class WebBrowserScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (super.mouseClicked(click, doubled)) return true;
         if (historyOpen) {
             // The history panel floats over the page: swallow clicks
@@ -316,7 +322,7 @@ public class WebBrowserScreen extends Screen {
             refreshHistoryButtons();
         }
         if (handle != null && inBrowser(click.x(), click.y())) {
-            handle.mousePress(devX(click.x()), devY(click.y()), click.button());
+            handle.mousePress(devX(click.x()), devY(click.y()), Keys.button(click.button()));
             handle.setFocus();
             return true;
         }
@@ -324,10 +330,10 @@ public class WebBrowserScreen extends Screen {
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    public boolean mouseReleased(MouseButtonEvent click) {
         if (super.mouseReleased(click)) return true;
         if (handle != null && inBrowser(click.x(), click.y())) {
-            handle.mouseRelease(devX(click.x()), devY(click.y()), click.button());
+            handle.mouseRelease(devX(click.x()), devY(click.y()), Keys.button(click.button()));
             handle.setFocus();
             return true;
         }
@@ -335,7 +341,7 @@ public class WebBrowserScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double deltaX, double deltaY) {
+    public boolean mouseDragged(MouseButtonEvent click, double deltaX, double deltaY) {
         if (handle != null && inBrowser(click.x(), click.y())) {
             handle.mouseMove(devX(click.x()), devY(click.y()));
         }
@@ -364,53 +370,53 @@ public class WebBrowserScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(KeyInput input) {
+    public boolean keyPressed(KeyEvent input) {
         if (urlField != null && urlField.isFocused()) {
-            if (input.key() == GLFW.GLFW_KEY_ENTER
-                    || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
+            if (Keys.key(input.key()) == GLFW.GLFW_KEY_ENTER
+                    || Keys.key(input.key()) == GLFW.GLFW_KEY_KP_ENTER) {
                 if (handle != null) {
                     markLoading();
-                    handle.loadUrl(normalize(urlField.getText()));
+                    handle.loadUrl(normalize(urlField.getValue()));
                     handle.setFocus();
                 }
                 urlField.setFocused(false);
                 return true;
             }
-            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (Keys.key(input.key()) == GLFW.GLFW_KEY_ESCAPE) {
                 urlField.setFocused(false);
                 return true;
             }
             return super.keyPressed(input);
         }
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
-            close();
+        if (Keys.key(input.key()) == GLFW.GLFW_KEY_ESCAPE) {
+            onClose();
             return true;
         }
         if (handle == null) return super.keyPressed(input);
-        handle.keyPress(input.key(), input.scancode(), input.modifiers());
+        handle.keyPress(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         handle.setFocus();
         return true;
     }
 
     @Override
-    public boolean keyReleased(KeyInput input) {
+    public boolean keyReleased(KeyEvent input) {
         if (urlField != null && urlField.isFocused()) return super.keyReleased(input);
         if (handle == null) return super.keyReleased(input);
-        handle.keyRelease(input.key(), input.scancode(), input.modifiers());
+        handle.keyRelease(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         return true;
     }
 
     @Override
-    public boolean charTyped(CharInput input) {
+    public boolean charTyped(CharacterEvent input) {
         if (urlField != null && urlField.isFocused()) return super.charTyped(input);
-        if (handle == null || !input.isValidChar()) return super.charTyped(input);
+        if (handle == null || !input.isAllowedChatCharacter()) return super.charTyped(input);
         handle.keyTyped((char) input.codepoint());
         handle.setFocus();
         return true;
     }
 
     @Override
-    public boolean shouldPause() {
+    public boolean isPauseScreen() {
         return false;
     }
 }

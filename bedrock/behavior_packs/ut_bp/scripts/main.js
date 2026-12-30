@@ -113,6 +113,11 @@
  *   - Java-client-only features (photoreal rendering, Web UI/CEF,
  *     FSR/frame generation, OreUI, navi screens, movement smoothing)
  *     are NOT portable and are listed as such in bedrock/PARITY.md.
+ *
+ * Pack 2.0.0 (2026-12-30) — Java 2.0.0 parity: four more vehicles
+ * (shinkansen car, panorama express front and car, helicopter), paint,
+ * words on the destination signs, traffic lights and level crossings
+ * that the autopilot obeys.
  */
 import { world, system, ItemStack } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
@@ -392,6 +397,84 @@ const DEFS = {
       [0, 3, 0, "minecraft:iron_bars"], [1, 3, 0, "minecraft:iron_bars"],
     ],
   },
+  // Pack 2.0.0: the four new vehicles of the Java edition.
+  "ut:shinkansen_car": {
+    displayName: "Shinkansen (Car)", category: "rail",
+    maxSpeed: 88.9, acceleration: 0.7, brake: 0.9,
+    powerType: "electric", couplable: true, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear", "pantograph"],
+    length: 12, width: 3, height: 3,
+    seats: [
+      { name: "passenger", offset: [2, 1, 3] },
+      { name: "passenger", offset: [0, 1, 1] },
+      { name: "passenger", offset: [2, 1, -1] },
+      { name: "passenger", offset: [0, 1, -3] },
+    ],
+    pattern: [
+      ...buildBoxPattern(3, 3, 12, "minecraft:white_concrete", "minecraft:glass"),
+      ...[-6, 5].flatMap((z) => [[0, 1, z, "minecraft:blue_concrete"], [2, 1, z, "minecraft:blue_concrete"]]),
+      [1, 3, -2, "minecraft:iron_bars"],
+    ],
+  },
+  "ut:express_front": {
+    displayName: "Panorama Express (Front Car)", category: "rail",
+    maxSpeed: 44.4, acceleration: 0.9, brake: 1.1,
+    powerType: "electric", couplable: true, isTrainHead: true,
+    modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
+    length: 10, width: 3, height: 3,
+    seats: [
+      { name: "driver", offset: [1, 1, 3] },
+      { name: "passenger", offset: [2, 1, 2] },
+      { name: "passenger", offset: [0, 1, 2] },
+      { name: "passenger", offset: [2, 1, -1] },
+    ],
+    // A front of glass from side to side, so that the passengers look out ahead.
+    pattern: [
+      ...buildBoxPattern(3, 3, 10, "minecraft:red_concrete", "minecraft:glass"),
+      ...rowCells(0, 2, 1, 5, "minecraft:glass"),
+      [0, 0, 5, "minecraft:sea_lantern"], [1, 0, 5, "minecraft:red_concrete"], [2, 0, 5, "minecraft:sea_lantern"],
+      [0, 1, -5, "minecraft:white_concrete"], [2, 1, -5, "minecraft:white_concrete"],
+      [1, 3, -2, "minecraft:iron_bars"],
+    ],
+  },
+  "ut:express_car": {
+    displayName: "Panorama Express (Car)", category: "rail",
+    maxSpeed: 44.4, acceleration: 0.9, brake: 1.1,
+    powerType: "electric", couplable: true, isTrainHead: false,
+    modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear"],
+    length: 10, width: 3, height: 3,
+    seats: [
+      { name: "passenger", offset: [2, 1, 2] },
+      { name: "passenger", offset: [0, 1, 0] },
+      { name: "passenger", offset: [2, 1, -2] },
+    ],
+    pattern: [
+      ...buildBoxPattern(3, 3, 10, "minecraft:red_concrete", "minecraft:glass"),
+      ...[-5, 4].flatMap((z) => [[0, 1, z, "minecraft:white_concrete"], [2, 1, z, "minecraft:white_concrete"]]),
+    ],
+  },
+  "ut:helicopter": {
+    displayName: "Helicopter", category: "air",
+    maxSpeed: 55.0, acceleration: 5.0, brake: 7.0,
+    powerType: "diesel", couplable: false, isTrainHead: false,
+    modelParts: ["body", "rotor", "tail", "skids", "doors_left", "doors_right", "lights_front"],
+    length: 7, width: 3, height: 4,
+    seats: [
+      { name: "driver", offset: [2, 1, 1] },
+      { name: "passenger", offset: [0, 1, 1] },
+      { name: "passenger", offset: [2, 1, 0] },
+      { name: "passenger", offset: [0, 1, 0] },
+    ],
+    pattern: [
+      ...[0, 1, 2].flatMap((x) => [-1, 0, 1].map((z) => [x, 0, z, "minecraft:orange_concrete"])),
+      ...rowCells(0, 2, 1, 2, "minecraft:glass"), [1, 0, 2, "minecraft:sea_lantern"],
+      ...[0, 1, 2].flatMap((x) => [-1, 0, 1].map((z) => [x, 2, z, "minecraft:orange_concrete"])),
+      [1, 1, -1, "minecraft:orange_concrete"],
+      ...[-2, -3, -4].map((z) => [1, 1, z, "minecraft:orange_concrete"]), [1, 2, -4, "minecraft:gray_concrete"],
+      ...rowCells(-2, 4, 3, 0, "minecraft:iron_bars"),
+      ...[-3, -2, -1, 1, 2, 3].map((z) => [1, 3, z, "minecraft:iron_bars"]),
+    ],
+  },
   "ut:maglev_shinkansen": {
     displayName: "Maglev Shinkansen (Front)", category: "rail",
     maxSpeed: 138.9, acceleration: 2.0, brake: 1.4,
@@ -474,6 +557,24 @@ function rotate(dx, dz, yawSteps) {
   }
 }
 
+/** Paints a player can choose (pack 2.0.0; the Java edition's names), as concrete. */
+const PAINTS = {
+  "赤": "red_concrete", "オレンジ": "orange_concrete", "黄": "yellow_concrete", "黄緑": "lime_concrete", "緑": "green_concrete",
+  "水色": "light_blue_concrete", "青": "blue_concrete", "紫": "purple_concrete", "ピンク": "pink_concrete", "茶": "brown_concrete",
+  "黒": "black_concrete", "白": "white_concrete", "金": "gold_block",
+};
+
+/** The block most of a vehicle's body is made of: that one is painted. */
+function bodyBlock(def) {
+  const count = {};
+  for (const [, , , id] of def.pattern) if (id.endsWith("_concrete")) count[id] = (count[id] ?? 0) + 1;
+  return Object.keys(count).sort((a, b) => count[b] - count[a])[0];
+}
+
+function paintedBlock(def, paint, blockId) {
+  return PAINTS[paint] && blockId === bodyBlock(def) ? `minecraft:${PAINTS[paint]}` : blockId;
+}
+
 function drawVehicle(dimension, v, eraseOnly = false) {
   const def = DEFS[v.definitionId];
   if (!def) return;
@@ -482,7 +583,7 @@ function drawVehicle(dimension, v, eraseOnly = false) {
     const loc = { x: Math.floor(v.position.x) + rx, y: Math.floor(v.position.y) + dy, z: Math.floor(v.position.z) + rz };
     try {
       const block = dimension.getBlock(loc);
-      if (block) block.setType(eraseOnly ? "minecraft:air" : blockId);
+      if (block) block.setType(eraseOnly ? "minecraft:air" : paintedBlock(def, v.paint, blockId));
     } catch { /* chunk not loaded: skip cell */ }
   }
 }
@@ -634,6 +735,7 @@ system.runInterval(() => {
   // Platform-door panels follow the fleet (once per second is plenty
   // for a dwell-length event).
   if (tickCount % 20 === 0) updatePlatformDoors();
+  if (tickCount % 10 === 0 && roadside.lights.length + roadside.crossings.length > 0) tickRoadside(tickCount);
 }, 1);
 
 function stepVehicle(head, dirSign) {
@@ -1539,6 +1641,15 @@ function tickAutoDrive(v) {
     v.yawSteps = yaw;
     drawVehicle(dim, v);
   }
+  if (heldAhead(v, roadside.lights, lightNow, roadside.crossings, closedNow)) {
+    // A red light or a closed crossing: wait, this is not being stuck.
+    v.throttle = 0;
+    v.brake = def.brake;
+    v.speed = 0;
+    v.stepAccumulator = 0;
+    ad.stuckTicks = 0;
+    return;
+  }
   v.throttle = 0.6;
   v.brake = 0;
   if (ad.lastX === cx && ad.lastZ === cz) ad.stuckTicks++;
@@ -2347,7 +2458,8 @@ async function openMainForm(player) {
     .button("スマートフォン")
     .button("設定")
     .button("駅構造物を建築（全駅）")
-    .button("駅構造物を解体（全駅）");
+    .button("駅構造物を解体（全駅）")
+    .button("踏切と信号機");
   const res = await form.show(player);
   if (res.canceled) return;
   if (res.selection === 0) return openSpawnForm(player);
@@ -2420,6 +2532,7 @@ async function openMainForm(player) {
     const removed = clearStations(player.dimension);
     player.sendMessage(`§a[UT] 駅構造物を解体しました（${removed} ブロック）`);
   }
+  if (res.selection === 10) return openRoadsideForm(player);
 }
 
 async function openSpawnForm(player) {
@@ -2467,9 +2580,19 @@ async function openControlForm(player, v) {
   if (def.category === "air") {
     add("上昇（1ブロック）", () => moveVehicleY(v, 1));
     add("下降（1ブロック）", () => moveVehicleY(v, -1));
+    if (v.definitionId === "ut:helicopter") {
+      add("上昇（10ブロック）", () => moveVehicleY(v, 10));
+      add("下降（10ブロック）", () => moveVehicleY(v, -10));
+    }
   }
   add("ドア開閉", () => { v.doorsOpen = !v.doorsOpen; });
   add("ライト切替", () => { v.lightsOn = !v.lightsOn; });
+  add(`塗装を変える（今: ${v.paint ?? "元"}）`, () => {
+    const names = [undefined, ...Object.keys(PAINTS)];
+    v.paint = names[(names.indexOf(v.paint) + 1) % names.length];
+    drawVehicle(world.getDimension(v.dimensionId), v);
+  });
+  if (SIGNED.has(v.definitionId)) add("行先表示を書く", () => openSignForm(player, v));
   add("収納を開く", () => { openChestForm(player, v); });
   add(mySeat !== undefined ? "降車" : "乗車", () => {
     if (v.riders[player.id] !== undefined) {
@@ -2547,7 +2670,7 @@ async function openControlForm(player, v) {
   const lockInfo = `\n施錠: ${v.locked ? "ロック中" : "解除"}`;
   const form = new ActionFormData()
     .title(def.displayName)
-    .body(`速度: ${v.speed.toFixed(1)} / ${def.maxSpeed} m/s\n位置: ${Math.floor(v.position.x)}, ${Math.floor(v.position.y)}, ${Math.floor(v.position.z)}\nドア: ${v.doorsOpen ? "開" : "閉"} / ライト: ${v.lightsOn ? "ON" : "OFF"}${batteryInfo}${lockInfo}\n乗車中: ${riderCount} / ${def.seats.length} 席${consistInfo}${seatInfo}`);
+    .body(`速度: ${v.speed.toFixed(1)} / ${def.maxSpeed} m/s\n位置: ${Math.floor(v.position.x)}, ${Math.floor(v.position.y)}, ${Math.floor(v.position.z)}\nドア: ${v.doorsOpen ? "開" : "閉"} / ライト: ${v.lightsOn ? "ON" : "OFF"}${v.sign ? `\n行先: ${v.sign}` : ""}${batteryInfo}${lockInfo}\n乗車中: ${riderCount} / ${def.seats.length} 席${consistInfo}${seatInfo}`);
   for (const a of actions) form.button(a.label);
   const res = await form.show(player);
   if (res.canceled) return;
@@ -2555,6 +2678,175 @@ async function openControlForm(player, v) {
   if (!action) return;
   action.run();
   if (vehicles.has(v.uuid)) saveVehicle(v);
+}
+
+// ---------------------------------------------------------------------------
+// Pack 2.0.0: words on the destination signs, traffic lights and level
+// crossings. Same rules as the Java edition (LightPhases / Roadside);
+// drawn with vanilla blocks, kept in dynamic properties.
+// ---------------------------------------------------------------------------
+const SIGNED = new Set(["ut:commuter_train_front", "ut:commuter_train_car", "ut:shinkansen_front", "ut:shinkansen_car",
+  "ut:express_front", "ut:express_car", "ut:tram", "ut:city_bus"]);
+const SIGN_MAX = 24;
+
+function signText(text) {
+  return [...String(text ?? "").replace(/[\u0000-\u001f§]/g, "").trim()].slice(0, SIGN_MAX).join("") || undefined;
+}
+
+async function openSignForm(player, v) {
+  const res = await new ModalFormData().title("行先表示").textField(`${SIGN_MAX}文字まで（空にすると消えます）`, "動物園 ゆき").show(player);
+  if (res.canceled) return;
+  v.sign = signText(res.formValues[0]);
+  if (vehicles.has(v.uuid)) saveVehicle(v);
+  player.sendMessage(v.sign ? `§a[UT] 行先を「${v.sign}」にしました` : "§a[UT] 行先を消しました");
+}
+
+const DP_ROADSIDE = "ut:roadside";
+const ROADSIDE_MAX = 60;
+const JUNCTION_M = 26, GREEN_T = 240, YELLOW_T = 50, LIGHT_HALF = GREEN_T + YELLOW_T + 30;
+/** lights and crossings: {x, y, z, yaw (0-3 as for vehicles), dimensionId} */
+let roadside = { lights: [], crossings: [] };
+const roadsideShown = new Map();
+
+function loadRoadside() {
+  try { roadside = { lights: [], crossings: [], ...JSON.parse(world.getDynamicProperty(DP_ROADSIDE) ?? "{}") }; } catch { /* keep none */ }
+}
+
+function saveRoadside() {
+  world.setDynamicProperty(DP_ROADSIDE, JSON.stringify(roadside));
+}
+
+/** What every light shows at a tick: 0 green, 1 yellow, 2 red. Along the same street of a junction all are green together. */
+function lightAspects(lights, tick) {
+  const first = lights.map(() => -1);
+  lights.forEach((_, i) => {
+    if (first[i] >= 0) return;
+    first[i] = i;
+    const open = [i];
+    while (open.length) {
+      const a = lights[open.pop()];
+      lights.forEach((b, k) => {
+        if (first[k] < 0 && a.dimensionId === b.dimensionId && Math.abs(a.y - b.y) < 8 && Math.hypot(a.x - b.x, a.z - b.z) <= JUNCTION_M) {
+          first[k] = i;
+          open.push(k);
+        }
+      });
+    }
+  });
+  return lights.map((l, i) => {
+    const across = (((l.yaw - lights[first[i]].yaw) % 2) + 2) % 2 === 1;
+    const t = (tick + (across ? LIGHT_HALF : 0)) % (2 * LIGHT_HALF);
+    return t < GREEN_T ? 0 : t < GREEN_T + YELLOW_T ? 1 : 2;
+  });
+}
+
+/** Whether a rail vehicle makes the crossing close: standing on it, or on its way there. */
+function trainCloses(crossing, v) {
+  const def = DEFS[v.definitionId];
+  if (!def || def.category !== "rail" || v.dimensionId !== crossing.dimensionId || Math.abs(v.position.y - crossing.y) > 5) return false;
+  const [fx, fz] = rotate(0, v.speed < 0 ? -1 : 1, v.yawSteps);
+  const dx = crossing.x - v.position.x, dz = crossing.z - v.position.z;
+  const along = dx * fx + dz * fz, aside = Math.abs(dx * fz - dz * fx);
+  if (aside > 3) return false;
+  const half = def.length / 2;
+  if (Math.abs(along) <= half + 2) return true;
+  return along > 0 && Math.abs(v.speed) > 0.3 && along - half < Math.max(28, Math.abs(v.speed) * 8);
+}
+
+/** Whether something ahead holds a car that drives itself: a red light facing it, or a closed crossing. */
+function heldAhead(v, lights, aspects, crossings, closed) {
+  const def = DEFS[v.definitionId];
+  const [fx, fz] = rotate(0, 1, v.yawSteps);
+  const near = (o, wide) => {
+    if (o.dimensionId !== v.dimensionId || Math.abs(o.y - v.position.y) > 6) return Infinity;
+    const dx = o.x - v.position.x, dz = o.z - v.position.z;
+    return Math.abs(dx * fz - dz * fx) > wide ? Infinity : dx * fx + dz * fz - def.length / 2;
+  };
+  // One step is one block, and it stops within one: the look ahead stays short.
+  const held = (gap) => gap >= 0 && gap <= 3 + Math.abs(v.speed) * 0.5;
+  return lights.some((l, i) => aspects[i] !== 0 && (l.yaw - v.yawSteps + 8) % 4 === 2 && held(near(l, 9) - 1)) ||
+    crossings.some((c, i) => closed[i] && held(near(c, 4) - 3));
+}
+
+function setBlockAt(dimension, x, y, z, id) {
+  try { dimension.getBlock({ x, y, z })?.setType(id); } catch { /* chunk not loaded */ }
+}
+
+/** The blocks of a light: a post with one lamp, whose color is the aspect. [dx, dy, dz, id] */
+function lightCells(aspect) {
+  return [[0, 0, 0, "minecraft:iron_bars"], [0, 1, 0, "minecraft:iron_bars"], [0, 2, 0, "minecraft:iron_bars"],
+    [0, 3, 0, ["minecraft:lime_concrete", "minecraft:yellow_concrete", "minecraft:red_concrete"][aspect]], [0, 4, 0, "minecraft:sea_lantern"]];
+}
+
+/** The blocks of a crossing over a track that runs along Z: posts on both sides, bars across the road when closed. */
+function crossingCells(closed) {
+  const cells = [];
+  for (const [side, z] of [[-1, -4], [1, 4]]) {
+    cells.push([side * 3, 0, z, "minecraft:yellow_concrete"], [side * 3, 1, z, "minecraft:black_concrete"],
+      [side * 3, 2, z, "minecraft:yellow_concrete"], [side * 3, 3, z, closed ? "minecraft:redstone_block" : "minecraft:black_concrete"]);
+  }
+  // The road runs along X, so the bars stand along Z, one block off the post.
+  for (const x of [-3, 3]) for (let z = -3; z <= 3; z++) cells.push([x, 1, z, closed ? "minecraft:iron_bars" : "minecraft:air"]);
+  return cells;
+}
+
+function drawRoadside(o, cells, erase = false) {
+  const dim = world.getDimension(o.dimensionId);
+  for (const [dx, dy, dz, id] of cells) {
+    const [rx, rz] = rotate(dx, dz, o.yaw);
+    setBlockAt(dim, o.x + rx, o.y + dy, o.z + rz, erase ? "minecraft:air" : id);
+  }
+}
+
+let lightNow = [], closedNow = [];
+
+/** Every half second: new colors, crossings that open and close, and their bell. */
+function tickRoadside(tick) {
+  lightNow = lightAspects(roadside.lights, tick);
+  closedNow = roadside.crossings.map((c) => [...vehicles.values()].some((v) => trainCloses(c, v)));
+  roadside.lights.forEach((l, i) => {
+    const key = `l${l.x},${l.y},${l.z}`;
+    if (roadsideShown.get(key) !== lightNow[i]) { roadsideShown.set(key, lightNow[i]); drawRoadside(l, lightCells(lightNow[i])); }
+  });
+  roadside.crossings.forEach((c, i) => {
+    const key = `c${c.x},${c.y},${c.z}`;
+    if (roadsideShown.get(key) !== closedNow[i]) { roadsideShown.set(key, closedNow[i]); drawRoadside(c, crossingCells(closedNow[i])); }
+    if (closedNow[i]) {
+      try { world.getDimension(c.dimensionId).playSound("note.bell", { x: c.x, y: c.y + 3, z: c.z }, { volume: 1.5, pitch: tick % 20 === 0 ? 0.84 : 0.71 }); } catch { /* not loaded */ }
+    }
+  });
+}
+
+/** Puts one up where the player stands, or takes the nearest within 6 m away. */
+async function openRoadsideForm(player) {
+  const res = await new ActionFormData().title("踏切と信号機")
+    .body(`信号機 ${roadside.lights.length} 本 / 踏切 ${roadside.crossings.length} か所\n信号機は、来る車のほうを向いて置いてください。踏切は、線路の上で線路に沿って向いて置いてください。`)
+    .button("ここに信号機を立てる").button("ここに踏切を作る").button("近くのものを外す").show(player);
+  if (res.canceled) return;
+  const yaw = ((Math.round(-player.getRotation().y / 90) % 4) + 4) % 4;
+  const at = { x: Math.floor(player.location.x), y: Math.floor(player.location.y), z: Math.floor(player.location.z), yaw, dimensionId: player.dimension.id };
+  if (res.selection === 2) {
+    for (const [list, cells] of [[roadside.lights, lightCells(0)], [roadside.crossings, crossingCells(true)]]) {
+      const i = list.findIndex((o) => o.dimensionId === at.dimensionId && Math.hypot(o.x - at.x, o.z - at.z) < 6);
+      if (i < 0) continue;
+      drawRoadside(list[i], cells, true);
+      list.splice(i, 1);
+      roadsideShown.clear();
+      saveRoadside();
+      player.sendMessage("§a[UT] 外しました");
+      return;
+    }
+    player.sendMessage("§c[UT] 6m以内にありません");
+    return;
+  }
+  const list = res.selection === 0 ? roadside.lights : roadside.crossings;
+  if (list.length >= ROADSIDE_MAX) { player.sendMessage(`§c[UT] ${ROADSIDE_MAX}か所までです`); return; }
+  // One step to the side, so that the player does not stand inside the post.
+  const [dx, dz] = res.selection === 0 ? rotate(0, 2, yaw) : [0, 0];
+  list.push({ ...at, x: at.x + dx, z: at.z + dz });
+  roadsideShown.clear();
+  saveRoadside();
+  player.sendMessage(res.selection === 0 ? "§a[UT] 信号機を立てました。近くの信号機とは交互に変わります" : "§a[UT] 踏切を作りました。列車が近づくと閉まります");
 }
 
 // ---------------------------------------------------------------------------
@@ -2916,6 +3208,7 @@ async function openChestForm(player, v) {
 // Restore persisted vehicles on script load.
 // ---------------------------------------------------------------------------
 system.run(() => {
+  loadRoadside();
   for (const uuid of loadIndex()) {
     const v = loadVehicle(uuid);
     if (v) {

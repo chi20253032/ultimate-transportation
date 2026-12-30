@@ -1,8 +1,8 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.render.RiderViewSmoother;
-import net.minecraft.client.render.GameRenderer;
-import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.renderer.GameRenderer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,10 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
     @Inject(
-            method = "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V",
+            method = "update(Lnet/minecraft/client/DeltaTracker;)V",
             at = @At("HEAD"))
-    private void ut$smoothRiderView(RenderTickCounter tickCounter, boolean tick,
-                                    CallbackInfo ci) {
+    private void ut$smoothRiderView(DeltaTracker tickCounter, CallbackInfo ci) {
         RiderViewSmoother.apply();
     }
 }

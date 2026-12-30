@@ -1,11 +1,12 @@
 package dev.ut.phone;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateType;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Persists the smartphone message store ({@link MessageStore}) in the
@@ -15,14 +16,15 @@ import net.minecraft.world.World;
  * The state itself is a thin shell: encoding reads the store,
  * decoding restores into it.
  */
-public class MessagePersistentState extends PersistentState {
-    public static final String KEY = "ultimate_transportation_messages";
+public class MessagePersistentState extends SavedData {
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "messages");
 
-    private static final Codec<MessagePersistentState> CODEC = NbtCompound.CODEC.xmap(
+    private static final Codec<MessagePersistentState> CODEC = CompoundTag.CODEC.xmap(
             MessagePersistentState::createFromNbt,
             MessagePersistentState::toNbt);
 
-    public static final PersistentStateType<MessagePersistentState> TYPE = new PersistentStateType<>(
+    public static final SavedDataType<MessagePersistentState> TYPE = new SavedDataType<>(
             KEY,
             MessagePersistentState::new,
             CODEC,
@@ -31,17 +33,17 @@ public class MessagePersistentState extends PersistentState {
     private MessagePersistentState() {
     }
 
-    private static MessagePersistentState createFromNbt(NbtCompound nbt) {
+    private static MessagePersistentState createFromNbt(CompoundTag nbt) {
         MessagePersistentState state = new MessagePersistentState();
         MessageStore.restoreFromNbt(nbt);
         return state;
     }
 
-    private NbtCompound toNbt() {
+    private CompoundTag toNbt() {
         return MessageStore.writeToNbt();
     }
 
     public static MessagePersistentState get(MinecraftServer server) {
-        return server.getWorld(World.OVERWORLD).getPersistentStateManager().getOrCreate(TYPE);
+        return server.getLevel(Level.OVERWORLD).getDataStorage().computeIfAbsent(TYPE);
     }
 }

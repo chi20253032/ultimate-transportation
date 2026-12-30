@@ -2,12 +2,11 @@ package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
 import dev.ut.network.DestinationListPayload;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server -> client: one car-navigation snapshot (improvement session 3,
@@ -56,9 +55,9 @@ public record NaviDataPayload(String vehicleUuid, String definitionId, int speed
                               String thenTurn, int thenTurnM,
                               int turnRouteIndex, int thenRouteIndex,
                               String driveState, boolean rerouted)
-        implements CustomPayload {
-    public static final Id<NaviDataPayload> ID =
-            new Id<>(UltimateTransportation.id("navi_data"));
+        implements CustomPacketPayload {
+    public static final Type<NaviDataPayload> ID =
+            new Type<>(UltimateTransportation.id("navi_data"));
 
     /** One destination candidate for the navi picker. */
     public record Dest(String label, double x, double y, double z, boolean parking,
@@ -66,91 +65,91 @@ public record NaviDataPayload(String vehicleUuid, String definitionId, int speed
                        int distanceM, String failReason, boolean favorite, boolean recent) {
         // Hand-written codec (like the outer payload): 12 components
         // are past what this codebase relies on PacketCodec.tuple for.
-        public static final PacketCodec<RegistryByteBuf, Dest> CODEC = PacketCodec.of(
+        public static final StreamCodec<RegistryFriendlyByteBuf, Dest> CODEC = StreamCodec.ofMember(
                 (value, buf) -> {
-                    PacketCodecs.STRING.encode(buf, value.label());
-                    PacketCodecs.DOUBLE.encode(buf, value.x());
-                    PacketCodecs.DOUBLE.encode(buf, value.y());
-                    PacketCodecs.DOUBLE.encode(buf, value.z());
-                    PacketCodecs.BOOLEAN.encode(buf, value.parking());
-                    PacketCodecs.BOOLEAN.encode(buf, value.heightSensitive());
-                    PacketCodecs.BOOLEAN.encode(buf, value.reachable());
-                    PacketCodecs.BOOLEAN.encode(buf, value.routeKnown());
-                    PacketCodecs.INTEGER.encode(buf, value.distanceM());
-                    PacketCodecs.STRING.encode(buf, value.failReason());
-                    PacketCodecs.BOOLEAN.encode(buf, value.favorite());
-                    PacketCodecs.BOOLEAN.encode(buf, value.recent());
+                    ByteBufCodecs.STRING_UTF8.encode(buf, value.label());
+                    ByteBufCodecs.DOUBLE.encode(buf, value.x());
+                    ByteBufCodecs.DOUBLE.encode(buf, value.y());
+                    ByteBufCodecs.DOUBLE.encode(buf, value.z());
+                    ByteBufCodecs.BOOL.encode(buf, value.parking());
+                    ByteBufCodecs.BOOL.encode(buf, value.heightSensitive());
+                    ByteBufCodecs.BOOL.encode(buf, value.reachable());
+                    ByteBufCodecs.BOOL.encode(buf, value.routeKnown());
+                    ByteBufCodecs.INT.encode(buf, value.distanceM());
+                    ByteBufCodecs.STRING_UTF8.encode(buf, value.failReason());
+                    ByteBufCodecs.BOOL.encode(buf, value.favorite());
+                    ByteBufCodecs.BOOL.encode(buf, value.recent());
                 },
                 buf -> new Dest(
-                        PacketCodecs.STRING.decode(buf),
-                        PacketCodecs.DOUBLE.decode(buf),
-                        PacketCodecs.DOUBLE.decode(buf),
-                        PacketCodecs.DOUBLE.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf),
-                        PacketCodecs.INTEGER.decode(buf),
-                        PacketCodecs.STRING.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf),
-                        PacketCodecs.BOOLEAN.decode(buf)));
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.DOUBLE.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.INT.decode(buf),
+                        ByteBufCodecs.STRING_UTF8.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf),
+                        ByteBufCodecs.BOOL.decode(buf)));
     }
 
     // Hand-written codec: the component count exceeds PacketCodec.tuple's
     // arity, so the fields are written in declaration order instead.
-    private static final PacketCodec<RegistryByteBuf, List<DestinationListPayload.RoutePoint>>
-            ROUTE_CODEC = DestinationListPayload.RoutePoint.CODEC.collect(PacketCodecs.toList());
-    private static final PacketCodec<RegistryByteBuf, List<Dest>>
-            DESTS_CODEC = Dest.CODEC.collect(PacketCodecs.toList());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<DestinationListPayload.RoutePoint>>
+            ROUTE_CODEC = DestinationListPayload.RoutePoint.CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<Dest>>
+            DESTS_CODEC = Dest.CODEC.apply(ByteBufCodecs.list());
 
-    public static final PacketCodec<RegistryByteBuf, NaviDataPayload> CODEC = PacketCodec.of(
+    public static final StreamCodec<RegistryFriendlyByteBuf, NaviDataPayload> CODEC = StreamCodec.ofMember(
             (value, buf) -> {
-                PacketCodecs.STRING.encode(buf, value.vehicleUuid());
-                PacketCodecs.STRING.encode(buf, value.definitionId());
-                PacketCodecs.INTEGER.encode(buf, value.speedKmh());
-                PacketCodecs.BOOLEAN.encode(buf, value.driving());
-                PacketCodecs.STRING.encode(buf, value.destLabel());
-                PacketCodecs.INTEGER.encode(buf, value.remainingM());
-                PacketCodecs.INTEGER.encode(buf, value.etaSec());
-                PacketCodecs.STRING.encode(buf, value.nextTurn());
-                PacketCodecs.INTEGER.encode(buf, value.nextTurnM());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.vehicleUuid());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.definitionId());
+                ByteBufCodecs.INT.encode(buf, value.speedKmh());
+                ByteBufCodecs.BOOL.encode(buf, value.driving());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.destLabel());
+                ByteBufCodecs.INT.encode(buf, value.remainingM());
+                ByteBufCodecs.INT.encode(buf, value.etaSec());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.nextTurn());
+                ByteBufCodecs.INT.encode(buf, value.nextTurnM());
                 ROUTE_CODEC.encode(buf, value.route());
-                PacketCodecs.DOUBLE.encode(buf, value.vehicleX());
-                PacketCodecs.DOUBLE.encode(buf, value.vehicleZ());
-                PacketCodecs.INTEGER.encode(buf, value.yaw());
+                ByteBufCodecs.DOUBLE.encode(buf, value.vehicleX());
+                ByteBufCodecs.DOUBLE.encode(buf, value.vehicleZ());
+                ByteBufCodecs.INT.encode(buf, value.yaw());
                 DESTS_CODEC.encode(buf, value.destinations());
-                PacketCodecs.BOOLEAN.encode(buf, value.listIncluded());
-                PacketCodecs.STRING.encode(buf, value.message());
-                PacketCodecs.STRING.encode(buf, value.thenTurn());
-                PacketCodecs.INTEGER.encode(buf, value.thenTurnM());
-                PacketCodecs.INTEGER.encode(buf, value.turnRouteIndex());
-                PacketCodecs.INTEGER.encode(buf, value.thenRouteIndex());
-                PacketCodecs.STRING.encode(buf, value.driveState());
-                PacketCodecs.BOOLEAN.encode(buf, value.rerouted());
+                ByteBufCodecs.BOOL.encode(buf, value.listIncluded());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.message());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.thenTurn());
+                ByteBufCodecs.INT.encode(buf, value.thenTurnM());
+                ByteBufCodecs.INT.encode(buf, value.turnRouteIndex());
+                ByteBufCodecs.INT.encode(buf, value.thenRouteIndex());
+                ByteBufCodecs.STRING_UTF8.encode(buf, value.driveState());
+                ByteBufCodecs.BOOL.encode(buf, value.rerouted());
             },
             buf -> new NaviDataPayload(
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.BOOLEAN.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.BOOL.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
                     ROUTE_CODEC.decode(buf),
-                    PacketCodecs.DOUBLE.decode(buf),
-                    PacketCodecs.DOUBLE.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
+                    ByteBufCodecs.DOUBLE.decode(buf),
+                    ByteBufCodecs.DOUBLE.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
                     DESTS_CODEC.decode(buf),
-                    PacketCodecs.BOOLEAN.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.INTEGER.decode(buf),
-                    PacketCodecs.STRING.decode(buf),
-                    PacketCodecs.BOOLEAN.decode(buf)));
+                    ByteBufCodecs.BOOL.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.INT.decode(buf),
+                    ByteBufCodecs.STRING_UTF8.decode(buf),
+                    ByteBufCodecs.BOOL.decode(buf)));
 
     /** The empty snapshot used when the player is not aboard a road vehicle. */
     public static NaviDataPayload empty(String message) {
@@ -160,7 +159,7 @@ public record NaviDataPayload(String vehicleUuid, String definitionId, int speed
     }
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

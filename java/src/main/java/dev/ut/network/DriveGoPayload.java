@@ -1,10 +1,10 @@
 package dev.ut.network;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client -> server: the player picked a destination on the autopilot map
@@ -14,20 +14,20 @@ import net.minecraft.network.packet.CustomPayload;
  */
 public record DriveGoPayload(String label, double x, double y, double z, boolean parking,
                              boolean heightSensitive)
-        implements CustomPayload {
-    public static final Id<DriveGoPayload> ID = new Id<>(UltimateTransportation.id("drive_go"));
+        implements CustomPacketPayload {
+    public static final Type<DriveGoPayload> ID = new Type<>(UltimateTransportation.id("drive_go"));
 
-    public static final PacketCodec<RegistryByteBuf, DriveGoPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.STRING, DriveGoPayload::label,
-            PacketCodecs.DOUBLE, DriveGoPayload::x,
-            PacketCodecs.DOUBLE, DriveGoPayload::y,
-            PacketCodecs.DOUBLE, DriveGoPayload::z,
-            PacketCodecs.BOOLEAN, DriveGoPayload::parking,
-            PacketCodecs.BOOLEAN, DriveGoPayload::heightSensitive,
+    public static final StreamCodec<RegistryFriendlyByteBuf, DriveGoPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, DriveGoPayload::label,
+            ByteBufCodecs.DOUBLE, DriveGoPayload::x,
+            ByteBufCodecs.DOUBLE, DriveGoPayload::y,
+            ByteBufCodecs.DOUBLE, DriveGoPayload::z,
+            ByteBufCodecs.BOOL, DriveGoPayload::parking,
+            ByteBufCodecs.BOOL, DriveGoPayload::heightSensitive,
             DriveGoPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

@@ -7,12 +7,11 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -98,8 +97,8 @@ public final class NaviService {
         double emaSpeed = -1;      // m/s; -1 = no samples yet this drive
         double prevRemaining = -1; // remaining distance at the last snapshot
         long prevRouteKey;         // coarse hash of the last route polyline
-        Vec3d prevMid;             // middle point of the last route polyline
-        Vec3d lastTarget;          // last known target point while driving
+        Vec3 prevMid;             // middle point of the last route polyline
+        Vec3 lastTarget;          // last known target point while driving
         double lastRemaining;      // last remaining distance while driving
         String endState = "";      // "arrived" / "ended" once a drive is over
         boolean manualStop;        // the last drive was stopped from the navi
@@ -109,19 +108,19 @@ public final class NaviService {
     // Requests from the client
     // ------------------------------------------------------------------
 
-    public static void handleAction(MinecraftServer server, ServerPlayerEntity player,
+    public static void handleAction(MinecraftServer server, ServerPlayer player,
                                     NaviRequestPayload payload) {
         switch (payload.action()) {
             case "open" -> {
-                subscribers.add(player.getUuid());
+                subscribers.add(player.getUUID());
                 send(server, player, true, "");
             }
             case "close" -> {
-                subscribers.remove(player.getUuid());
-                wasDriving.remove(player.getUuid());
+                subscribers.remove(player.getUUID());
+                wasDriving.remove(player.getUUID());
                 // A later "go" must not act on a list the player can
                 // no longer see; "open"/"list" rebuild it.
-                lastDestinations.remove(player.getUuid());
+                lastDestinations.remove(player.getUUID());
             }
             case "list" -> send(server, player, true, "");
             case "go" -> go(server, player, payload.index());
@@ -132,12 +131,12 @@ public final class NaviService {
         }
     }
 
-    private static void go(MinecraftServer server, ServerPlayerEntity player, int index) {
+    private static void go(MinecraftServer server, ServerPlayer player, int index) {
         String refusal = null;
-        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUuid());
+        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
         if (v == null) {
             refusal = "車両に乗っていません。";
-        } else if (!Integer.valueOf(0).equals(v.riders.get(player.getUuid()))) {
+        } else if (!Integer.valueOf(0).equals(v.riders.get(player.getUUID()))) {
             refusal = "カーナビからの出発は運転席でのみできます。";
         } else {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
@@ -150,11 +149,11 @@ public final class NaviService {
             }
         }
         if (refusal != null) {
-            player.sendMessage(Text.literal(refusal), false);
+            player.sendSystemMessage(Component.literal(refusal));
             send(server, player, false, refusal);
             return;
         }
-        List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUuid());
+        List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUUID());
         if (dests == null || index < 0 || index >= dests.size()) {
             // No (or stale) list: answer with a fresh one instead of departing.
             send(server, player, true, "先に目的地リストを取得してください。");
@@ -164,43 +163,43 @@ public final class NaviService {
         VehicleManager.INSTANCE.cancelParkAssist(v.uuid);
         String result = RoadDriveManager.INSTANCE.startDrive(server, player, v, dest);
         if (result != null && result.startsWith("自動運転を開始しました")) {
-            driveLabels.put(player.getUuid(), dest.label());
-            recordRecent(player.getUuid(), dest);
-            DriveStats st = stats.computeIfAbsent(player.getUuid(), k -> new DriveStats());
+            driveLabels.put(player.getUUID(), dest.label());
+            recordRecent(player.getUUID(), dest);
+            DriveStats st = stats.computeIfAbsent(player.getUUID(), k -> new DriveStats());
             st.endState = "";
             st.manualStop = false;
         }
-        player.sendMessage(Text.literal(result), false);
+        player.sendSystemMessage(Component.literal(result));
         PhoneService.recordDriveStart(player, result);
         send(server, player, false, result);
     }
 
-    private static void stop(MinecraftServer server, ServerPlayerEntity player) {
-        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUuid());
+    private static void stop(MinecraftServer server, ServerPlayer player) {
+        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
         String msg;
         if (v != null && RoadDriveManager.INSTANCE.isDriving(v.uuid)) {
             RoadDriveManager.INSTANCE.cancel(v.uuid, true);
-            driveLabels.remove(player.getUuid());
-            DriveStats st = stats.computeIfAbsent(player.getUuid(), k -> new DriveStats());
+            driveLabels.remove(player.getUUID());
+            DriveStats st = stats.computeIfAbsent(player.getUUID(), k -> new DriveStats());
             st.manualStop = true;
             st.endState = "ended";
             msg = "自動運転を停止しました。";
         } else {
             msg = "自動運転中ではありません。";
         }
-        player.sendMessage(Text.literal(msg), false);
+        player.sendSystemMessage(Component.literal(msg));
         send(server, player, false, msg);
     }
 
-    private static void fav(MinecraftServer server, ServerPlayerEntity player, int index) {
-        List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUuid());
+    private static void fav(MinecraftServer server, ServerPlayer player, int index) {
+        List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUUID());
         if (dests == null || index < 0 || index >= dests.size()) {
             send(server, player, true, "先に目的地リストを取得してください。");
             return;
         }
         RoadDriveManager.Destination dest = dests.get(index);
         List<RoadDriveManager.Destination> favs =
-                favorites.computeIfAbsent(player.getUuid(), k -> new ArrayList<>());
+                favorites.computeIfAbsent(player.getUUID(), k -> new ArrayList<>());
         String msg;
         if (removeMatching(favs, dest)) {
             msg = "お気に入りから外しました: " + dest.label();
@@ -208,7 +207,7 @@ public final class NaviService {
             favs.add(dest);
             msg = "お気に入りに追加しました: " + dest.label();
         }
-        player.sendMessage(Text.literal(msg), false);
+        player.sendSystemMessage(Component.literal(msg));
         send(server, player, true, msg);
     }
 
@@ -254,7 +253,7 @@ public final class NaviService {
     public static void tick(MinecraftServer server) {
         if (++tickCounter % 10 != 0 || subscribers.isEmpty()) return;
         for (UUID uuid : new ArrayList<>(subscribers)) {
-            ServerPlayerEntity player = server.getPlayerManager().getPlayer(uuid);
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player == null) {
                 subscribers.remove(uuid);
                 wasDriving.remove(uuid);
@@ -300,7 +299,7 @@ public final class NaviService {
         }
     }
 
-    private static void send(MinecraftServer server, ServerPlayerEntity player,
+    private static void send(MinecraftServer server, ServerPlayer player,
                              boolean includeList, String message) {
         ServerPlayNetworking.send(player, buildSnapshot(server, player, includeList, message));
     }
@@ -309,15 +308,15 @@ public final class NaviService {
     // Snapshot construction
     // ------------------------------------------------------------------
 
-    public static NaviDataPayload buildSnapshot(MinecraftServer server, ServerPlayerEntity player,
+    public static NaviDataPayload buildSnapshot(MinecraftServer server, ServerPlayer player,
                                                 boolean includeList, String message) {
-        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUuid());
+        VehicleState v = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
         if (v == null) return NaviDataPayload.empty(message);
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         int speedKmh = (int) Math.round(Math.abs(v.speed) * 3.6);
         boolean road = def != null && "road".equals(def.category());
         boolean driving = road && RoadDriveManager.INSTANCE.isDriving(v.uuid);
-        DriveStats st = stats.computeIfAbsent(player.getUuid(), k -> new DriveStats());
+        DriveStats st = stats.computeIfAbsent(player.getUUID(), k -> new DriveStats());
 
         List<DestinationListPayload.RoutePoint> route = new ArrayList<>();
         double remaining = 0;
@@ -331,12 +330,12 @@ public final class NaviService {
         String destLabel = "";
         boolean rerouted = false;
         if (driving) {
-            List<Vec3d> points = RoadDriveManager.INSTANCE.activeRoutePoints(v.uuid);
+            List<Vec3> points = RoadDriveManager.INSTANCE.activeRoutePoints(v.uuid);
             int n = points.size();
             // cum[i] = along-route distance from the vehicle to points[i-1]
             // (cum[0] = 0 at the vehicle itself).
             double[] cum = new double[n + 1];
-            Vec3d prev = v.position;
+            Vec3 prev = v.position;
             for (int i = 0; i < n; i++) {
                 cum[i + 1] = cum[i] + horizontalDistance(prev, points.get(i));
                 prev = points.get(i);
@@ -363,7 +362,7 @@ public final class NaviService {
             long key = routeKey(points);
             if (st.prevRouteKey != 0 && key != st.prevRouteKey) {
                 boolean grew = st.prevRemaining >= 0 && remaining > st.prevRemaining + 25;
-                Vec3d mid = n > 0 ? points.get(n / 2) : null;
+                Vec3 mid = n > 0 ? points.get(n / 2) : null;
                 boolean midJumped = mid != null && st.prevMid != null
                         && horizontalDistance(mid, st.prevMid) > 60;
                 rerouted = grew || midJumped;
@@ -381,8 +380,8 @@ public final class NaviService {
             if (n >= 2) {
                 double[] seg = new double[n];
                 for (int i = 0; i < n; i++) {
-                    Vec3d a = i == 0 ? v.position : points.get(i - 1);
-                    Vec3d b = points.get(i);
+                    Vec3 a = i == 0 ? v.position : points.get(i - 1);
+                    Vec3 b = points.get(i);
                     seg[i] = Math.toDegrees(Math.atan2(-(b.x - a.x), b.z - a.z));
                 }
                 for (int i = 0; i + 1 < n; i++) {
@@ -415,11 +414,11 @@ public final class NaviService {
                 nextTurnM = (int) Math.round(remaining);
             }
 
-            String label = driveLabels.get(player.getUuid());
+            String label = driveLabels.get(player.getUUID());
             if (label != null) {
                 destLabel = label;
             } else if (n > 0) {
-                Vec3d t = points.get(n - 1);
+                Vec3 t = points.get(n - 1);
                 destLabel = "目的地 (" + Math.round(t.x) + ", " + Math.round(t.z) + ")";
             }
             // Downsampled route for the mini-map, always keeping the
@@ -433,7 +432,7 @@ public final class NaviService {
             for (int idx : keep) {
                 if (idx == turnIdx) turnRouteIndex = route.size();
                 if (idx == thenIdx) thenRouteIndex = route.size();
-                Vec3d p = points.get(idx);
+                Vec3 p = points.get(idx);
                 route.add(new DestinationListPayload.RoutePoint(p.x, p.z));
             }
         } else {
@@ -446,16 +445,16 @@ public final class NaviService {
 
         List<NaviDataPayload.Dest> dests = new ArrayList<>();
         if (includeList && road) {
-            ServerWorld world = (ServerWorld) player.getEntityWorld();
+            ServerLevel world = (ServerLevel) player.level();
             List<RoadDriveManager.Destination> computed =
                     RoadDriveManager.INSTANCE.computeDestinations(world, v);
             // Merge order: favourites, recents, computed candidates —
             // deduplicated by place; the merged list is what "go"/"fav"
             // indices refer to.
             List<RoadDriveManager.Destination> favs =
-                    favorites.getOrDefault(player.getUuid(), List.of());
+                    favorites.getOrDefault(player.getUUID(), List.of());
             List<RoadDriveManager.Destination> recs =
-                    recents.getOrDefault(player.getUuid(), List.of());
+                    recents.getOrDefault(player.getUUID(), List.of());
             List<RoadDriveManager.Destination> merged = new ArrayList<>();
             List<Boolean> favFlags = new ArrayList<>();
             List<Boolean> recFlags = new ArrayList<>();
@@ -469,7 +468,7 @@ public final class NaviService {
                 mergeDest(merged, favFlags, recFlags, d,
                         containsMatching(favs, d), containsMatching(recs, d));
             }
-            lastDestinations.put(player.getUuid(), merged);
+            lastDestinations.put(player.getUUID(), merged);
             List<RoadDriveManager.PlanResult> previews =
                     RoadDriveManager.INSTANCE.planPreviews(world, v, merged);
             for (int i = 0; i < merged.size(); i++) {
@@ -521,11 +520,11 @@ public final class NaviService {
     }
 
     /** Coarse route fingerprint: size + first/middle/last points at 1 m grain. */
-    private static long routeKey(List<Vec3d> points) {
+    private static long routeKey(List<Vec3> points) {
         if (points.isEmpty()) return 0;
-        Vec3d f = points.get(0);
-        Vec3d m = points.get(points.size() / 2);
-        Vec3d l = points.get(points.size() - 1);
+        Vec3 f = points.get(0);
+        Vec3 m = points.get(points.size() / 2);
+        Vec3 l = points.get(points.size() - 1);
         long h = points.size();
         h = h * 31 + Math.round(f.x) * 131L + Math.round(f.z);
         h = h * 31 + Math.round(m.x) * 131L + Math.round(m.z);
@@ -533,7 +532,7 @@ public final class NaviService {
         return h;
     }
 
-    private static double horizontalDistance(Vec3d a, Vec3d b) {
+    private static double horizontalDistance(Vec3 a, Vec3 b) {
         double dx = a.x - b.x, dz = a.z - b.z;
         return Math.sqrt(dx * dx + dz * dz);
     }

@@ -1,15 +1,14 @@
 package dev.ut.storage;
 
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.ItemScatterer;
-import net.minecraft.util.collection.DefaultedList;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.world.Containers;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -42,14 +41,14 @@ public final class VehicleChestStore {
     public static final int SLOTS = 27;
 
     /** Materialised storages (vehicle uuid -> 27 stacks). */
-    private static final Map<UUID, DefaultedList<ItemStack>> LOADED = new HashMap<>();
+    private static final Map<UUID, NonNullList<ItemStack>> LOADED = new HashMap<>();
     /** Restored-from-disk storages not opened since (raw NBT). */
-    private static final Map<UUID, NbtCompound> PENDING = new HashMap<>();
+    private static final Map<UUID, CompoundTag> PENDING = new HashMap<>();
     /** Last known position per stored vehicle (runtime only). */
-    private static final Map<UUID, Vec3d> LAST_POS = new HashMap<>();
+    private static final Map<UUID, Vec3> LAST_POS = new HashMap<>();
 
     private static VehicleChestPersistentState state;
-    private static RegistryWrapper.WrapperLookup lookup;
+    private static HolderLookup.Provider lookup;
 
     // ------------------------------------------------------------------
     // Lifecycle
@@ -58,7 +57,7 @@ public final class VehicleChestStore {
     /** Bind to the world's persistent state (server start). */
     public static void bind(MinecraftServer server) {
         state = VehicleChestPersistentState.get(server);
-        lookup = server.getRegistryManager();
+        lookup = server.registryAccess();
     }
 
     /** Drop all runtime state (server stop / world switch). */
@@ -71,7 +70,7 @@ public final class VehicleChestStore {
     }
 
     static void markDirty() {
-        if (state != null) state.markDirty();
+        if (state != null) state.setDirty();
     }
 
     // ------------------------------------------------------------------
@@ -84,11 +83,11 @@ public final class VehicleChestStore {
      * mutating it mutates what gets saved (callers mark dirty through
      * the inventory wrapper).
      */
-    public static DefaultedList<ItemStack> inventoryFor(UUID vehicleUuid) {
-        DefaultedList<ItemStack> stacks = LOADED.get(vehicleUuid);
+    public static NonNullList<ItemStack> inventoryFor(UUID vehicleUuid) {
+        NonNullList<ItemStack> stacks = LOADED.get(vehicleUuid);
         if (stacks != null) return stacks;
-        stacks = DefaultedList.ofSize(SLOTS, ItemStack.EMPTY);
-        NbtCompound saved = PENDING.remove(vehicleUuid);
+        stacks = NonNullList.withSize(SLOTS, ItemStack.EMPTY);
+        CompoundTag saved = PENDING.remove(vehicleUuid);
         if (saved != null && lookup != null) {
             readStacks(saved, stacks);
         }
@@ -104,7 +103,7 @@ public final class VehicleChestStore {
     }
 
     /** Remember where a stored vehicle currently is (drop anchor). */
-    public static void notePosition(UUID vehicleUuid, Vec3d position) {
+    public static void notePosition(UUID vehicleUuid, Vec3 position) {
         LAST_POS.put(vehicleUuid, position);
     }
 
@@ -118,20 +117,20 @@ public final class VehicleChestStore {
      * still forgotten so it cannot leak into another world.
      */
     public static int dropAndForget(MinecraftServer server, UUID vehicleUuid) {
-        DefaultedList<ItemStack> stacks = LOADED.remove(vehicleUuid);
+        NonNullList<ItemStack> stacks = LOADED.remove(vehicleUuid);
         if (stacks == null && PENDING.containsKey(vehicleUuid)) {
             stacks = inventoryFor(vehicleUuid);
             LOADED.remove(vehicleUuid);
         }
         PENDING.remove(vehicleUuid);
-        Vec3d pos = LAST_POS.remove(vehicleUuid);
+        Vec3 pos = LAST_POS.remove(vehicleUuid);
         int dropped = 0;
         if (stacks != null) {
             for (int i = 0; i < stacks.size(); i++) {
                 ItemStack stack = stacks.get(i);
                 if (stack.isEmpty()) continue;
                 if (pos != null) {
-                    ItemScatterer.spawn(server.getOverworld(),
+                    Containers.dropItemStack(server.overworld(),
                             pos.x, pos.y + 1.0, pos.z, stack.copy());
                     dropped++;
                 }
@@ -148,32 +147,32 @@ public final class VehicleChestStore {
     // Persistence (driven by VehicleChestPersistentState)
     // ------------------------------------------------------------------
 
-    static void restoreFromNbt(NbtCompound nbt) {
+    static void restoreFromNbt(CompoundTag nbt) {
         LOADED.clear();
         PENDING.clear();
-        NbtList list = nbt.getListOrEmpty("chests");
+        ListTag list = nbt.getListOrEmpty("chests");
         for (int i = 0; i < list.size(); i++) {
-            NbtCompound e = list.getCompoundOrEmpty(i);
+            CompoundTag e = list.getCompoundOrEmpty(i);
             try {
-                UUID uuid = UUID.fromString(e.getString("vehicle", ""));
+                UUID uuid = UUID.fromString(e.getStringOr("vehicle", ""));
                 PENDING.put(uuid, e.getCompoundOrEmpty("data"));
             } catch (IllegalArgumentException ignored) {
             }
         }
     }
 
-    static NbtCompound writeToNbt() {
-        NbtCompound nbt = new NbtCompound();
-        NbtList list = new NbtList();
-        for (Map.Entry<UUID, NbtCompound> e : PENDING.entrySet()) {
-            NbtCompound c = new NbtCompound();
+    static CompoundTag writeToNbt() {
+        CompoundTag nbt = new CompoundTag();
+        ListTag list = new ListTag();
+        for (Map.Entry<UUID, CompoundTag> e : PENDING.entrySet()) {
+            CompoundTag c = new CompoundTag();
             c.putString("vehicle", e.getKey().toString());
             c.put("data", e.getValue());
             list.add(c);
         }
         if (lookup != null) {
-            for (Map.Entry<UUID, DefaultedList<ItemStack>> e : LOADED.entrySet()) {
-                NbtCompound c = new NbtCompound();
+            for (Map.Entry<UUID, NonNullList<ItemStack>> e : LOADED.entrySet()) {
+                CompoundTag c = new CompoundTag();
                 c.putString("vehicle", e.getKey().toString());
                 c.put("data", writeStacks(e.getValue()));
                 list.add(c);
@@ -190,16 +189,16 @@ public final class VehicleChestStore {
     // tagged with its "Slot" byte; empty slots are omitted.)
     // ------------------------------------------------------------------
 
-    private static NbtCompound writeStacks(DefaultedList<ItemStack> stacks) {
-        NbtCompound data = new NbtCompound();
+    private static CompoundTag writeStacks(NonNullList<ItemStack> stacks) {
+        CompoundTag data = new CompoundTag();
         if (lookup == null) return data;
-        NbtList items = new NbtList();
-        var ops = lookup.getOps(NbtOps.INSTANCE);
+        ListTag items = new ListTag();
+        var ops = lookup.createSerializationContext(NbtOps.INSTANCE);
         for (int i = 0; i < stacks.size(); i++) {
             ItemStack stack = stacks.get(i);
             if (stack.isEmpty()) continue;
             var encoded = ItemStack.CODEC.encodeStart(ops, stack).result();
-            if (encoded.isPresent() && encoded.get() instanceof NbtCompound c) {
+            if (encoded.isPresent() && encoded.get() instanceof CompoundTag c) {
                 c.putByte("Slot", (byte) i);
                 items.add(c);
             }
@@ -208,13 +207,13 @@ public final class VehicleChestStore {
         return data;
     }
 
-    private static void readStacks(NbtCompound data, DefaultedList<ItemStack> stacks) {
+    private static void readStacks(CompoundTag data, NonNullList<ItemStack> stacks) {
         if (lookup == null) return;
-        var ops = lookup.getOps(NbtOps.INSTANCE);
-        NbtList items = data.getListOrEmpty("Items");
+        var ops = lookup.createSerializationContext(NbtOps.INSTANCE);
+        ListTag items = data.getListOrEmpty("Items");
         for (int i = 0; i < items.size(); i++) {
-            NbtCompound c = items.getCompoundOrEmpty(i);
-            int slot = c.getByte("Slot", (byte) 0);
+            CompoundTag c = items.getCompoundOrEmpty(i);
+            int slot = c.getByteOr("Slot", (byte) 0);
             if (slot < 0 || slot >= stacks.size()) continue;
             ItemStack.CODEC.parse(ops, c).result().ifPresent(s -> stacks.set(slot, s));
         }

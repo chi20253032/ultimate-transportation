@@ -1,8 +1,7 @@
 package dev.ut.client.phone;
 
+import net.minecraft.client.Minecraft;
 import dev.ut.parallel.UtExecutors;
-import net.minecraft.client.MinecraftClient;
-
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -176,7 +175,7 @@ public final class PhoneBrowser {
         contentVersion++;
         UtExecutors.workers().submit(() -> {
             FetchResult result = fetch(url);
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client != null) {
                 client.execute(() -> apply(gen, result));
             }

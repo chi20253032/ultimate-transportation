@@ -1,12 +1,11 @@
 package dev.ut.vehicle;
 
-import net.minecraft.util.math.Vec3d;
-
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Train consist coupling via the "trail follower" model (same algorithm as
@@ -23,14 +22,32 @@ public class Consist {
     private static final double MIN_POINT_SPACING = 0.25;
     public static final double COUPLING_GAP = 0.8;
 
-    private record Sample(Vec3d pos, float yaw) {
+    private record Sample(Vec3 pos, float yaw) {
     }
 
     public Consist(UUID id) {
         this.id = id;
     }
 
-    public void pushHead(Vec3d pos, float yaw) {
+    /** Forgets the way the train came; it is laid out anew from where the cars stand. */
+    public void forgetTrail() {
+        trail.clear();
+    }
+
+    /** Lays the trail through the cars where they stand (last car first), for a train that has not moved yet. */
+    public void layTrail(List<VehicleState> carsHeadFirst) {
+        if (!trail.isEmpty() || carsHeadFirst.size() < 2) return;
+        VehicleState tail = carsHeadFirst.getLast();
+        double rad = Math.toRadians(tail.yaw);
+        // Straight on behind the last car, so that every car finds its place at once.
+        trail.addLast(new Sample(tail.position.add(Math.sin(rad) * 60, 0, -Math.cos(rad) * 60), tail.yaw));
+        for (int i = carsHeadFirst.size() - 1; i >= 0; i--) {
+            VehicleState car = carsHeadFirst.get(i);
+            trail.addLast(new Sample(car.position, car.yaw));
+        }
+    }
+
+    public void pushHead(Vec3 pos, float yaw) {
         Sample last = trail.peekLast();
         if (last != null && last.pos().distanceTo(pos) < MIN_POINT_SPACING) return;
         trail.addLast(new Sample(pos, yaw));
@@ -48,7 +65,7 @@ public class Consist {
             double seg = cur.pos().distanceTo(next.pos());
             if (remaining <= seg) {
                 double t = seg < 1e-9 ? 0 : remaining / seg;
-                Vec3d p = cur.pos().lerp(next.pos(), t);
+                Vec3 p = cur.pos().lerp(next.pos(), t);
                 return new Sample(p, next.yaw());
             }
             remaining -= seg;
@@ -61,7 +78,7 @@ public class Consist {
     }
 
     // Accessors used by VehicleManager (Sample is private; expose plain data).
-    public Vec3d samplePosBehind(double distance) {
+    public Vec3 samplePosBehind(double distance) {
         Sample s = sampleBehind(distance);
         return s == null ? null : s.pos();
     }

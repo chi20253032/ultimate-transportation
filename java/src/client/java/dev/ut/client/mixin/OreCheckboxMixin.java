@@ -1,8 +1,8 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.CheckboxWidget;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Checkbox;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -14,21 +14,20 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * method is redrawn flat — dark box, green fill and a white check
  * when checked — while the label and toggling stay vanilla.
  */
-@Mixin(CheckboxWidget.class)
+@Mixin(Checkbox.class)
 public class OreCheckboxMixin {
-    @Inject(method = "drawIcon(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"), cancellable = true)
-    private void ut$oreCheckbox(DrawContext context, int mouseX, int mouseY, float delta,
-                                CallbackInfo ci) {
+    @Inject(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    private void ut$oreCheckbox(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        CheckboxWidget self = (CheckboxWidget) (Object) this;
+        Checkbox self = (Checkbox) (Object) this;
         int x = self.getX();
         int y = self.getY();
         int size = self.getHeight();
         context.fill(x, y, x + size, y + size,
                 self.isFocused() ? 0xFFFFFFFF : OreUi.BTN_EDGE);
         context.fill(x + 1, y + 1, x + size - 1, y + size - 1,
-                self.isChecked() ? OreUi.ACCENT : OreUi.SLOT_BG);
-        if (self.isChecked()) {
+                self.selected() ? OreUi.ACCENT : OreUi.SLOT_BG);
+        if (self.selected()) {
             // Flat white check mark (two strokes).
             int cx = x + size / 2;
             int cy = y + size / 2;

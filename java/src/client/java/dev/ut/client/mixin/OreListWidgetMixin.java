@@ -1,9 +1,9 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.widget.EntryListWidget;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractSelectionList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,14 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * unchanged. This mod's own screens use no EntryListWidget; the
  * current-screen guard is belt-and-braces.
  */
-@Mixin(EntryListWidget.class)
+@Mixin(AbstractSelectionList.class)
 public class OreListWidgetMixin {
-    @Inject(method = "drawMenuListBackground(Lnet/minecraft/client/gui/DrawContext;)V",
+    @Inject(method = "extractListBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$oreListBackground(DrawContext context, CallbackInfo ci) {
+    private void ut$oreListBackground(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        if (OreUi.isOwnScreen(MinecraftClient.getInstance().currentScreen)) return;
-        EntryListWidget<?> self = (EntryListWidget<?>) (Object) this;
+        if (OreUi.isOwnScreen(Minecraft.getInstance().gui.screen())) return;
+        AbstractSelectionList<?> self = (AbstractSelectionList<?>) (Object) this;
         int x = self.getX();
         int y = self.getY();
         int w = self.getWidth();
@@ -40,11 +40,11 @@ public class OreListWidgetMixin {
         ci.cancel();
     }
 
-    @Inject(method = "drawHeaderAndFooterSeparators(Lnet/minecraft/client/gui/DrawContext;)V",
+    @Inject(method = "extractListSeparators(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$oreListSeparators(DrawContext context, CallbackInfo ci) {
+    private void ut$oreListSeparators(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        if (OreUi.isOwnScreen(MinecraftClient.getInstance().currentScreen)) return;
+        if (OreUi.isOwnScreen(Minecraft.getInstance().gui.screen())) return;
         ci.cancel();
     }
 }

@@ -1,5 +1,6 @@
 package dev.ut.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.ut.client.render.InfraRenderer;
 import dev.ut.client.render.RiderViewSmoother;
 import dev.ut.client.render.VehicleRenderer;
@@ -14,19 +15,18 @@ import dev.ut.storage.OpenVehicleChestPayload; // session4-chest
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
@@ -49,16 +49,16 @@ public class UltimateTransportationClient implements ClientModInitializer {
         for (VehicleDefinition d : VehicleDefinition.builtins()) DEFS.put(d.id(), d);
     }
 
-    private static KeyBinding openControlKey;
-    private static KeyBinding doorsKey;
-    private static KeyBinding lightsKey;
-    private static KeyBinding standKey;
-    private static KeyBinding stopAutopilotKey;
-    private static KeyBinding leaveKey;
-    private static KeyBinding parkAssistKey;
-    private static KeyBinding taxiStartKey;
-    private static KeyBinding unstickKey;
-    private static KeyBinding chestKey; // session4-chest
+    private static KeyMapping openControlKey;
+    private static KeyMapping doorsKey;
+    private static KeyMapping lightsKey;
+    private static KeyMapping standKey;
+    private static KeyMapping stopAutopilotKey;
+    private static KeyMapping leaveKey;
+    private static KeyMapping parkAssistKey;
+    private static KeyMapping taxiStartKey;
+    private static KeyMapping unstickKey;
+    private static KeyMapping chestKey; // session4-chest
     /** Sneak key state last tick, for edge-triggered sneak dismount. */
     private static boolean sneakWasDown;
     private static boolean inputActive;
@@ -77,20 +77,25 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 (payload, context) -> ClientVehicleStore.INSTANCE.apply(payload));
         ClientPlayNetworking.registerGlobalReceiver(InfraSyncPayload.ID,
                 (payload, context) -> ClientInfraStore.INSTANCE.apply(payload));
+        ClientPlayNetworking.registerGlobalReceiver(dev.ut.network.TracksPayload.ID,
+                (payload, context) -> ClientTracks.apply(payload));
         // Session 3, team N: the destination map opens as a web page
         // when the Web UI backend is available, vanilla otherwise.
         ClientPlayNetworking.registerGlobalReceiver(DestinationListPayload.ID,
-                (payload, context) -> context.client().setScreen(WebScreens.map(payload)));
+                (payload, context) -> context.client().gui.setScreen(WebScreens.map(payload)));
 
         // Item 1: never carry rendered vehicles / infra into another
         // world or server — the stores mirror server state only.
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientVehicleStore.INSTANCE.clear();
             ClientInfraStore.INSTANCE.clear();
+            ClientTracks.clear();
         });
 
         VehicleRenderer.register();
         InfraRenderer.register();
+        dev.ut.client.render.TrackRenderer.register();
+        dev.ut.client.render.RoadsideRenderer.register();
         VehicleSoundManager.register();
         // Improvement session 2, team C: smartphone screen + item use.
         // Registered before the right-click boarding callback below,
@@ -107,52 +112,52 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // RiderViewSmoother needs no registration: it is driven once per
         // frame by the GameRenderer mixin (item 18).
 
-        KeyBinding.Category category =
-                KeyBinding.Category.create(Identifier.of("ultimate_transportation", "category"));
-        openControlKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        KeyMapping.Category category =
+                KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
+        openControlKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.control",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_G, category));
-        doorsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_G, category));
+        doorsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.doors",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, category));
-        lightsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_O, category));
+        lightsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.lights",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
-        standKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_K, category));
+        standKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.stand",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_R, category));
-        stopAutopilotKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_R, category));
+        stopAutopilotKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.stop_autopilot",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_X, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_X, category));
         // Session 2 easy-driving additions: one-press disembark and
         // the parking assist. Defaults are V and B: both are unbound
         // in vanilla (the mnemonic letters L and P are already taken
         // by vanilla — advancements and the social interactions
         // screen — and would pop a screen on every use). G/O/K/R/X
         // are the mod's own keys. Both are rebindable in the options.
-        leaveKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        leaveKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.leave",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_V, category));
-        parkAssistKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_V, category));
+        parkAssistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.park_assist",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_B, category));
         // Session 2 taxi improvements: hold to start the taxi ride to
         // the destination chosen in the smartphone. H is unbound in
         // vanilla and unused by this mod (G/O/K/R/X/V/B are taken).
-        taxiStartKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        taxiStartKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.taxi_start",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_H, category));
         // Session 3 (Team V): manual stuck recovery. U is unbound in
         // vanilla and unused by this mod.
-        unstickKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        unstickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.unstick",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_U, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_U, category));
         // session4-chest: open the storage of the vehicle being ridden
         // (any seat) or stood next to. C is unbound in vanilla and
         // unused by this mod (G/O/K/R/X/V/B/H/U/N are taken).
-        chestKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        chestKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.chest",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_C, category));
         // session4-chest: chest key polling lives in its own tick
         // handler so the driving-input handler below stays untouched.
         // The target is only a hint — the vehicle the player is aboard
@@ -160,9 +165,9 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // nearest vehicle within reach; the server re-validates
         // riding / reach / lock before opening anything.
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.currentScreen != null) return;
-            while (chestKey.wasPressed()) {
-                String me = client.player.getUuid().toString();
+            if (client.player == null || client.gui.screen() != null) return;
+            while (chestKey.consumeClick()) {
+                String me = client.player.getUUID().toString();
                 VehicleSyncPayload.Entry target = null;
                 for (VehicleSyncPayload.Entry e : ClientVehicleStore.INSTANCE.all()) {
                     if (e.riders().contains(me) || e.standing().contains(me)) {
@@ -202,12 +207,20 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // and a start-of-tick press consumer that also covers the
         // empty hand and the smartphone in hand.
         UseItemCallback.EVENT.register((player, world, hand) -> tryVehicleClick(player));
+        // The track tool, clicked into the air with no line in the making, shows the lines there are.
+        UseItemCallback.EVENT.register((player, world, hand) -> {
+            if (world.isClientSide() && player.getItemInHand(hand).is(dev.ut.block.UtBlocks.TRACK_TOOL)
+                    && !player.isShiftKeyDown() && !ClientTracks.laying()) {
+                Minecraft.getInstance().gui.setScreen(new dev.ut.client.screen.LinesScreen());
+            }
+            return InteractionResult.PASS;
+        });
         ClientTickEvents.START_CLIENT_TICK.register(
                 UltimateTransportationClient::vehicleClickTick);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
-            String me = client.player.getUuid().toString();
+            String me = client.player.getUUID().toString();
             // The vehicle this player is actually aboard, from the
             // synced rider/standing lists (exact; drives the new keys).
             VehicleSyncPayload.Entry exact = null;
@@ -252,14 +265,14 @@ public class UltimateTransportationClient implements ClientModInitializer {
             }
             final VehicleSyncPayload.Entry current = riding;
 
-            while (openControlKey.wasPressed()) {
+            while (openControlKey.consumeClick()) {
                 // Session 3, team N: web control screen when the Web
                 // UI backend is available, vanilla otherwise.
-                client.setScreen(WebScreens.control(current.uuid(),
+                client.gui.setScreen(WebScreens.control(current.uuid(),
                         () -> ClientVehicleStore.INSTANCE.get(current.uuid())));
             }
             // Stand up / sit down inside the vehicle (item 6).
-            while (standKey.wasPressed()) {
+            while (standKey.consumeClick()) {
                 if (exact != null) {
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_TOGGLE_STAND, exact.uuid().toString(), -1));
@@ -269,7 +282,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
             // leave key gets out; the server lands the player on a
             // safe spot beside the vehicle. Works seated and standing,
             // on every vehicle category.
-            while (leaveKey.wasPressed()) {
+            while (leaveKey.consumeClick()) {
                 if (exact != null) {
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_LEAVE, exact.uuid().toString(), -1));
@@ -278,7 +291,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
             // Parking assist (session 2 additions): creep onto the
             // nearest parking block. The server validates that the
             // sender is the seat-0 driver of a road vehicle.
-            while (parkAssistKey.wasPressed()) {
+            while (parkAssistKey.consumeClick()) {
                 if (exact != null) {
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_PARK_ASSIST, exact.uuid().toString(), -1));
@@ -289,7 +302,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
             // terrain / away from a vehicle it is wedged against.
             // Automatic recovery also runs server-side; this is the
             // on-demand trigger.
-            while (unstickKey.wasPressed()) {
+            while (unstickKey.consumeClick()) {
                 if (exact != null) {
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_UNSTUCK, exact.uuid().toString(), -1));
@@ -300,35 +313,35 @@ public class UltimateTransportationClient implements ClientModInitializer {
             // Standing players keep sneak for careful walking inside
             // the vehicle; they use the leave key instead.
             boolean seatedNow = exact != null && exact.riders().contains(me);
-            boolean sneakDown = client.options.sneakKey.isPressed();
-            if (seatedNow && sneakDown && !sneakWasDown && client.currentScreen == null) {
+            boolean sneakDown = client.options.keyShift.isDown();
+            if (seatedNow && sneakDown && !sneakWasDown && client.gui.screen() == null) {
                 ClientPlayNetworking.send(new VehicleActionPayload(
                         VehicleActionPayload.ACTION_LEAVE, exact.uuid().toString(), -1));
             }
             sneakWasDown = sneakDown;
             // Door / light toggles (item 2): folded into the next
             // driving-input payload below.
-            while (doorsKey.wasPressed()) {
+            while (doorsKey.consumeClick()) {
                 if (exact != null) pendingDoors = true;
             }
-            while (lightsKey.wasPressed()) {
+            while (lightsKey.consumeClick()) {
                 if (exact != null) pendingLights = true;
             }
 
             // Item 4: holding the stop key for 0.5 s (10 ticks) stops
             // the autopilot of the vehicle being ridden; a short press
             // must NOT stop it.
-            if (exact != null && exact.autopilot() && stopAutopilotKey.isPressed()) {
+            if (exact != null && exact.autopilot() && stopAutopilotKey.isDown()) {
                 stopHoldTicks++;
                 if (stopHoldTicks == 5) {
-                    client.player.sendMessage(Text.literal(
-                            "自動運転を停止するには、そのまま長押ししてください…"), true);
+                    client.player.sendOverlayMessage(Component.literal(
+                            "自動運転を停止するには、そのまま長押ししてください…"));
                 }
                 if (stopHoldTicks >= 10 && !stopSent) {
                     stopSent = true;
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_STOP_AUTOPILOT, exact.uuid().toString(), -1));
-                    client.player.sendMessage(Text.literal("自動運転を停止しました"), true);
+                    client.player.sendOverlayMessage(Component.literal("自動運転を停止しました"));
                 }
             } else {
                 stopHoldTicks = 0;
@@ -345,11 +358,11 @@ public class UltimateTransportationClient implements ClientModInitializer {
             boolean inTaxi = exact != null
                     && "ut:taxi".equals(exact.definitionId())
                     && exact.riders().contains(me);
-            if (inTaxi && !exact.autopilot() && taxiStartKey.isPressed()) {
+            if (inTaxi && !exact.autopilot() && taxiStartKey.isDown()) {
                 taxiHoldTicks++;
                 if (taxiHoldTicks == 5) {
-                    client.player.sendMessage(Text.literal(
-                            "そのまま長押しでタクシーが発進します…"), true);
+                    client.player.sendOverlayMessage(Component.literal(
+                            "そのまま長押しでタクシーが発進します…"));
                 }
                 if (taxiHoldTicks >= 10 && !taxiStartSent) {
                     taxiStartSent = true;
@@ -361,11 +374,11 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 taxiStartSent = false;
             }
 
-            if (client.currentScreen == null) {
+            if (client.gui.screen() == null) {
                 double throttle = 0;
                 double brake = 0;
-                if (client.options.forwardKey.isPressed()) throttle = 1.0;
-                if (client.options.backKey.isPressed()) brake = 1.0;
+                if (client.options.keyUp.isDown()) throttle = 1.0;
+                if (client.options.keyDown.isDown()) brake = 1.0;
                 float steer = 0;
                 // Item 16 (steering inversion bug): the server adds this
                 // delta to the vehicle yaw, and in Minecraft's yaw
@@ -373,9 +386,15 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 // +90 = west). The old mapping sent +2 for the LEFT key
                 // and -2 for RIGHT, so A steered right and D steered
                 // left. Left must decrease the yaw, right increase it.
-                if (client.options.leftKey.isPressed()) steer = -2.0f;
-                if (client.options.rightKey.isPressed()) steer = 2.0f;
-                boolean active = throttle != 0 || brake != 0 || steer != 0;
+                if (client.options.keyLeft.isDown()) steer = -2.0f;
+                if (client.options.keyRight.isDown()) steer = 2.0f;
+                // A helicopter climbs with the jump key and comes down with the sprint key.
+                float lift = 0;
+                if ("ut:helicopter".equals(current.definitionId())) {
+                    if (client.options.keyJump.isDown()) lift = 1;
+                    else if (client.options.keySprint.isDown()) lift = -1;
+                }
+                boolean active = throttle != 0 || brake != 0 || steer != 0 || lift != 0;
                 // Send one final all-zero payload when the keys are
                 // released; otherwise the server keeps the last nonzero
                 // throttle latched and the vehicle accelerates forever.
@@ -383,7 +402,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 if (active || inputActive || pendingDoors || pendingLights) {
                     ClientPlayNetworking.send(new VehicleInputPayload(
                             current.uuid().toString(), throttle, brake,
-                            pendingDoors, pendingLights, steer));
+                            pendingDoors, pendingLights, steer, lift));
                     pendingDoors = false;
                     pendingLights = false;
                 }
@@ -401,16 +420,16 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * the vehicle wins for a player on foot, so players do not
      * interact through walls or when they meant a block.
      */
-    private record ClickTarget(VehicleSyncPayload.Entry entry, Vec3d localPoint, boolean aboard) {
+    private record ClickTarget(VehicleSyncPayload.Entry entry, Vec3 localPoint, boolean aboard) {
     }
 
-    private static ClickTarget clickTarget(PlayerEntity player) {
-        MinecraftClient client = MinecraftClient.getInstance();
+    private static ClickTarget clickTarget(Player player) {
+        Minecraft client = Minecraft.getInstance();
         if (player != client.player) return null;
-        if (client.currentScreen != null) return null;
-        String me = player.getUuid().toString();
-        Vec3d origin = player.getCameraPosVec(1.0f);
-        Vec3d dir = player.getRotationVec(1.0f);
+        if (client.gui.screen() != null) return null;
+        String me = player.getUUID().toString();
+        Vec3 origin = player.getEyePosition(1.0f);
+        Vec3 dir = player.getViewVector(1.0f);
         // Aboard: only the player's own vehicle can be door-clicked,
         // and only through its SIDE faces (where the doors are). The
         // camera sits inside the body box, so the test is where the
@@ -446,8 +465,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
             }
         }
         if (best == null) return null;
-        if (client.crosshairTarget instanceof BlockHitResult blockHit
-                && blockHit.getPos().distanceTo(origin) < bestT) {
+        if (client.hitResult instanceof BlockHitResult blockHit
+                && blockHit.getLocation().distanceTo(origin) < bestT) {
             return null;
         }
         return new ClickTarget(best, bestHit.localEnter(), false);
@@ -461,7 +480,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
      *  - doors open                   -> board the seat nearest the
      *    click point (click 2)
      */
-    private static boolean onVehicleClick(PlayerEntity player) {
+    private static boolean onVehicleClick(Player player) {
         ClickTarget target = clickTarget(player);
         if (target == null) return false;
         VehicleSyncPayload.Entry e = target.entry();
@@ -477,7 +496,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
     }
 
     /** The seat nearest a click point (vehicle-local coordinates). */
-    private static int nearestSeat(VehicleSyncPayload.Entry e, Vec3d localPoint) {
+    private static int nearestSeat(VehicleSyncPayload.Entry e, Vec3 localPoint) {
         VehicleDefinition def = DEFS.get(e.definitionId());
         if (def == null) return -1;
         int best = -1;
@@ -497,8 +516,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
     }
 
     /** Right-click vehicle interaction, item-use callback path. */
-    private static ActionResult tryVehicleClick(PlayerEntity player) {
-        return onVehicleClick(player) ? ActionResult.SUCCESS : ActionResult.PASS;
+    private static InteractionResult tryVehicleClick(Player player) {
+        return onVehicleClick(player) ? InteractionResult.SUCCESS : InteractionResult.PASS;
     }
 
     /**
@@ -520,10 +539,10 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * board action. Clicks that do not resolve to a vehicle are
      * never touched: the phone still opens, blocks still place.
      */
-    private static void vehicleClickTick(MinecraftClient client) {
-        if (client.player == null || client.currentScreen != null) return;
+    private static void vehicleClickTick(Minecraft client) {
+        if (client.player == null || client.gui.screen() != null) return;
         if (clickTarget(client.player) == null) return;
-        if (!client.options.useKey.wasPressed()) return;
+        if (!client.options.keyUse.consumeClick()) return;
         onVehicleClick(client.player);
     }
 
@@ -535,13 +554,13 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * — the door flow needs the exit face for a player whose camera
      * is inside the box. Null on a miss.
      */
-    private record RayBoxHit(double tEnter, double tExit, Vec3d localEnter, Vec3d localExit, int exitAxis) {
+    private record RayBoxHit(double tEnter, double tExit, Vec3 localEnter, Vec3 localExit, int exitAxis) {
     }
 
-    private static RayBoxHit rayBox(Vec3d origin, Vec3d dir,
+    private static RayBoxHit rayBox(Vec3 origin, Vec3 dir,
                                     VehicleSyncPayload.Entry e, VehicleDefinition def) {
-        Vec3d lo = rotateYaw(origin.subtract(e.x(), e.y(), e.z()), -e.yaw());
-        Vec3d ld = rotateYaw(dir, -e.yaw());
+        Vec3 lo = rotateYaw(origin.subtract(e.x(), e.y(), e.z()), -e.yaw());
+        Vec3 ld = rotateYaw(dir, -e.yaw());
         double[] o = {lo.x, lo.y, lo.z};
         double[] d = {ld.x, ld.y, ld.z};
         double[] mn = {-def.width() / 2.0, 0.0, -def.length() / 2.0};
@@ -569,13 +588,13 @@ public class UltimateTransportationClient implements ClientModInitializer {
             }
         }
         return new RayBoxHit(tmin, tmax,
-                lo.add(ld.multiply(tmin)), lo.add(ld.multiply(tmax)), exitAxis);
+                lo.add(ld.scale(tmin)), lo.add(ld.scale(tmax)), exitAxis);
     }
 
     /** Rotate a horizontal vector by a yaw (vehicle-model convention). */
-    private static Vec3d rotateYaw(Vec3d v, double degrees) {
+    private static Vec3 rotateYaw(Vec3 v, double degrees) {
         double rad = Math.toRadians(degrees);
         double cos = Math.cos(rad), sin = Math.sin(rad);
-        return new Vec3d(v.x * cos - v.z * sin, v.y, v.x * sin + v.z * cos);
+        return new Vec3(v.x * cos - v.z * sin, v.y, v.x * sin + v.z * cos);
     }
 }

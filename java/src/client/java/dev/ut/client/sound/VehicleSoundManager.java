@@ -7,12 +7,11 @@ import dev.ut.sound.UtSounds;
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.sound.PositionedSoundInstance;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvent;
-import net.minecraft.util.math.random.Random;
-
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.RandomSource;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -91,8 +90,8 @@ public final class VehicleSoundManager {
         }
     }
 
-    private void tick(MinecraftClient client) {
-        if (client.player == null || client.world == null) return;
+    private void tick(Minecraft client) {
+        if (client.player == null || client.level == null) return;
         tickCount++;
 
         // The vehicle the local player rides (same nearest-within-20 m
@@ -171,13 +170,13 @@ public final class VehicleSoundManager {
             // --- road autopilot beeps (ridden vehicle only) -----------
             if ("road".equals(category) && riding != null && riding.uuid().equals(e.uuid())) {
                 if (speed > 3.0) tr.lastFastTick = tickCount;
-                if (tr.wasStopped && speed > 0.5 && !client.options.forwardKey.isPressed()) {
+                if (tr.wasStopped && speed > 0.5 && !client.options.keyUp.isDown()) {
                     playOneShot(client, UtSounds.NOTIFY, e.x(), e.y(), e.z(), 0.9f, 1.0f);
                     UltimateTransportation.LOGGER.info("[UT sound] notify (autopilot start inferred) for {}", e.definitionId());
                 }
                 if (!tr.wasStopped && speed < 0.1
                         && tickCount - tr.lastFastTick <= 60
-                        && !client.options.backKey.isPressed()) {
+                        && !client.options.keyDown.isDown()) {
                     playOneShot(client, UtSounds.NOTIFY, e.x(), e.y(), e.z(), 0.9f, 0.75f);
                     UltimateTransportation.LOGGER.info("[UT sound] notify (autopilot arrival inferred) for {}", e.definitionId());
                 }
@@ -186,7 +185,7 @@ public final class VehicleSoundManager {
 
             // --- engine loop lifecycle --------------------------------
             VehicleEngineSound loop = loops.get(e.uuid());
-            if (loop != null && loop.isDone()) {
+            if (loop != null && loop.isStopped()) {
                 loops.remove(e.uuid());
                 loop = null;
             }
@@ -217,10 +216,10 @@ public final class VehicleSoundManager {
         });
     }
 
-    private void playOneShot(MinecraftClient client, SoundEvent event,
+    private void playOneShot(Minecraft client, SoundEvent event,
                              double x, double y, double z, float volume, float pitch) {
-        client.getSoundManager().play(new PositionedSoundInstance(
-                event, SoundCategory.NEUTRAL, volume, pitch, Random.create(), x, y, z));
+        client.getSoundManager().play(new SimpleSoundInstance(
+                event, SoundSource.NEUTRAL, volume, pitch, RandomSource.create(), x, y, z));
     }
 
     static SoundEvent engineEvent(String category) {

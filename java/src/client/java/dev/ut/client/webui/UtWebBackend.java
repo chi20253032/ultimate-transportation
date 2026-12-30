@@ -1,8 +1,8 @@
 package dev.ut.client.webui;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -188,11 +188,11 @@ public final class UtWebBackend implements WebBackend {
     /** Chat message to the local player, when one exists. */
     private static void tellPlayer(String message) {
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
+            Minecraft client = Minecraft.getInstance();
             if (client == null) return;
             client.execute(() -> {
                 if (client.player != null) {
-                    client.player.sendMessage(Text.literal(message), false);
+                    client.player.sendSystemMessage(Component.literal(message));
                 }
             });
         } catch (Throwable ignored) {

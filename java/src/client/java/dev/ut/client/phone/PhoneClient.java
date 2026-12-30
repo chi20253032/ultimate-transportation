@@ -8,10 +8,10 @@ import dev.ut.phone.PhoneDataPayload;
 import dev.ut.phone.PhoneItems;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.ActionResult;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * Client side of the smartphone (improvement session 2, team C).
@@ -101,7 +101,7 @@ public final class PhoneClient {
             // A chat-only refresh (e.g. an incoming message while the
             // phone is open) updates the open screen in place; it must
             // never open a closed phone by itself.
-            Screen current = context.client().currentScreen;
+            Screen current = context.client().gui.screen();
             if (current instanceof WebPhoneScreen ws && lastData != null) {
                 // The web page updates in place (no reload), so drafts
                 // and scroll positions survive a refresh.
@@ -109,7 +109,7 @@ public final class PhoneClient {
             } else if (current instanceof PhoneScreen ps && lastData != null) {
                 rebuilding = true;
                 try {
-                    context.client().setScreen(new PhoneScreen(lastData, payload, ps.tab()));
+                    context.client().gui.setScreen(new PhoneScreen(lastData, payload, ps.tab()));
                 } finally {
                     rebuilding = false;
                 }
@@ -118,7 +118,7 @@ public final class PhoneClient {
 
         ClientPlayNetworking.registerGlobalReceiver(PhoneDataPayload.ID, (payload, context) -> {
             lastData = payload;
-            Screen current = context.client().currentScreen;
+            Screen current = context.client().gui.screen();
             if (current instanceof WebPhoneScreen ws) {
                 openRequested = false;
                 ws.updateData(payload, lastChat);
@@ -126,7 +126,7 @@ public final class PhoneClient {
                 openRequested = false;
                 rebuilding = true;
                 try {
-                    context.client().setScreen(new PhoneScreen(payload, lastChat, ps.tab()));
+                    context.client().gui.setScreen(new PhoneScreen(payload, lastChat, ps.tab()));
                 } finally {
                     rebuilding = false;
                 }
@@ -134,7 +134,7 @@ public final class PhoneClient {
                 openRequested = false;
                 int tab = pendingTab >= 0 ? pendingTab : 0;
                 pendingTab = -1;
-                context.client().setScreen(WebScreens.phone(payload, lastChat, tab));
+                context.client().gui.setScreen(WebScreens.phone(payload, lastChat, tab));
             }
             // Otherwise the response belongs to a screen the player
             // already closed: drop it instead of reopening the phone.
@@ -153,9 +153,9 @@ public final class PhoneClient {
      */
     public static void openTextBrowser(String url) {
         PhoneBrowser.open(url);
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (lastData != null) {
-            client.setScreen(new PhoneScreen(lastData, lastChat, 4));
+            client.gui.setScreen(new PhoneScreen(lastData, lastChat, 4));
         } else {
             // No phone data yet (the phone was never opened): ask the
             // server for it and let the receiver open the browser tab.
@@ -167,15 +167,15 @@ public final class PhoneClient {
 
     private static void registerUseCallback() {
         UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (!world.isClient()) return ActionResult.PASS;
-            if (player != MinecraftClient.getInstance().player) return ActionResult.PASS;
-            ItemStack stack = player.getStackInHand(hand);
-            if (stack.isOf(PhoneItems.SMARTPHONE)) {
+            if (!world.isClientSide()) return InteractionResult.PASS;
+            if (player != Minecraft.getInstance().player) return InteractionResult.PASS;
+            ItemStack stack = player.getItemInHand(hand);
+            if (stack.is(PhoneItems.SMARTPHONE)) {
                 openRequested = true;
                 ClientPlayNetworking.send(new PhoneActionPayload("refresh", "", ""));
-                return ActionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
-            return ActionResult.PASS;
+            return InteractionResult.PASS;
         });
     }
 }

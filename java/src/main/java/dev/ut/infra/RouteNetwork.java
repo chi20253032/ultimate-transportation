@@ -1,11 +1,11 @@
 package dev.ut.infra;
 
-import net.minecraft.util.math.Vec3d;
-
 import java.util.List;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Geometry of one built-in rail line (mirrors common/routes-example.json).
+ * Geometry of one rail line: one of the two built-in ones (mirroring
+ * common/routes-example.json) or a player's own ({@link OwnLine}).
  * A route is a polyline in "local" coordinates; {@link InfraManager} maps
  * local to world coordinates through a shared anchor:
  * world = anchor + (local.x, local.y - 64, local.z).
@@ -32,20 +32,28 @@ public final class RouteNetwork {
     public static final String LOOP_ROUTE_ID = "ut:loop_line";
     public static final String EXPRESS_ROUTE_ID = "ut:airport_express";
 
-    private record StopSpec(String id, String name, int pointIndex) {
+    /** A stop on the way: at the point with this index. */
+    public record StopSpec(String id, String name, int pointIndex) {
     }
 
     private final String id;
     private final String name;
     private final String shortName;
-    private final Vec3d[] points;
+    private final Vec3[] points;
     private final double scheduledEndToEndS;
     private final double headwayS;
     private final double[] cumulative; // arc length at each point
+    private final double minX, maxX, minZ, maxZ;
+    /** Boxes around every {@link #GROUP} segments: {minX, maxX, minZ, maxZ}, to skip far ones. */
+    private final double[][] groups;
+    private static final int GROUP = 16;
+    /** Where vehicles stood when their place on the track was last asked for (trains ask many times a tick). */
+    private final Vec3[] askedAt = new Vec3[64];
+    private final double[] answered = new double[64];
     private final double length;
     private final List<Station> stops;
 
-    private RouteNetwork(String id, String name, String shortName, Vec3d[] points,
+    public RouteNetwork(String id, String name, String shortName, Vec3[] points,
                          double scheduledEndToEndS, double headwayS,
                          List<StopSpec> stopSpecs) {
         this.id = id;
@@ -61,6 +69,26 @@ public final class RouteNetwork {
             cumulative[i] = acc;
         }
         length = acc;
+        double x0 = Double.MAX_VALUE, x1 = -Double.MAX_VALUE, z0 = Double.MAX_VALUE, z1 = -Double.MAX_VALUE;
+        groups = new double[(points.length - 2) / GROUP + 1][];
+        for (int g = 0; g < groups.length; g++) {
+            double[] box = {Double.MAX_VALUE, -Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE};
+            for (int i = g * GROUP; i <= Math.min(points.length - 1, (g + 1) * GROUP); i++) {
+                box[0] = Math.min(box[0], points[i].x);
+                box[1] = Math.max(box[1], points[i].x);
+                box[2] = Math.min(box[2], points[i].z);
+                box[3] = Math.max(box[3], points[i].z);
+            }
+            groups[g] = box;
+            x0 = Math.min(x0, box[0]);
+            x1 = Math.max(x1, box[1]);
+            z0 = Math.min(z0, box[2]);
+            z1 = Math.max(z1, box[3]);
+        }
+        minX = x0;
+        maxX = x1;
+        minZ = z0;
+        maxZ = z1;
         java.util.ArrayList<Station> built = new java.util.ArrayList<>();
         for (StopSpec spec : stopSpecs) {
             double arc = cumulative[spec.pointIndex()];
@@ -74,12 +102,12 @@ public final class RouteNetwork {
     public static RouteNetwork loopLine() {
         return new RouteNetwork(
                 LOOP_ROUTE_ID, "Central Loop Line", "Loop Line",
-                new Vec3d[]{
-                        new Vec3d(0, 64, 0),
-                        new Vec3d(60, 64, 20),
-                        new Vec3d(120, 64, 40),
-                        new Vec3d(180, 64, 20),
-                        new Vec3d(240, 64, 0),
+                new Vec3[]{
+                        new Vec3(0, 64, 0),
+                        new Vec3(60, 64, 20),
+                        new Vec3(120, 64, 40),
+                        new Vec3(180, 64, 20),
+                        new Vec3(240, 64, 0),
                 },
                 300.0, 1200.0,
                 List.of(
@@ -92,11 +120,11 @@ public final class RouteNetwork {
     public static RouteNetwork airportExpress() {
         return new RouteNetwork(
                 EXPRESS_ROUTE_ID, "Airport Express Line", "Express Line",
-                new Vec3d[]{
-                        new Vec3d(0, 64, 0),
-                        new Vec3d(80, 64, -16),
-                        new Vec3d(160, 64, -16),
-                        new Vec3d(240, 64, 0),
+                new Vec3[]{
+                        new Vec3(0, 64, 0),
+                        new Vec3(80, 64, -16),
+                        new Vec3(160, 64, -16),
+                        new Vec3(240, 64, 0),
                 },
                 240.0, 900.0,
                 List.of(
@@ -131,7 +159,7 @@ public final class RouteNetwork {
     }
 
     /** The polyline vertices in local coordinates (unmodifiable view). */
-    public List<Vec3d> points() {
+    public List<Vec3> points() {
         return List.of(points);
     }
 
@@ -152,7 +180,7 @@ public final class RouteNetwork {
     }
 
     /** Local position at arc length s (clamped to the route). */
-    public Vec3d positionAt(double s) {
+    public Vec3 positionAt(double s) {
         s = Math.max(0, Math.min(length, s));
         int seg = segmentAt(s);
         double segLen = cumulative[seg + 1] - cumulative[seg];
@@ -161,53 +189,81 @@ public final class RouteNetwork {
     }
 
     /** Unit direction of travel (xz) at arc length s, for +arc travel. */
-    public Vec3d directionAt(double s) {
+    public Vec3 directionAt(double s) {
         int seg = segmentAt(Math.max(0, Math.min(length, s)));
-        Vec3d d = points[seg + 1].subtract(points[seg]);
+        Vec3 d = points[seg + 1].subtract(points[seg]);
         double len = Math.hypot(d.x, d.z);
-        return len <= 0 ? new Vec3d(0, 0, 1) : new Vec3d(d.x / len, 0, d.z / len);
+        return len <= 0 ? new Vec3(0, 0, 1) : new Vec3(d.x / len, 0, d.z / len);
     }
 
     /** Yaw (degrees) facing the +arc direction of travel at arc length s. */
     public float yawAt(double s) {
-        Vec3d d = directionAt(s);
+        Vec3 d = directionAt(s);
         return (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+    }
+
+    /** Slope at arc length s for +arc travel: 0.03 climbs 3 m in 100 m. */
+    public double slopeAt(double s) {
+        int seg = segmentAt(Math.max(0, Math.min(length, s)));
+        Vec3 d = points[seg + 1].subtract(points[seg]);
+        double flat = Math.hypot(d.x, d.z);
+        return flat <= 0 ? 0 : d.y / flat;
+    }
+
+    /** Whether a local position could be within {@code margin} metres of the track; false is certain. */
+    public boolean near(Vec3 local, double margin) {
+        return local.x >= minX - margin && local.x <= maxX + margin && local.z >= minZ - margin && local.z <= maxZ + margin;
     }
 
     /**
      * Arc length of the point on the route nearest to a local position.
      * Also returns the lateral distance via {@link #lateralDistance}.
      */
-    public double arcOf(Vec3d local) {
+    public double arcOf(Vec3 local) {
+        int slot = (Double.hashCode(local.x) * 31 + Double.hashCode(local.z)) >>> 26;
+        Vec3 before = askedAt[slot];
+        if (before != null && before.x == local.x && before.z == local.z && before.y == local.y) return answered[slot];
         double best = 0;
         double bestDistSq = Double.MAX_VALUE;
-        for (int i = 0; i < points.length - 1; i++) {
-            Vec3d a = points[i], b = points[i + 1];
-            Vec3d ab = b.subtract(a);
-            double lenSq = ab.x * ab.x + ab.z * ab.z;
-            double t = lenSq <= 0 ? 0 : Math.max(0, Math.min(1,
-                    ((local.x - a.x) * ab.x + (local.z - a.z) * ab.z) / lenSq));
-            Vec3d p = a.lerp(b, t);
-            double dx = local.x - p.x, dz = local.z - p.z;
-            double distSq = dx * dx + dz * dz;
-            if (distSq < bestDistSq) {
-                bestDistSq = distSq;
-                best = cumulative[i] + Math.sqrt(lenSq) * t;
+        for (int g = 0; g < groups.length; g++) {
+            double[] box = groups[g];
+            double ox = Math.max(0, Math.max(box[0] - local.x, local.x - box[1]));
+            double oz = Math.max(0, Math.max(box[2] - local.z, local.z - box[3]));
+            if (ox * ox + oz * oz >= bestDistSq) continue;
+            for (int i = g * GROUP; i < Math.min(points.length - 1, (g + 1) * GROUP); i++) {
+                Vec3 a = points[i], b = points[i + 1];
+                double abx = b.x - a.x, abz = b.z - a.z;
+                double lenSq = abx * abx + abz * abz;
+                double t = lenSq <= 0 ? 0 : Math.max(0, Math.min(1,
+                        ((local.x - a.x) * abx + (local.z - a.z) * abz) / lenSq));
+                double dx = local.x - (a.x + abx * t), dz = local.z - (a.z + abz * t);
+                // The height counts too: a track may cross over itself.
+                double dy = local.y - (a.y + (b.y - a.y) * t);
+                double distSq = dx * dx + dz * dz + dy * dy;
+                if (distSq < bestDistSq) {
+                    bestDistSq = distSq;
+                    best = cumulative[i] + (cumulative[i + 1] - cumulative[i]) * t;
+                }
             }
         }
+        askedAt[slot] = local;
+        answered[slot] = best;
         return best;
     }
 
     /** Horizontal distance from a local position to the nearest route point. */
-    public double lateralDistance(Vec3d local) {
-        Vec3d on = positionAt(arcOf(local));
+    public double lateralDistance(Vec3 local) {
+        Vec3 on = positionAt(arcOf(local));
         return Math.hypot(local.x - on.x, local.z - on.z);
     }
 
     private int segmentAt(double s) {
-        for (int i = 0; i < cumulative.length - 1; i++) {
-            if (s <= cumulative[i + 1]) return i;
+        int lo = 0, hi = cumulative.length - 2;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (s <= cumulative[mid + 1]) hi = mid;
+            else lo = mid + 1;
         }
-        return cumulative.length - 2;
+        return lo;
     }
 }

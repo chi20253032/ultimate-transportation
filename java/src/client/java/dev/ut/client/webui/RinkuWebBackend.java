@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.keksuccino.rinku.Rinku;
 import de.keksuccino.rinku.RinkuBrowser;
-import net.minecraft.client.MinecraftClient;
 import org.cef.CefClient;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefFrame;
@@ -17,6 +16,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.client.Minecraft;
 
 // session5-webui: Rinku is the DEFAULT Web UI backend again (the user
 // reversed the session-4 replacement). This class is the ONLY one
@@ -146,9 +146,9 @@ public final class RinkuWebBackend implements WebBackend {
 
     /** Run on the Minecraft client thread when a game is running. */
     static void runOnClientThread(Runnable task) {
-        MinecraftClient mc = null;
+        Minecraft mc = null;
         try {
-            mc = MinecraftClient.getInstance();
+            mc = Minecraft.getInstance();
         } catch (Throwable ignored) {
         }
         if (mc != null) {

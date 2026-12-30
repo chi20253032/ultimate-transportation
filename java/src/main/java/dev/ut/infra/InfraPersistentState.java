@@ -1,11 +1,12 @@
 package dev.ut.infra;
 
 import com.mojang.serialization.Codec;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateType;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.saveddata.SavedDataType;
 
 /**
  * Persists the infrastructure state (route anchor + autopilot states) in
@@ -14,14 +15,15 @@ import net.minecraft.world.World;
  * {@link InfraManager#toNbt()} / {@link InfraManager#restoreFromNbt},
  * which read/write the live manager state at save/load time.
  */
-public class InfraPersistentState extends PersistentState {
-    public static final String KEY = "ultimate_transportation_infra";
+public class InfraPersistentState extends SavedData {
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "infra");
 
-    private static final Codec<InfraPersistentState> CODEC = NbtCompound.CODEC.xmap(
+    private static final Codec<InfraPersistentState> CODEC = CompoundTag.CODEC.xmap(
             InfraPersistentState::createFromNbt,
             InfraPersistentState::toNbt);
 
-    public static final PersistentStateType<InfraPersistentState> TYPE = new PersistentStateType<>(
+    public static final SavedDataType<InfraPersistentState> TYPE = new SavedDataType<>(
             KEY,
             InfraPersistentState::new,
             CODEC,
@@ -30,17 +32,17 @@ public class InfraPersistentState extends PersistentState {
     private InfraPersistentState() {
     }
 
-    private static InfraPersistentState createFromNbt(NbtCompound nbt) {
+    private static InfraPersistentState createFromNbt(CompoundTag nbt) {
         InfraPersistentState state = new InfraPersistentState();
         InfraManager.INSTANCE.restoreFromNbt(nbt);
         return state;
     }
 
-    private NbtCompound toNbt() {
+    private CompoundTag toNbt() {
         return InfraManager.INSTANCE.toNbt();
     }
 
     public static InfraPersistentState get(MinecraftServer server) {
-        return server.getWorld(World.OVERWORLD).getPersistentStateManager().getOrCreate(TYPE);
+        return server.getLevel(Level.OVERWORLD).getDataStorage().computeIfAbsent(TYPE);
     }
 }

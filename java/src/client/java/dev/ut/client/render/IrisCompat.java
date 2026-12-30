@@ -1,8 +1,8 @@
 package dev.ut.client.render;
 
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
  *
  * The problem: this mod has three features that manage or replace
  * the framebuffer behind the world pass —
- *   1. FSR 1 upscaling (redirects {@code MinecraftClient.getFramebuffer()}
+ *   1. FSR 1 upscaling (redirects {@code Minecraft.getFramebuffer()}
  *      during renderWorld and upscales into the main target),
  *   2. UT frame generation (captures the world colour/depth and can
  *      cancel the world render to present a reprojected frame),
@@ -24,7 +24,7 @@ import java.lang.reflect.Method;
  * is active, so all three fight Iris for the same targets and lose
  * (or corrupt the frame). The vehicle renderer itself is safe: it
  * only submits custom quads into the world pass
- * (WorldRenderEvents.AFTER_ENTITIES + RenderLayers.debugQuads) and
+ * (LevelRenderEvents.COLLECT_SUBMITS + RenderLayers.debugQuads) and
  * never touches framebuffers or raw GL state.
  *
  * The fix: while an Iris shader pack is in use, the three features
@@ -117,12 +117,12 @@ public final class IrisCompat {
             if (!noticeShown && anyFeatureRequested()) {
                 noticeShown = true;
                 try {
-                    MinecraftClient client = MinecraftClient.getInstance();
+                    Minecraft client = Minecraft.getInstance();
                     if (client != null && client.player != null) {
-                        client.player.sendMessage(Text.literal(
+                        client.player.sendSystemMessage(Component.literal(
                                 "Irisのシェーダーパックを検出しました。競合回避のため "
                                         + "FSR / UTフレーム生成 / RTX は自動で停止します"
-                                        + "（設定値は保持され、パックを切ると戻ります）。"), false);
+                                        + "（設定値は保持され、パックを切ると戻ります）。"));
                     }
                 } catch (Throwable ignored) {
                     // Notification is best-effort; the log line above is the record.

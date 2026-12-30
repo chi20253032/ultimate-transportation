@@ -1,12 +1,11 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server -> client: everything the smartphone screen shows, computed
@@ -34,28 +33,28 @@ public record PhoneDataPayload(String taxiStatus, List<VehicleEntry> vehicles,
                                List<TaxiDestEntry> taxiDestinations, String taxiChosen,
                                // session5-sns
                                List<SnsPostEntry> snsPosts)
-        implements CustomPayload {
-    public static final Id<PhoneDataPayload> ID =
-            new Id<>(UltimateTransportation.id("phone_data"));
+        implements CustomPacketPayload {
+    public static final Type<PhoneDataPayload> ID =
+            new Type<>(UltimateTransportation.id("phone_data"));
 
     public record VehicleEntry(String uuid, String label, int distance, int battery,
                                boolean locked, boolean busy) {
-        public static final PacketCodec<RegistryByteBuf, VehicleEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, VehicleEntry::uuid,
-                PacketCodecs.STRING, VehicleEntry::label,
-                PacketCodecs.INTEGER, VehicleEntry::distance,
-                PacketCodecs.INTEGER, VehicleEntry::battery,
-                PacketCodecs.BOOLEAN, VehicleEntry::locked,
-                PacketCodecs.BOOLEAN, VehicleEntry::busy,
+        public static final StreamCodec<RegistryFriendlyByteBuf, VehicleEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::uuid,
+                ByteBufCodecs.STRING_UTF8, VehicleEntry::label,
+                ByteBufCodecs.INT, VehicleEntry::distance,
+                ByteBufCodecs.INT, VehicleEntry::battery,
+                ByteBufCodecs.BOOL, VehicleEntry::locked,
+                ByteBufCodecs.BOOL, VehicleEntry::busy,
                 VehicleEntry::new);
     }
 
     /** One ride destination candidate in the taxi tab. */
     public record TaxiDestEntry(String label, int distance, boolean chosen) {
-        public static final PacketCodec<RegistryByteBuf, TaxiDestEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, TaxiDestEntry::label,
-                PacketCodecs.INTEGER, TaxiDestEntry::distance,
-                PacketCodecs.BOOLEAN, TaxiDestEntry::chosen,
+        public static final StreamCodec<RegistryFriendlyByteBuf, TaxiDestEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, TaxiDestEntry::label,
+                ByteBufCodecs.INT, TaxiDestEntry::distance,
+                ByteBufCodecs.BOOL, TaxiDestEntry::chosen,
                 TaxiDestEntry::new);
     }
 
@@ -64,29 +63,29 @@ public record PhoneDataPayload(String taxiStatus, List<VehicleEntry> vehicles,
     // so the screens can offer delete only where it will succeed).
     public record SnsPostEntry(long id, String author, String time, String text,
                                int likes, boolean liked, boolean mine) {
-        public static final PacketCodec<RegistryByteBuf, SnsPostEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.LONG, SnsPostEntry::id,
-                PacketCodecs.STRING, SnsPostEntry::author,
-                PacketCodecs.STRING, SnsPostEntry::time,
-                PacketCodecs.STRING, SnsPostEntry::text,
-                PacketCodecs.INTEGER, SnsPostEntry::likes,
-                PacketCodecs.BOOLEAN, SnsPostEntry::liked,
-                PacketCodecs.BOOLEAN, SnsPostEntry::mine,
+        public static final StreamCodec<RegistryFriendlyByteBuf, SnsPostEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.LONG, SnsPostEntry::id,
+                ByteBufCodecs.STRING_UTF8, SnsPostEntry::author,
+                ByteBufCodecs.STRING_UTF8, SnsPostEntry::time,
+                ByteBufCodecs.STRING_UTF8, SnsPostEntry::text,
+                ByteBufCodecs.INT, SnsPostEntry::likes,
+                ByteBufCodecs.BOOL, SnsPostEntry::liked,
+                ByteBufCodecs.BOOL, SnsPostEntry::mine,
                 SnsPostEntry::new);
     }
 
-    public static final PacketCodec<RegistryByteBuf, PhoneDataPayload> CODEC = PacketCodec.tuple(
-            PacketCodecs.STRING, PhoneDataPayload::taxiStatus,
-            VehicleEntry.CODEC.collect(PacketCodecs.toList()), PhoneDataPayload::vehicles,
-            PacketCodecs.STRING.collect(PacketCodecs.toList()), PhoneDataPayload::notices,
-            TaxiDestEntry.CODEC.collect(PacketCodecs.toList()), PhoneDataPayload::taxiDestinations,
-            PacketCodecs.STRING, PhoneDataPayload::taxiChosen,
+    public static final StreamCodec<RegistryFriendlyByteBuf, PhoneDataPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.STRING_UTF8, PhoneDataPayload::taxiStatus,
+            VehicleEntry.CODEC.apply(ByteBufCodecs.list()), PhoneDataPayload::vehicles,
+            ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list()), PhoneDataPayload::notices,
+            TaxiDestEntry.CODEC.apply(ByteBufCodecs.list()), PhoneDataPayload::taxiDestinations,
+            ByteBufCodecs.STRING_UTF8, PhoneDataPayload::taxiChosen,
             // session5-sns
-            SnsPostEntry.CODEC.collect(PacketCodecs.toList()), PhoneDataPayload::snsPosts,
+            SnsPostEntry.CODEC.apply(ByteBufCodecs.list()), PhoneDataPayload::snsPosts,
             PhoneDataPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

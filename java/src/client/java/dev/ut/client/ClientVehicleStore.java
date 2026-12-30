@@ -97,7 +97,9 @@ public class ClientVehicleStore {
 
     public void apply(VehicleSyncPayload payload) {
         long now = System.nanoTime();
-        Map<UUID, VehicleSyncPayload.Entry> next = new HashMap<>();
+        // What did not change is still there, and counts as seen again now, so that it does not run on.
+        Map<UUID, VehicleSyncPayload.Entry> next = payload.full() ? new HashMap<>() : new HashMap<>(vehicles);
+        payload.gone().forEach(next::remove);
         for (VehicleSyncPayload.Entry e : payload.vehicles()) {
             next.put(e.uuid(), e);
         }
@@ -265,7 +267,7 @@ public class ClientVehicleStore {
         return new VehicleSyncPayload.Entry(base.uuid(), base.definitionId(), t.x(), t.y(), t.z(),
                 t.yaw(), t.pitch(), base.speed(), base.doorsOpen(), base.lightsOn(),
                 base.energy(), base.locked(), base.autopilot(), base.riders(),
-                base.riderSeats(), base.standing());
+                base.riderSeats(), base.standing(), base.paint(), base.sign());
     }
 
     /** Linear position/pitch + shortest-arc yaw blend; alpha may exceed 1 (extrapolation). */
@@ -281,6 +283,6 @@ public class ClientVehicleStore {
         return new VehicleSyncPayload.Entry(curr.uuid(), curr.definitionId(), x, y, z,
                 yaw, pitch, curr.speed(), curr.doorsOpen(), curr.lightsOn(),
                 curr.energy(), curr.locked(), curr.autopilot(), curr.riders(),
-                curr.riderSeats(), curr.standing());
+                curr.riderSeats(), curr.standing(), curr.paint(), curr.sign());
     }
 }

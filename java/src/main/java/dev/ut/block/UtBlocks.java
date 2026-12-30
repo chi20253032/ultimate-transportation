@@ -1,26 +1,25 @@
 package dev.ut.block;
 
 import dev.ut.UltimateTransportation;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
-import net.minecraft.block.AbstractBlock;
-import net.minecraft.block.Block;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemGroup;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.Registries;
-import net.minecraft.registry.Registry;
-import net.minecraft.registry.RegistryKey;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Registry;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import java.util.UUID;
 
 /**
@@ -65,9 +64,13 @@ public final class UtBlocks {
     public static Block PARKING_BLOCK;
     public static Block CHARGER_BLOCK;
     public static Item VEHICLE_KEY;
+    /** Lays rail lines (see TrackTool). */
+    public static Item TRACK_TOOL;
+    public static Item LEVEL_CROSSING;
+    public static Item TRAFFIC_LIGHT;
 
     /** Creative-mode item group holding every UT block and item (item 14). */
-    public static ItemGroup ITEM_GROUP;
+    public static CreativeModeTab ITEM_GROUP;
 
     private static boolean registered;
 
@@ -77,43 +80,54 @@ public final class UtBlocks {
         ROAD_BLOCK = registerBlock(ROAD_ID);
         PARKING_BLOCK = registerBlock(PARKING_ID);
         CHARGER_BLOCK = registerBlock(CHARGER_ID);
-        RegistryKey<Item> keyKey = RegistryKey.of(RegistryKeys.ITEM, KEY_ID);
-        VEHICLE_KEY = Registry.register(Registries.ITEM, KEY_ID,
-                new Item(new Item.Settings().registryKey(keyKey).maxCount(1)));
+        ResourceKey<Item> keyKey = ResourceKey.create(Registries.ITEM, KEY_ID);
+        VEHICLE_KEY = Registry.register(BuiltInRegistries.ITEM, KEY_ID,
+                new Item(new Item.Properties().setId(keyKey).stacksTo(1)));
+        Identifier toolId = UltimateTransportation.id("track_tool");
+        TRACK_TOOL = Registry.register(BuiltInRegistries.ITEM, toolId, new dev.ut.infra.TrackTool(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, toolId)).stacksTo(1)));
+        Identifier crossingId = UltimateTransportation.id("level_crossing"), lightId = UltimateTransportation.id("traffic_light");
+        LEVEL_CROSSING = Registry.register(BuiltInRegistries.ITEM, crossingId, new dev.ut.infra.RoadsideItem(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, crossingId)), true));
+        TRAFFIC_LIGHT = Registry.register(BuiltInRegistries.ITEM, lightId, new dev.ut.infra.RoadsideItem(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, lightId)), false));
         // Item 14: until now the blocks and the key existed but appeared
         // in no creative tab, so they could only be obtained via /give.
         // They now live in a dedicated UT creative tab.
-        ITEM_GROUP = Registry.register(Registries.ITEM_GROUP,
+        ITEM_GROUP = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
                 UltimateTransportation.id("main"),
-                FabricItemGroup.builder()
-                        .displayName(Text.translatable("itemGroup.ultimate_transportation.main"))
+                FabricCreativeModeTab.builder()
+                        .title(Component.translatable("itemGroup.ultimate_transportation.main"))
                         .icon(() -> new ItemStack(ROAD_BLOCK))
-                        .entries((displayContext, entries) -> {
-                            entries.add(ROAD_BLOCK);
-                            entries.add(PARKING_BLOCK);
+                        .displayItems((displayContext, entries) -> {
+                            entries.accept(ROAD_BLOCK);
+                            entries.accept(PARKING_BLOCK);
                             // Legacy charger: the parking block charges
                             // by itself since the session-3 merge, but
                             // the charger stays registered and listed
                             // so pre-merge worlds lose nothing.
-                            entries.add(CHARGER_BLOCK);
-                            entries.add(VEHICLE_KEY);
+                            entries.accept(CHARGER_BLOCK);
+                            entries.accept(VEHICLE_KEY);
+                            entries.accept(TRACK_TOOL);
+                            entries.accept(LEVEL_CROSSING);
+                            entries.accept(TRAFFIC_LIGHT);
                             // Improvement session 2, team C: the smartphone
                             // joins the same tab. The lambda runs lazily
                             // (when the creative inventory is built), after
                             // PhoneItems.register() has assigned the field.
-                            entries.add(dev.ut.phone.PhoneItems.SMARTPHONE);
+                            entries.accept(dev.ut.phone.PhoneItems.SMARTPHONE);
                         })
                         .build());
         UltimateTransportation.LOGGER.info("[UT] Registered road/parking/charger blocks and vehicle key item");
     }
 
     private static Block registerBlock(Identifier id) {
-        RegistryKey<Block> blockKey = RegistryKey.of(RegistryKeys.BLOCK, id);
-        Block block = Registry.register(Registries.BLOCK, id, new Block(
-                AbstractBlock.Settings.create().registryKey(blockKey).strength(1.5f, 6.0f)));
-        RegistryKey<Item> itemKey = RegistryKey.of(RegistryKeys.ITEM, id);
-        Registry.register(Registries.ITEM, id,
-                new BlockItem(block, new Item.Settings().registryKey(itemKey)));
+        ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, id);
+        Block block = Registry.register(BuiltInRegistries.BLOCK, id, new Block(
+                BlockBehaviour.Properties.of().setId(blockKey).strength(1.5f, 6.0f)));
+        ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, id);
+        Registry.register(BuiltInRegistries.ITEM, id,
+                new BlockItem(block, new Item.Properties().setId(itemKey)));
         return block;
     }
 
@@ -130,11 +144,11 @@ public final class UtBlocks {
      * tolerance). This is the pre-merge charging rule, kept intact so
      * existing parking + charger setups behave exactly as before.
      */
-    public static boolean chargerWithinRange(ServerWorld world, BlockPos parkingPos) {
+    public static boolean chargerWithinRange(ServerLevel world, BlockPos parkingPos) {
         for (int dx = -CHARGER_RANGE; dx <= CHARGER_RANGE; dx++) {
             for (int dz = -CHARGER_RANGE; dz <= CHARGER_RANGE; dz++) {
                 for (int dy = -1; dy <= 1; dy++) {
-                    if (world.getBlockState(parkingPos.add(dx, dy, dz)).isOf(CHARGER_BLOCK)) {
+                    if (world.getBlockState(parkingPos.offset(dx, dy, dz)).is(CHARGER_BLOCK)) {
                         return true;
                     }
                 }
@@ -152,8 +166,8 @@ public final class UtBlocks {
      * which keeps pre-merge worlds charging identically (their parking
      * blocks are charging spots under both clauses anyway).
      */
-    public static boolean isChargingSpot(ServerWorld world, BlockPos parkingPos) {
-        if (world.getBlockState(parkingPos).isOf(PARKING_BLOCK)) return true;
+    public static boolean isChargingSpot(ServerLevel world, BlockPos parkingPos) {
+        if (world.getBlockState(parkingPos).is(PARKING_BLOCK)) return true;
         return chargerWithinRange(world, parkingPos);
     }
 
@@ -164,34 +178,34 @@ public final class UtBlocks {
     /** Create a key item stack bound to the given vehicle. */
     public static ItemStack makeKey(UUID vehicleUuid, String definitionId) {
         ItemStack stack = new ItemStack(VEHICLE_KEY);
-        NbtCompound nbt = new NbtCompound();
+        CompoundTag nbt = new CompoundTag();
         nbt.putString("ut_vehicle", vehicleUuid.toString());
         nbt.putString("ut_vehicle_def", definitionId);
-        stack.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
-        stack.set(DataComponentTypes.CUSTOM_NAME,
-                Text.literal("車両キー (" + definitionId.replace("ut:", "") + ")"));
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nbt));
+        stack.set(DataComponents.CUSTOM_NAME,
+                Component.literal("車両キー (" + definitionId.replace("ut:", "") + ")"));
         return stack;
     }
 
     /** The vehicle UUID a stack is a key for, or null if it is not a key. */
     public static UUID keyVehicle(ItemStack stack) {
-        if (stack == null || !stack.isOf(VEHICLE_KEY)) return null;
-        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
+        if (stack == null || !stack.is(VEHICLE_KEY)) return null;
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
         if (data == null) return null;
-        NbtCompound nbt = data.copyNbt();
+        CompoundTag nbt = data.copyTag();
         if (!nbt.contains("ut_vehicle")) return null;
         try {
-            return UUID.fromString(nbt.getString("ut_vehicle", ""));
+            return UUID.fromString(nbt.getStringOr("ut_vehicle", ""));
         } catch (IllegalArgumentException e) {
             return null;
         }
     }
 
     /** True when the player's inventory holds the key for this vehicle. */
-    public static boolean hasKey(ServerPlayerEntity player, UUID vehicleUuid) {
+    public static boolean hasKey(ServerPlayer player, UUID vehicleUuid) {
         var inventory = player.getInventory();
-        for (int i = 0; i < inventory.size(); i++) {
-            if (vehicleUuid.equals(keyVehicle(inventory.getStack(i)))) return true;
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            if (vehicleUuid.equals(keyVehicle(inventory.getItem(i)))) return true;
         }
         return false;
     }

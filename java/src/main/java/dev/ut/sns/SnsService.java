@@ -4,10 +4,9 @@ import dev.ut.phone.MessageStore;
 import dev.ut.phone.PhoneActionPayload;
 import dev.ut.phone.PhoneDataPayload;
 import dev.ut.phone.PhoneService;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerPlayer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -54,9 +53,9 @@ public final class SnsService {
     // ------------------------------------------------------------------
 
     /** The timeline as {@code viewer} should see it, newest first. */
-    public static List<PhoneDataPayload.SnsPostEntry> buildEntries(ServerPlayerEntity viewer) {
+    public static List<PhoneDataPayload.SnsPostEntry> buildEntries(ServerPlayer viewer) {
         List<PhoneDataPayload.SnsPostEntry> out = new ArrayList<>();
-        UUID me = viewer.getUuid();
+        UUID me = viewer.getUUID();
         for (SnsStore.StoredPost p : SnsStore.feed()) {
             if (out.size() >= MAX_FEED_SHOWN) break;
             out.add(new PhoneDataPayload.SnsPostEntry(
@@ -71,7 +70,7 @@ public final class SnsService {
     // Actions from the phone screen
     // ------------------------------------------------------------------
 
-    public static void handleAction(MinecraftServer server, ServerPlayerEntity player,
+    public static void handleAction(MinecraftServer server, ServerPlayer player,
                                     PhoneActionPayload payload) {
         switch (payload.action()) {
             case "sns_post" -> post(server, player, payload.text());
@@ -82,14 +81,14 @@ public final class SnsService {
         }
     }
 
-    private static void post(MinecraftServer server, ServerPlayerEntity player, String text) {
-        UUID me = player.getUuid();
+    private static void post(MinecraftServer server, ServerPlayer player, String text) {
+        UUID me = player.getUUID();
         long now = System.currentTimeMillis();
         Long last = LAST_POST_AT.get(me);
         if (last != null && now - last < POST_INTERVAL_MS) {
             long waitSec = (POST_INTERVAL_MS - (now - last) + 999) / 1000;
-            player.sendMessage(Text.literal(
-                    "投稿が速すぎます。あと " + waitSec + " 秒待ってください。"), false);
+            player.sendSystemMessage(Component.literal(
+                    "投稿が速すぎます。あと " + waitSec + " 秒待ってください。"));
             return;
         }
         // Keep the shared name directory current, like messaging does.
@@ -97,28 +96,28 @@ public final class SnsService {
         SnsStore.StoredPost stored = SnsStore.post(
                 me, player.getName().getString(), text);
         if (stored == null) {
-            player.sendMessage(Text.literal("投稿できません（本文が空です）。"), false);
+            player.sendSystemMessage(Component.literal("投稿できません（本文が空です）。"));
             return;
         }
         LAST_POST_AT.put(me, now);
         broadcastRefresh(server, player);
     }
 
-    private static void like(MinecraftServer server, ServerPlayerEntity player, String idStr) {
+    private static void like(MinecraftServer server, ServerPlayer player, String idStr) {
         long id = parsePostId(idStr);
-        if (id < 0 || !SnsStore.toggleLike(id, player.getUuid())) {
+        if (id < 0 || !SnsStore.toggleLike(id, player.getUUID())) {
             return; // stale id (post pruned or deleted): nothing to do
         }
         broadcastRefresh(server, player);
     }
 
-    private static void delete(MinecraftServer server, ServerPlayerEntity player, String idStr) {
+    private static void delete(MinecraftServer server, ServerPlayer player, String idStr) {
         long id = parsePostId(idStr);
         if (id < 0) return;
-        if (!SnsStore.delete(id, player.getUuid())) {
+        if (!SnsStore.delete(id, player.getUUID())) {
             // Either the post is already gone, or it is not theirs.
             if (SnsStore.byId(id) != null) {
-                player.sendMessage(Text.literal("自分の投稿だけ削除できます。"), false);
+                player.sendSystemMessage(Component.literal("自分の投稿だけ削除できます。"));
             }
             return;
         }
@@ -140,9 +139,9 @@ public final class SnsService {
      * refreshed by PhoneService.handleAction's trailing sendData,
      * like every other phone action.
      */
-    private static void broadcastRefresh(MinecraftServer server, ServerPlayerEntity actor) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            if (!p.getUuid().equals(actor.getUuid())) {
+    private static void broadcastRefresh(MinecraftServer server, ServerPlayer actor) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (!p.getUUID().equals(actor.getUUID())) {
                 PhoneService.sendData(server, p);
             }
         }

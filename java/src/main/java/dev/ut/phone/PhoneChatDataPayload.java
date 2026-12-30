@@ -1,12 +1,11 @@
 package dev.ut.phone;
 
 import dev.ut.UltimateTransportation;
-import net.minecraft.network.RegistryByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-
 import java.util.List;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Server -> client: the messaging half of the smartphone data
@@ -26,46 +25,46 @@ import java.util.List;
  */
 public record PhoneChatDataPayload(List<PlayerEntry> players, List<ThreadEntry> threads,
                                    String openPartner, List<ChatEntry> openMessages)
-        implements CustomPayload {
-    public static final Id<PhoneChatDataPayload> ID =
-            new Id<>(UltimateTransportation.id("phone_chat_data"));
+        implements CustomPacketPayload {
+    public static final Type<PhoneChatDataPayload> ID =
+            new Type<>(UltimateTransportation.id("phone_chat_data"));
 
     public record PlayerEntry(String uuid, String name) {
-        public static final PacketCodec<RegistryByteBuf, PlayerEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, PlayerEntry::uuid,
-                PacketCodecs.STRING, PlayerEntry::name,
+        public static final StreamCodec<RegistryFriendlyByteBuf, PlayerEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, PlayerEntry::uuid,
+                ByteBufCodecs.STRING_UTF8, PlayerEntry::name,
                 PlayerEntry::new);
     }
 
     public record ThreadEntry(String partnerUuid, String partnerName, String preview,
                               String time, int unread) {
-        public static final PacketCodec<RegistryByteBuf, ThreadEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, ThreadEntry::partnerUuid,
-                PacketCodecs.STRING, ThreadEntry::partnerName,
-                PacketCodecs.STRING, ThreadEntry::preview,
-                PacketCodecs.STRING, ThreadEntry::time,
-                PacketCodecs.INTEGER, ThreadEntry::unread,
+        public static final StreamCodec<RegistryFriendlyByteBuf, ThreadEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, ThreadEntry::partnerUuid,
+                ByteBufCodecs.STRING_UTF8, ThreadEntry::partnerName,
+                ByteBufCodecs.STRING_UTF8, ThreadEntry::preview,
+                ByteBufCodecs.STRING_UTF8, ThreadEntry::time,
+                ByteBufCodecs.INT, ThreadEntry::unread,
                 ThreadEntry::new);
     }
 
     public record ChatEntry(String senderName, boolean mine, String time, String text) {
-        public static final PacketCodec<RegistryByteBuf, ChatEntry> CODEC = PacketCodec.tuple(
-                PacketCodecs.STRING, ChatEntry::senderName,
-                PacketCodecs.BOOLEAN, ChatEntry::mine,
-                PacketCodecs.STRING, ChatEntry::time,
-                PacketCodecs.STRING, ChatEntry::text,
+        public static final StreamCodec<RegistryFriendlyByteBuf, ChatEntry> CODEC = StreamCodec.composite(
+                ByteBufCodecs.STRING_UTF8, ChatEntry::senderName,
+                ByteBufCodecs.BOOL, ChatEntry::mine,
+                ByteBufCodecs.STRING_UTF8, ChatEntry::time,
+                ByteBufCodecs.STRING_UTF8, ChatEntry::text,
                 ChatEntry::new);
     }
 
-    public static final PacketCodec<RegistryByteBuf, PhoneChatDataPayload> CODEC = PacketCodec.tuple(
-            PlayerEntry.CODEC.collect(PacketCodecs.toList()), PhoneChatDataPayload::players,
-            ThreadEntry.CODEC.collect(PacketCodecs.toList()), PhoneChatDataPayload::threads,
-            PacketCodecs.STRING, PhoneChatDataPayload::openPartner,
-            ChatEntry.CODEC.collect(PacketCodecs.toList()), PhoneChatDataPayload::openMessages,
+    public static final StreamCodec<RegistryFriendlyByteBuf, PhoneChatDataPayload> CODEC = StreamCodec.composite(
+            PlayerEntry.CODEC.apply(ByteBufCodecs.list()), PhoneChatDataPayload::players,
+            ThreadEntry.CODEC.apply(ByteBufCodecs.list()), PhoneChatDataPayload::threads,
+            ByteBufCodecs.STRING_UTF8, PhoneChatDataPayload::openPartner,
+            ChatEntry.CODEC.apply(ByteBufCodecs.list()), PhoneChatDataPayload::openMessages,
             PhoneChatDataPayload::new);
 
     @Override
-    public Id<? extends CustomPayload> getId() {
+    public Type<? extends CustomPacketPayload> type() {
         return ID;
     }
 }

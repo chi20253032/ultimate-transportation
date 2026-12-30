@@ -4,16 +4,19 @@
 
 鉄道・道路・航空・水上を1つのシステムに統合した交通 Mod です。最大の特徴は **Minecraft のエンティティを完全に使わない** こと。車両はすべてサーバー側の「データ」として存在し、物理はカテゴリごとに専用ロジックで計算、描画はクライアントの独自レンダラーが行います。バニラの乗り物エンティティ、装甲立て、表示エンティティといった代替手段も一切使いません。
 
-> 状態: Java 版 1.0.0 (Beta) 初回公開準備中。検証済み範囲と未検証項目は正直に分けて記載しています（下記「既知の制限」）。
+> 状態: Java 版 2.0.0（Minecraft 26.4 用）。確かめたことと、まだ確かめていないことは分けて書いています（下記「既知の制限」）。
 
 ---
 
 ## 特徴
 
-- **車両11種**: 通勤電車（先頭車/中間車・連結対応）、新幹線、路面電車、リニア新幹線（設計最高速度 500 km/h）、自動車、タクシー、バス、貨物トラック、小型飛行機、フェリー
-- **鉄道インフラ**: 信号（閉塞制御）、駅の発車ボード（実車両連動・遅延表示）、複数列車の同時自動運転（退避・譲り）、駅構造物の自動建築とホームドア連動
+- **車両15種**: 通勤電車（先頭車・中間車）、新幹線（先頭車・中間車）、展望特急（先頭車・中間車）、路面電車、リニア新幹線（設計最高速度 500 km/h）、自動車、タクシー、バス、貨物トラック、小型飛行機、ヘリコプター、フェリー
+- **自分で敷ける線路**: 点を右クリックしていくだけで、なめらかなカーブと坂の線路が敷けます。枕木、砂利、高架橋、架線も自動。信号・発車ボード・ホームドア・自動運転がそのまま働きます
+- **踏切と信号機**: 列車が近づくと遮断機が下りて鐘が鳴ります。信号機は近くのものどうしで交互に変わり、自動運転の車はどちらも守ります
+- **塗装と行先表示**: 13色または好きな色に塗れて、電車とバスの行先表示に文字を書けます
+- **鉄道インフラ**: 信号（閉塞制御）、駅の発車ボード（実車両連動・遅延表示）、複数列車の同時自動運転（退避・譲り・折り返し）、駅構造物の自動建築とホームドア連動
 - **道路システム**: 道路/駐車・充電ブロック、EV バッテリーと充電、車両キーと施錠、駐車アシスト
-- **自動運転**: 車は目的地（構造物・座標・駐車スポット）まで経路計算して自動走行。タクシーは呼ぶ→行き先選択→発進、降車後は自動で帰還
+- **自動運転**: 車は目的地（構造物・座標・駐車スポット）まで経路計算して自動走行。途中で抜けても、入り直すと同じ座席から続きを走ります。タクシーは呼ぶ→行き先選択→発進、降車後は自動で帰還
 - **スマートフォン**: タクシー配車、車両管理（呼び寄せ/施錠/収納）、お知らせ、プレイヤー間メッセージ、ブラウザ（Web 版＋テキストブラウザ）、管理アプリ
 - **カーナビ**: 目的地選択、経路案内（旋回予告・実測速度ベースの到着予測・お気に入り/履歴）
 - **車内収納（チェスト）**: 乗車中に C キーで開く27スロットの車両専用ストレージ。スマホからも開けます
@@ -22,29 +25,27 @@
 - **サウンド**: カテゴリ別の走行音、ドア音、発車/到着チャイム（すべて自作音源）
 - **OreUI 風 UI**（任意・既定 OFF）と **Web UI**（HTML/CSS/JS によるスマホ・ナビ画面。通常 UI への自動フォールバック付き）
 
-姉妹実装として **Bedrock 版**（ビヘイビア/リソースパック＋Script API、パック 0.4.0）と **Horizon 版**（Rust、ソースのみ配布）もあります。どちらも Java 版の機能移植を進めていますが、実機動作は未検証です（下記「既知の制限」）。
+姉妹実装として **Bedrock 版**（ビヘイビア/リソースパック＋Script API、パック 2.0.0）と **Horizon 版**（Rust、ソースのみ配布）もあります。2.0.0 の新機能のうち移したものと移せないものは `bedrock/PARITY.md` と `horizon/PARITY.md` にあります。どちらも実機動作は未検証です（下記「既知の制限」）。
 
-> **改善セッション5（2026-11-22 完了）**: Web UI のデフォルトバックエンドを Rinku に戻し（内蔵 JCEF エンジンは Rinku/MCEF が無い環境で `/utweb builtin` を実行したときのみ起動）、元祖 MCEF にも対応。カーナビのレイアウトバグ12件を修正。スマホに SNS を実装（投稿・いいね・削除、履歴上限なし）。車両にテクスチャ描画経路を追加（全11車種、拡張描画 ON 時）。設定を GUI メイン化（`/utsettings`）。影 Mod（Iris）互換（共存確認済み、シェーダーパック使用時は FSR/フレーム生成/RT が自動で待機）。OreUI の適用範囲を拡大。Bedrock パックは 0.5.0（タクシー追加で全11車種、SNS 等を反映）、Rust 版は cargo test 119件合格。詳細は `reports/session5-*.md`。
+> 1.0.0 からの変更は [CHANGELOG.md](CHANGELOG.md) にまとめています。1.0.0 で作ったワールドの車両や設定は、2.0.0 で最初に開いたときに引き継がれます。念のため、先にワールドのコピーを取ってください。
 
 ## 動作環境（Java 版）
 
 | 項目 | 要件 |
 |---|---|
-| Minecraft | **1.21.11** |
-| Fabric Loader | 0.19.0 以上（0.19.3 で検証） |
-| Fabric API | 0.141.2+1.21.11（検証で使用） |
-| Java | 21 |
+| Minecraft | **26.4** |
+| Fabric Loader | 0.20.1 以上 |
+| Fabric API | 0.169.4+26.4（検証で使用） |
+| Java | 25 |
 
 任意:
 
-- **Web UI**: セッション5で **Rinku をデフォルト**に戻しました。優先順位は Rinku → MCEF → 内蔵エンジンで、内蔵 JCEF エンジン（初回のみ約150MBをダウンロード）は Rinku/MCEF がどちらも無い環境で `/utweb builtin` を実行したときだけ起動します。状態確認は `/utweb status`。どのバックエンドも使えない環境では通常（バニラ）UI に自動で切り替わります。
-- **Sodium**: 0.8.14（MC 1.21.11）との共存・描画を確認済み。
-- **Iris（影 Mod）**: セッション5で互換対応。Iris 1.10.8 + Sodium 0.8.14 との共存（起動・ワールド参加）を確認済み。シェーダーパック使用中は UT 側の FSR/フレーム生成/RT が自動で待機し、パックを切ると自動で復帰します（保存値は変更されません）。
-- 実験的ビルド: Minecraft 26.3 向け JAR（`ultimate-transportation-0.1.0-mc26.3.jar`）もありますが、専用サーバー起動までしか確認できておらず、クライアントでの動作は未検証です。常用は 1.21.11 版を推奨します。
+- **Web UI**: 優先順位は Rinku → MCEF → 内蔵エンジンです。内蔵 JCEF エンジン（初回のみ約150MBをダウンロード）は、Rinku と MCEF がどちらも無い環境で `/utweb builtin` を実行したときだけ起動します。状態確認は `/utweb status`。どのバックエンドも使えない環境では通常 UI で動きます。
+- **Sodium / Iris**: 1.21.11 では共存を確認していましたが、26.4 用のものとはまだ試していません。
 
 ## インストール
 
-1. Fabric Loader（1.21.11 用）と Fabric API を導入します。
+1. Fabric Loader（26.4 用）と Fabric API を導入します。
 2. 本 Mod の JAR を `mods/` フォルダに入れます。
 3. ゲームを起動し、ワールドに入ります（シングルプレイ/専用サーバー両対応）。
 4. Web UI を使う場合、初回だけエンジンのダウンロード（約150MB）が走ります。終わるまでは通常 UI が表示されます。
@@ -57,6 +58,10 @@
 - タクシー: スマホで呼ぶ→到着したら乗る→スマホで行き先を選ぶ→**H** キー0.5秒長押しで発進
 - カーナビ: 道路車両の運転席で **N** キー
 - 車内収納: 乗車中または車両の近くで **C** キー
+- 線路を敷く: `/ut line tool` で「線路づくり」を受け取り、通したい所を順に右クリック（しゃがんで右クリックすると、そこが駅になる）。最初の点は自動で駅になります。空に向けて右クリックすると完成。もう一度空に向けて右クリックすると路線の画面が開き、電車を走らせたり、駅の名前や色を変えたりできます
+- 踏切と信号機: クリエイティブの「ULTIMATE TRANSPORTATION」タブから取り、置きたい所を右クリック。しゃがんで右クリックで外せます
+- 塗装と行先: 車両に乗って **G** キーの画面、または `/ut paint 青`、`/ut sign 動物園 ゆき`
+- ヘリコプター: **スペース** で上昇、**Ctrl（ダッシュ）** で下降。離すとその高さで止まります
 
 ### キー操作（乗車中・既定値、設定で変更可能）
 
@@ -85,14 +90,12 @@
 
 検証記録の詳細は `reports/TESTS.md` と `docs/LIMITATIONS.md` にあります。要点:
 
-- **Web UI（CEF）の実描画は開発環境では未検証**です。開発 VM では CEF プロセスが起動できない環境制約があり、通常 UI へのフォールバック動作のみ確認済みです。実機での初回確認が別途必要です。
+- **Web UI（CEF）の実描画は開発環境では未検証**です。通常 UI へのフォールバック動作のみ確認済みです。
 - **レイトレーシングの実描画は RTX 実機で未検証**です。対応 GPU の検出と、無い場合の通常描画へのフォールバックは確認済みです。DLSS は NVIDIA の非公開 SDK を同梱できないため未対応です。
-- **FSR / フレーム生成の実 FPS・見た目は未検証**です（シェーダ単体とゲーム内有効化は確認済み）。フレーム生成は動く物体にゴーストが出ることがあります（方式上の限界）。
-- **グラフィカルなマルチプレイの目視確認は未検証**です（同期はプロトコルレベルで実証済み）。
+- **FSR / フレーム生成の、実際のグラフィックボードでの FPS と見た目は未検証**です（26.4 のゲーム内で Vulkan のソフトウェア描画により、FSR が 755×425 を 1280×720 に拡大し、フレーム生成が中間の絵を作ることまでは確認済み）。フレーム生成は動く物体にゴーストが出ることがあります（方式上の限界）。
+- 2人でのマルチプレイ（同じ車への同乗、抜けて戻る、線路と信号の同期）は、専用サーバーと本物のクライアント2つで自動試験しています。3人以上は未検証です。
 - リニアの 500 km/h は設計値です。開発環境での実測最高は 109.3 m/s でした（tick 性能の制約）。
-- Bedrock 版は実機・Realms 未検証（ロジックテスト 203 件合格まで）。Horizon 版はソースのみで実機未検証、実クライアントへそのまま読み込む形ではありません。
-- 手動運転の列車がホームで特定方向に進めない事象が1件未解決です（原因候補は記録済み）。自動運転列車の障害物停止は未実装です。
-- 車内収納の「再起動後も中身が残る」点は実装済みですが、再起動サイクルでの実地確認は未実施です。
+- Bedrock 版は実機・Realms 未検証（ロジックテスト 352 件合格まで）。Horizon 版はソースのみで実機未検証、実クライアントへそのまま読み込む形ではありません。
 
 ## ライセンス
 
@@ -111,8 +114,8 @@ MIT License（`java/LICENSE`）。サードパーティの帰属表示は JAR �
 
 **ULTIMATE TRANSPORTATION** is a Minecraft (Java Edition / Fabric) transport mod that integrates rail, road, air and water vehicles — **without using a single game entity**. Vehicles exist purely as server-side data, physics is computed per category, and a custom client renderer draws them.
 
-Features include 11 vehicle types (trains with consists, shinkansen, tram, maglev, cars, a taxi service, bus, truck, plane, ferry), railway infrastructure with block signalling and live departure boards, road autopilot with route planning, a smartphone (taxi dispatch, vehicle management, messaging, browser), car navigation, in-vehicle storage, FSR 1 upscaling, an original camera-reprojection frame-generation system, and an optional Vulkan ray-tracing path.
+Features include 15 vehicle types (trains with consists, shinkansen, a panorama express, tram, maglev, cars, a taxi service, bus, truck, plane, helicopter, ferry), tracks you lay yourself by clicking points (smooth curves, slopes, viaducts, overhead wire), block signalling and live departure boards on them, level crossings and traffic lights that self-driving cars obey, paint and lettered destination signs, road autopilot that carries on after you rejoin, a smartphone, car navigation, in-vehicle storage, FSR 1 upscaling and an original camera-reprojection frame generator.
 
-Requirements: Minecraft 1.21.11, Fabric Loader ≥ 0.19.0, Fabric API, Java 21. Sodium 0.8.14 coexistence is verified. Sibling Bedrock (0.4.0) and Rust/Horizon (source-only) implementations exist.
+Requirements: Minecraft 26.4, Fabric Loader ≥ 0.20.1, Fabric API, Java 25. Sibling Bedrock (2.0.0) and Rust/Horizon (source-only) implementations exist.
 
 Honest limitations: CEF-based Web UI rendering and real-hardware ray tracing have not been verified on real hardware yet (graceful fallbacks are verified); the maglev's 500 km/h is a design figure; Bedrock/Horizon builds are unverified on real devices. See `docs/LIMITATIONS.md` for the full list. Licensed under MIT.

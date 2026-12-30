@@ -7,9 +7,8 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,7 +61,7 @@ public class RemoteDriveManager {
         final UUID vehicleUuid;
         final UUID ownerUuid;
         final RoadDriveManager.Destination dest;
-        List<Vec3d> waypoints;
+        List<Vec3> waypoints;
         int roadPointCount;
         int wpIndex;
         double stuckSeconds;
@@ -79,7 +78,7 @@ public class RemoteDriveManager {
         final Set<Long> lastBanCells = new HashSet<>();
         int retreatTicks;
         int retreatsUsed;
-        Vec3d retreatFrom;
+        Vec3 retreatFrom;
         float retreatYaw;
         double retreatBlockSeconds;
         double distanceTravelled;
@@ -87,7 +86,7 @@ public class RemoteDriveManager {
         final Done done;
 
         Drive(UUID vehicleUuid, UUID ownerUuid, RoadDriveManager.Destination dest,
-              List<Vec3d> waypoints, int roadPointCount, Done done) {
+              List<Vec3> waypoints, int roadPointCount, Done done) {
             this.vehicleUuid = vehicleUuid;
             this.ownerUuid = ownerUuid;
             this.dest = dest;
@@ -138,7 +137,7 @@ public class RemoteDriveManager {
      */
     public String start(MinecraftServer server, VehicleState v,
                         RoadDriveManager.Destination dest, UUID ownerUuid, Done done) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return "自動運転を開始できません（ワールドが見つかりません）";
         if (drives.containsKey(v.uuid)) return "すでに移動中です";
         if (RoadDriveManager.INSTANCE.isDriving(v.uuid)) return "すでに自動運転中です";
@@ -166,7 +165,7 @@ public class RemoteDriveManager {
     }
 
     /** One-destination planning through the shared route planner. */
-    private RoadDriveManager.PlanResult plan(ServerWorld world, VehicleState v,
+    private RoadDriveManager.PlanResult plan(ServerLevel world, VehicleState v,
                                              RoadDriveManager.Destination dest) {
         List<RoadDriveManager.PlanResult> results =
                 RoadDriveManager.INSTANCE.planPreviews(world, v, List.of(dest));
@@ -261,7 +260,7 @@ public class RemoteDriveManager {
                 continue;
             }
 
-            Vec3d wp = d.waypoints.get(d.wpIndex);
+            Vec3 wp = d.waypoints.get(d.wpIndex);
             boolean last = d.wpIndex == d.waypoints.size() - 1;
             double dx = wp.x - v.position.x;
             double dz = wp.z - v.position.z;
@@ -277,8 +276,8 @@ public class RemoteDriveManager {
                 // vehicle arrived at full cruise speed, overshooting
                 // the 0.45 m parking radius between ticks. Same bug
                 // as fixed in RoadDriveManager's tick.
-                Vec3d a = d.waypoints.get(i);
-                Vec3d b = d.waypoints.get(i + 1);
+                Vec3 a = d.waypoints.get(i);
+                Vec3 b = d.waypoints.get(i + 1);
                 remaining += Math.hypot(b.x - a.x, b.z - a.z);
             }
             double arriveRadius = last ? (d.dest.parking() ? 0.45 : 1.5) : 2.6;
@@ -303,7 +302,7 @@ public class RemoteDriveManager {
 
             // Pure-pursuit steering, same shape as the manned autopilot.
             double look = Math.max(3.0, Math.min(10.0, Math.abs(v.speed) * 0.9 + 2.0));
-            Vec3d aim = lookaheadPoint(d, v.position, look);
+            Vec3 aim = lookaheadPoint(d, v.position, look);
             double desiredYaw = Math.toDegrees(
                     Math.atan2(-(aim.x - v.position.x), aim.z - v.position.z));
             double err = wrapDegrees(desiredYaw - v.yaw);
@@ -325,7 +324,11 @@ public class RemoteDriveManager {
                 if (remaining < 10.0) targetSpeed = Math.min(targetSpeed, 3.0);
                 if (remaining < 4.0) targetSpeed = Math.min(targetSpeed, 1.3);
                 if (Math.abs(err) > 25.0) targetSpeed = Math.min(targetSpeed, 3.5);
-                if (v.speed < targetSpeed) {
+                targetSpeed = Math.min(targetSpeed, dev.ut.infra.Roadside.INSTANCE.limit(v, def));
+                if (targetSpeed < 0.05) {
+                    v.throttle = 0.0;
+                    v.brake = 1.0;
+                } else if (v.speed < targetSpeed) {
                     v.throttle = 0.75;
                     v.brake = 0.0;
                 } else if (v.speed > targetSpeed + 1.0) {
@@ -411,9 +414,9 @@ public class RemoteDriveManager {
      */
     private boolean tryTeleportHop(MinecraftServer server, Drive d, VehicleState v) {
         if (!TpModeSettings.isEnabled(d.ownerUuid)) return false;
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
-        Vec3d landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
+        Vec3 landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
         if (landing == null) return false;
         if (!TeleportRescue.applyDriveTeleport(server, v, landing)) return false;
         d.stuckSeconds = 0;
@@ -429,7 +432,7 @@ public class RemoteDriveManager {
     }
 
     private boolean replan(MinecraftServer server, Drive d, VehicleState v) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         double[] fwd = forwardOf(v.yaw);
@@ -493,14 +496,14 @@ public class RemoteDriveManager {
      * nose over the obstacle cell beside the opening, wedging taxis
      * exactly where the manned autopilot had already been fixed.
      */
-    private Vec3d lookaheadPoint(Drive d, Vec3d pos, double look) {
+    private Vec3 lookaheadPoint(Drive d, Vec3 pos, double look) {
         double remaining = look;
-        Vec3d p = pos;
+        Vec3 p = pos;
         double travelled = 0;
         double prevDx = 0, prevDz = 0;
         boolean havePrev = false;
         for (int i = d.wpIndex; i < d.waypoints.size(); i++) {
-            Vec3d wp = d.waypoints.get(i);
+            Vec3 wp = d.waypoints.get(i);
             double dx = wp.x - p.x, dz = wp.z - p.z;
             double seg = Math.hypot(dx, dz);
             if (seg > 0.01) {
@@ -522,7 +525,7 @@ public class RemoteDriveManager {
                 p = wp;
             } else {
                 double t = seg > 0 ? remaining / seg : 0;
-                return new Vec3d(p.x + dx * t, wp.y, p.z + dz * t);
+                return new Vec3(p.x + dx * t, wp.y, p.z + dz * t);
             }
         }
         return d.waypoints.get(d.waypoints.size() - 1);

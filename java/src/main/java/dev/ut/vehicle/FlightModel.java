@@ -1,6 +1,6 @@
 package dev.ut.vehicle;
 
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Aviation extension: vertical flight model for "air" vehicles.
@@ -45,7 +45,7 @@ public final class FlightModel {
         elevator = Math.max(-1.0, Math.min(1.0, elevator));
         if (!v.airborne) {
             v.verticalSpeed = 0.0;
-            v.position = new Vec3d(v.position.x, groundY, v.position.z);
+            v.position = new Vec3(v.position.x, groundY, v.position.z);
             if (v.speed >= takeoffSpeed && elevator > 0.3) {
                 v.airborne = true;
             }
@@ -55,10 +55,10 @@ public final class FlightModel {
             double rate = Math.min(1.0, 2.0 * dt);
             v.verticalSpeed += (target - v.verticalSpeed) * rate;
             double newY = v.position.y + v.verticalSpeed * dt;
-            v.position = new Vec3d(v.position.x, newY, v.position.z);
+            v.position = new Vec3(v.position.x, newY, v.position.z);
             v.pitch = (float) (elevator * 15.0);
             if (v.position.y <= groundY) {
-                v.position = new Vec3d(v.position.x, groundY, v.position.z);
+                v.position = new Vec3(v.position.x, groundY, v.position.z);
                 v.airborne = false;
                 v.verticalSpeed = 0.0;
                 v.pitch = 0.0f;

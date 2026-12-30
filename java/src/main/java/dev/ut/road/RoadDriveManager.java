@@ -2,34 +2,31 @@ package dev.ut.road;
 
 import dev.ut.block.UtBlocks;
 import dev.ut.infra.InfraManager;
-import dev.ut.infra.RouteNetwork;
-import dev.ut.infra.Station;
 import dev.ut.vehicle.TeleportRescue;
 import dev.ut.vehicle.TpModeSettings;
 import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntryList;
-import net.minecraft.registry.tag.StructureTags;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ChunkTicketType;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.ChunkPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.util.shape.VoxelShape;
-import net.minecraft.world.Heightmap;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.ChunkStatus;
-import net.minecraft.world.gen.structure.Structure;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.tags.StructureTags;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -192,7 +189,7 @@ public class RoadDriveManager {
      * structure targets do not (their ground height is whatever the
      * terrain does).
      */
-    public record Destination(String label, Vec3d target, boolean parking, boolean heightSensitive) {
+    public record Destination(String label, Vec3 target, boolean parking, boolean heightSensitive) {
     }
 
     /**
@@ -201,7 +198,7 @@ public class RoadDriveManager {
      * roadPointCount counts the leading waypoints that lie on the road
      * network. Timings break the planning cost down for the log.
      */
-    public record PlanResult(boolean reachable, String failReason, List<Vec3d> waypoints,
+    public record PlanResult(boolean reachable, String failReason, List<Vec3> waypoints,
                              int roadPointCount, long scanMs, long astarMs, long checkMs,
                              long totalMs, int roadCells) {
     }
@@ -243,10 +240,10 @@ public class RoadDriveManager {
         // original destination.
         Destination dest;
         String label;
-        Vec3d target;
+        Vec3 target;
         boolean parkingTarget;
         boolean heightSensitive;
-        List<Vec3d> waypoints;
+        List<Vec3> waypoints;
         /** Number of leading waypoints that lie on the road network. */
         int roadPointCount;
         int wpIndex;
@@ -273,7 +270,7 @@ public class RoadDriveManager {
          */
         int retreatTicks;
         int retreatsUsed;
-        Vec3d retreatFrom;
+        Vec3 retreatFrom;
         float retreatYaw;
         double retreatBlockSeconds;
         /** Distance travelled at the last stuck incident (session 3:
@@ -286,7 +283,7 @@ public class RoadDriveManager {
         double maxSpeedSeen;
 
         Drive(UUID vehicleUuid, UUID driverUuid, Destination dest,
-              List<Vec3d> waypoints, int roadPointCount) {
+              List<Vec3> waypoints, int roadPointCount) {
             this.vehicleUuid = vehicleUuid;
             this.driverUuid = driverUuid;
             this.dest = dest;
@@ -353,6 +350,17 @@ public class RoadDriveManager {
         return drives.containsKey(vehicleUuid);
     }
 
+    /** Where a car that drives itself is going, or null. */
+    public Destination destinationOf(UUID vehicleUuid) {
+        Drive d = drives.get(vehicleUuid);
+        return d == null ? null : d.dest;
+    }
+
+    public String goalOf(UUID vehicleUuid) {
+        Drive d = drives.get(vehicleUuid);
+        return d == null ? null : d.label;
+    }
+
     public void cancel(UUID vehicleUuid, boolean stopVehicle) {
         Drive d = drives.remove(vehicleUuid);
         if (d != null && stopVehicle) {
@@ -366,8 +374,8 @@ public class RoadDriveManager {
     }
 
     private void notify(MinecraftServer server, Drive d, String msg) {
-        ServerPlayerEntity p = server.getPlayerManager().getPlayer(d.driverUuid);
-        if (p != null) p.sendMessage(Text.literal(msg), false);
+        ServerPlayer p = server.getPlayerList().getPlayer(d.driverUuid);
+        if (p != null) p.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -380,9 +388,9 @@ public class RoadDriveManager {
      * explicitly) and — unlike FORCED — is not serialized, so a
      * server stop can never leave stale forced chunks behind.
      */
-    private static final ChunkTicketType UT_TICKET = new ChunkTicketType(
-            ChunkTicketType.NO_EXPIRATION,
-            ChunkTicketType.FOR_LOADING | ChunkTicketType.FOR_SIMULATION);
+    private static final TicketType UT_TICKET = new TicketType(
+            TicketType.NO_TIMEOUT,
+            TicketType.FLAG_LOADING | TicketType.FLAG_SIMULATION);
     /** Ticket level that brings a chunk to FULL (entity-processing) status. */
     private static final int UT_TICKET_LEVEL = 31;
     /** Hard cap on corridor tickets per vehicle (bounds the load burst). */
@@ -393,11 +401,11 @@ public class RoadDriveManager {
 
     /** Chunks currently ticketed for one vehicle, with their world. */
     private static final class TicketHold {
-        final ServerWorld world;
+        final ServerLevel world;
         final Set<Long> chunks = new HashSet<>();
         long lastRefreshMs = System.currentTimeMillis();
 
-        TicketHold(ServerWorld world) {
+        TicketHold(ServerLevel world) {
             this.world = world;
         }
     }
@@ -415,7 +423,7 @@ public class RoadDriveManager {
      * centre line, then to a truncated band that still always
      * includes the destination's own chunks.
      */
-    private LinkedHashSet<Long> corridorChunks(Vec3d from, Vec3d to) {
+    private LinkedHashSet<Long> corridorChunks(Vec3 from, Vec3 to) {
         double dx = to.x - from.x, dz = to.z - from.z;
         double len = Math.hypot(dx, dz);
         int steps = Math.max(1, (int) Math.ceil(len / 8.0));
@@ -449,7 +457,7 @@ public class RoadDriveManager {
     }
 
     /** How many of the given chunks are not at FULL status yet. */
-    private int countUnloaded(ServerWorld world, Set<Long> chunks) {
+    private int countUnloaded(ServerLevel world, Set<Long> chunks) {
         int n = 0;
         for (Long c : chunks) {
             if (world.getChunk(cellX(c), cellZ(c), ChunkStatus.FULL, false) == null) n++;
@@ -468,7 +476,7 @@ public class RoadDriveManager {
      * the drive lifecycle performs it via ensureCorridorLoaded
      * before planning.
      */
-    private int holdCorridor(ServerWorld world, UUID vehicle, Vec3d from, Vec3d to) {
+    private int holdCorridor(ServerLevel world, UUID vehicle, Vec3 from, Vec3 to) {
         synchronized (ticketLock) {
             LinkedHashSet<Long> want = corridorChunks(from, to);
             TicketHold hold = chunkHolds.get(vehicle);
@@ -480,10 +488,10 @@ public class RoadDriveManager {
                 hold = new TicketHold(world);
                 chunkHolds.put(vehicle, hold);
             }
-            var cm = world.getChunkManager();
+            var cm = world.getChunkSource();
             for (Long c : new ArrayList<>(hold.chunks)) {
                 if (!want.contains(c)) {
-                    cm.removeTicket(UT_TICKET, new ChunkPos(cellX(c), cellZ(c)), UT_TICKET_LEVEL);
+                    cm.removeTicketWithRadius(UT_TICKET, new ChunkPos(cellX(c), cellZ(c)), UT_TICKET_LEVEL);
                     hold.chunks.remove(c);
                 }
             }
@@ -493,7 +501,7 @@ public class RoadDriveManager {
                 int cx = cellX(c), cz = cellZ(c);
                 boolean wasLoaded = world.getChunk(cx, cz, ChunkStatus.FULL, false) != null;
                 if (!hold.chunks.contains(c)) {
-                    cm.addTicket(UT_TICKET, new ChunkPos(cx, cz), UT_TICKET_LEVEL);
+                    cm.addTicketWithRadius(UT_TICKET, new ChunkPos(cx, cz), UT_TICKET_LEVEL);
                     hold.chunks.add(c);
                 }
                 // Synchronous load/generate: the planner that follows
@@ -515,18 +523,18 @@ public class RoadDriveManager {
         synchronized (ticketLock) {
             TicketHold hold = chunkHolds.remove(vehicle);
             if (hold == null) return;
-            var cm = hold.world.getChunkManager();
+            var cm = hold.world.getChunkSource();
             for (Long c : hold.chunks) {
-                cm.removeTicket(UT_TICKET, new ChunkPos(cellX(c), cellZ(c)), UT_TICKET_LEVEL);
+                cm.removeTicketWithRadius(UT_TICKET, new ChunkPos(cellX(c), cellZ(c)), UT_TICKET_LEVEL);
             }
             LOGGER.info("[UT] chunk release: vehicle={} chunks={}", vehicle, hold.chunks.size());
         }
     }
 
     /** True when running on the given world's server thread. */
-    private static boolean onServerThread(ServerWorld world) {
+    private static boolean onServerThread(ServerLevel world) {
         MinecraftServer server = world.getServer();
-        return server != null && server.getThread() == Thread.currentThread();
+        return server != null && server.getRunningThread() == Thread.currentThread();
     }
 
     /**
@@ -539,7 +547,7 @@ public class RoadDriveManager {
      * Parallel planners (team U) should call this on the server
      * thread before dispatching the pure planning calls to workers.
      */
-    public int ensureCorridorLoaded(ServerWorld world, Vec3d from, Destination dest,
+    public int ensureCorridorLoaded(ServerLevel world, Vec3 from, Destination dest,
                                     UUID vehicleUuid) {
         return holdCorridor(world, vehicleUuid, from, dest.target());
     }
@@ -549,7 +557,7 @@ public class RoadDriveManager {
      * used for the "loading chunks" status message before a drive
      * start blocks on the synchronous load).
      */
-    public int countUnloadedCorridor(ServerWorld world, Vec3d from, Destination dest) {
+    public int countUnloadedCorridor(ServerLevel world, Vec3 from, Destination dest) {
         return countUnloaded(world, corridorChunks(from, dest.target()));
     }
 
@@ -598,17 +606,17 @@ public class RoadDriveManager {
      * single column and world.getBlockState for every level).
      */
     private static final class WorldView {
-        final ServerWorld world;
-        final Map<Long, Chunk> chunks = new HashMap<>();
-        final BlockPos.Mutable pos = new BlockPos.Mutable();
+        final ServerLevel world;
+        final Map<Long, ChunkAccess> chunks = new HashMap<>();
+        final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
-        WorldView(ServerWorld world) {
+        WorldView(ServerLevel world) {
             this.world = world;
         }
 
-        Chunk chunk(int cx, int cz) {
+        ChunkAccess chunk(int cx, int cz) {
             long key = pack(cx, cz);
-            Chunk c = chunks.get(key);
+            ChunkAccess c = chunks.get(key);
             if (c == null && !chunks.containsKey(key)) {
                 c = world.getChunk(cx, cz, ChunkStatus.FULL, false);
                 chunks.put(key, c);
@@ -622,7 +630,7 @@ public class RoadDriveManager {
 
         /** Block state at a position, or null when the chunk is not loaded. */
         BlockState state(int x, int y, int z) {
-            Chunk c = chunk(x >> 4, z >> 4);
+            ChunkAccess c = chunk(x >> 4, z >> 4);
             if (c == null) return null;
             return c.getBlockState(pos.set(x, y, z));
         }
@@ -635,9 +643,9 @@ public class RoadDriveManager {
          * result identical to scanning the full window.
          */
         int heightTop(int x, int z) {
-            Chunk c = chunk(x >> 4, z >> 4);
+            ChunkAccess c = chunk(x >> 4, z >> 4);
             if (c == null) return Integer.MIN_VALUE;
-            return c.getHeightmap(Heightmap.Type.MOTION_BLOCKING).get(x & 15, z & 15);
+            return c.getOrCreateHeightmapUnprimed(Heightmap.Types.MOTION_BLOCKING).getFirstAvailable(x & 15, z & 15);
         }
     }
 
@@ -658,7 +666,7 @@ public class RoadDriveManager {
     // ------------------------------------------------------------------
 
     /** Parking blocks, stations and structures reachable as destinations. */
-    public List<Destination> computeDestinations(ServerWorld world, VehicleState v) {
+    public List<Destination> computeDestinations(ServerLevel world, VehicleState v) {
         List<Destination> out = new ArrayList<>();
         WorldView view = new WorldView(world);
         int cx = (int) Math.floor(v.position.x);
@@ -677,28 +685,22 @@ public class RoadDriveManager {
                 int yBot = Math.max(top - 24, Math.min(cy - 10, top - 1));
                 for (int y = startY; y >= yBot; y--) {
                     BlockState st = view.state(x, y, z);
-                    if (st != null && st.isOf(UtBlocks.PARKING_BLOCK)) {
+                    if (st != null && st.is(UtBlocks.PARKING_BLOCK)) {
                         if (seen.add(pack(x, z))) {
                             out.add(new Destination(
                                     String.format("駐車ブロック (%d, %d, %d)", x, y, z),
-                                    new Vec3d(x + 0.5, y + 1.0, z + 0.5), true, true));
+                                    new Vec3(x + 0.5, y + 1.0, z + 0.5), true, true));
                         }
                         break; // one parking block per column is enough
                     }
                 }
             }
         }
-        out.sort(Comparator.comparingDouble(d -> d.target().squaredDistanceTo(v.position)));
-        if (InfraManager.INSTANCE.anchorSet()) {
-            Set<String> stationSeen = new HashSet<>();
-            for (RouteNetwork route : InfraManager.INSTANCE.routes()) {
-                for (Station st : route.stops()) {
-                    if (!stationSeen.add(st.name())) continue;
-                    Vec3d w = InfraManager.INSTANCE.toWorld(st.position());
-                    out.add(new Destination("駅: " + st.name()
-                            + String.format(" (%.0f, %.0f, %.0f)", w.x, w.y, w.z), w, false, true));
-                }
-            }
+        out.sort(Comparator.comparingDouble(d -> d.target().distanceToSqr(v.position)));
+        for (Map.Entry<String, Vec3> station : InfraManager.INSTANCE.stationPlaces().entrySet()) {
+            Vec3 w = station.getValue();
+            out.add(new Destination("駅: " + station.getKey()
+                    + String.format(" (%.0f, %.0f, %.0f)", w.x, w.y, w.z), w, false, true));
         }
         addStructureDestinations(world, v, out);
         lastDestinations.put(lastPlayerKey(v), out);
@@ -713,8 +715,8 @@ public class RoadDriveManager {
      * open. The target is the located position; arrival is horizontal
      * (the vehicle stops next to the structure's centre coordinates).
      */
-    private void addStructureDestinations(ServerWorld world, VehicleState v, List<Destination> out) {
-        BlockPos origin = BlockPos.ofFloored(v.position);
+    private void addStructureDestinations(ServerLevel world, VehicleState v, List<Destination> out) {
+        BlockPos origin = BlockPos.containing(v.position);
         for (String[] type : STRUCTURE_TYPES) {
             Optional<Destination> cached = structureCache.get(type[0]);
             if (cached == null) {
@@ -725,28 +727,28 @@ public class RoadDriveManager {
         }
     }
 
-    private Optional<Destination> locateStructure(ServerWorld world, String id,
+    private Optional<Destination> locateStructure(ServerLevel world, String id,
                                                   String label, BlockPos origin) {
         try {
-            var registry = world.getRegistryManager().getOrThrow(RegistryKeys.STRUCTURE);
-            RegistryEntryList<Structure> entries;
+            var registry = world.registryAccess().lookupOrThrow(Registries.STRUCTURE);
+            HolderSet<Structure> entries;
             if (id.equals("tag:village")) {
-                List<net.minecraft.registry.entry.RegistryEntry<Structure>> refs = new ArrayList<>();
-                registry.iterateEntries(StructureTags.VILLAGE).forEach(refs::add);
+                List<net.minecraft.core.Holder<Structure>> refs = new ArrayList<>();
+                registry.getTagOrEmpty(StructureTags.VILLAGE).forEach(refs::add);
                 if (refs.isEmpty()) return Optional.empty();
-                entries = RegistryEntryList.of(refs);
+                entries = HolderSet.direct(refs);
             } else {
-                var entry = registry.getEntry(Identifier.of(id));
+                var entry = registry.get(Identifier.parse(id));
                 if (entry.isEmpty()) return Optional.empty();
-                entries = RegistryEntryList.of(entry.get());
+                entries = HolderSet.direct(entry.get());
             }
-            var found = world.getChunkManager().getChunkGenerator()
-                    .locateStructure(world, entries, origin, STRUCTURE_SEARCH_RADIUS, false);
+            var found = world.getChunkSource().getGenerator()
+                    .findNearestMapStructure(world, entries, origin, STRUCTURE_SEARCH_RADIUS, false);
             if (found == null) return Optional.empty();
             BlockPos p = found.getFirst();
             return Optional.of(new Destination(
                     String.format("構造物: %s (%d, %d)", label, p.getX(), p.getZ()),
-                    new Vec3d(p.getX() + 0.5, p.getY(), p.getZ() + 0.5), false, false));
+                    new Vec3(p.getX() + 0.5, p.getY(), p.getZ() + 0.5), false, false));
         } catch (RuntimeException e) {
             LOGGER.warn("[UT] structure locate failed for {}: {}", id, e.toString());
             return Optional.empty();
@@ -785,7 +787,7 @@ public class RoadDriveManager {
      *  it exists inside the box even though the vehicle can simply
      *  drive around (field test, round 2). The margin now grows with
      *  trip distance; the Planner still clamps the box to 384. */
-    private static int planMargin(Vec3d a, Vec3d b) {
+    private static int planMargin(Vec3 a, Vec3 b) {
         double d = Math.hypot(a.x - b.x, a.z - b.z);
         return (int) Math.min(160.0, 28.0 + d * 0.35);
     }
@@ -799,7 +801,7 @@ public class RoadDriveManager {
      * thread first when the destination area may be ungenerated
      * (startDrive and the replan path already do).
      */
-    public PlanResult planRoute(ServerWorld world, Vec3d from, Destination dest,
+    public PlanResult planRoute(ServerLevel world, Vec3 from, Destination dest,
                                 UUID selfVehicle, Exclusions ex) {
         return planRouteInternal(world, from, dest, selfVehicle, ex, 0);
     }
@@ -810,7 +812,7 @@ public class RoadDriveManager {
      * instead of repeating the same failing search). Same
      * reentrancy contract as planRoute.
      */
-    private PlanResult planRouteInternal(ServerWorld world, Vec3d from, Destination dest,
+    private PlanResult planRouteInternal(ServerLevel world, Vec3 from, Destination dest,
                                          UUID selfVehicle, Exclusions ex, int marginBonus) {
         long t0 = System.nanoTime();
         int m = planMargin(from, dest.target()) + marginBonus;
@@ -830,7 +832,7 @@ public class RoadDriveManager {
      * destination (capped, nearest first as listed). Entries beyond the
      * cap come back null (= no preview available).
      */
-    public List<PlanResult> planPreviews(ServerWorld world, VehicleState v,
+    public List<PlanResult> planPreviews(ServerLevel world, VehicleState v,
                                          List<Destination> dests) {
         long t0 = System.nanoTime();
         List<PlanResult> out = new ArrayList<>();
@@ -873,7 +875,7 @@ public class RoadDriveManager {
     }
 
     /** Remaining route of an active drive (for the map's live route line). */
-    public List<Vec3d> activeRoutePoints(UUID vehicleUuid) {
+    public List<Vec3> activeRoutePoints(UUID vehicleUuid) {
         Drive d = drives.get(vehicleUuid);
         if (d == null) return List.of();
         return new ArrayList<>(d.waypoints.subList(d.wpIndex, d.waypoints.size()));
@@ -890,16 +892,16 @@ public class RoadDriveManager {
      * own position for a tick), and guarantees the route ends
      * exactly at the target. Returns a fresh list.
      */
-    public static List<Vec3d> sanitizeRoute(List<Vec3d> wps, Vec3d target) {
-        List<Vec3d> out = new ArrayList<>(wps.size());
-        for (Vec3d p : wps) {
+    public static List<Vec3> sanitizeRoute(List<Vec3> wps, Vec3 target) {
+        List<Vec3> out = new ArrayList<>(wps.size());
+        for (Vec3 p : wps) {
             if (p == null || !Double.isFinite(p.x) || !Double.isFinite(p.y)
                     || !Double.isFinite(p.z)) {
                 LOGGER.warn("[UT] route sanitize: dropped a non-finite waypoint");
                 continue;
             }
             if (!out.isEmpty()) {
-                Vec3d q = out.get(out.size() - 1);
+                Vec3 q = out.get(out.size() - 1);
                 if (Math.hypot(p.x - q.x, p.z - q.z) < 0.25) continue;
             }
             out.add(p);
@@ -907,7 +909,7 @@ public class RoadDriveManager {
         if (out.isEmpty()) {
             out.add(target);
         } else {
-            Vec3d lastP = out.get(out.size() - 1);
+            Vec3 lastP = out.get(out.size() - 1);
             if (Math.hypot(lastP.x - target.x, lastP.z - target.z) > 0.01) {
                 out.add(target);
             }
@@ -953,13 +955,13 @@ public class RoadDriveManager {
          *  so detours can be tried around ITS failure point too. */
         CheckResult lastTerrainFail;
 
-        Planner(ServerWorld world, int minX, int maxX, int minZ, int maxZ,
-                Vec3d from, UUID selfVehicle) {
+        Planner(ServerLevel world, int minX, int maxX, int minZ, int maxZ,
+                Vec3 from, UUID selfVehicle) {
             this(world, minX, maxX, minZ, maxZ, from, selfVehicle, 384);
         }
 
-        Planner(ServerWorld world, int minX, int maxX, int minZ, int maxZ,
-                Vec3d from, UUID selfVehicle, int boxCap) {
+        Planner(ServerLevel world, int minX, int maxX, int minZ, int maxZ,
+                Vec3 from, UUID selfVehicle, int boxCap) {
             // Same box clamp as the original startDrive: at most
             // boxCap cells per axis (384 normally; escalated replans
             // widen it, session 3). Session 4 fix: the clamp used to
@@ -1014,7 +1016,7 @@ public class RoadDriveManager {
             this.scanMs = (System.nanoTime() - tS0) / 1_000_000;
         }
 
-        PlanResult plan(Vec3d from, Destination dest, Exclusions ex) {
+        PlanResult plan(Vec3 from, Destination dest, Exclusions ex) {
             // One Planner serves many plans (menu previews): per-plan
             // scratch state must not leak between destinations.
             lastTerrainFail = null;
@@ -1039,7 +1041,7 @@ public class RoadDriveManager {
                 List<Long> path = astar(grid, startCell, goalCell);
                 astarMs = (System.nanoTime() - tA0) / 1_000_000;
                 if (path != null && !path.isEmpty()) {
-                    List<Vec3d> wps = pathToWaypoints(path, grid);
+                    List<Vec3> wps = pathToWaypoints(path, grid);
                     int rpc = wps.size();
                     wps.add(dest.target());
                     long tC0 = System.nanoTime();
@@ -1065,7 +1067,7 @@ public class RoadDriveManager {
                     if (startR != null && goalR != null) {
                         List<Long> pathR = astar(gridR, startR, goalR);
                         if (pathR != null && !pathR.isEmpty()) {
-                            List<Vec3d> wpsR = pathToWaypoints(pathR, gridR);
+                            List<Vec3> wpsR = pathToWaypoints(pathR, gridR);
                             int rpcR = wpsR.size();
                             wpsR.add(dest.target());
                             long tC1 = System.nanoTime();
@@ -1081,7 +1083,7 @@ public class RoadDriveManager {
                 }
             }
             // Candidate 2: straight over the terrain.
-            List<Vec3d> direct = new ArrayList<>(List.of(dest.target()));
+            List<Vec3> direct = new ArrayList<>(List.of(dest.target()));
             long tC0 = System.nanoTime();
             CheckResult cr = checkRoute(view, from, direct, dest, discs);
             checkMs += (System.nanoTime() - tC0) / 1_000_000;
@@ -1150,7 +1152,7 @@ public class RoadDriveManager {
          * candidate is the two-leg polyline [midpoint, target],
          * fully validated by the exact checker.
          */
-        private PlanResult tryViaMidpoints(Vec3d from, Destination dest, List<double[]> discs,
+        private PlanResult tryViaMidpoints(Vec3 from, Destination dest, List<double[]> discs,
                                            long scanMs, long astarMs, long checkMs, int cells) {
             double dx = dest.target().x - from.x, dz = dest.target().z - from.z;
             double len = Math.hypot(dx, dz);
@@ -1159,9 +1161,9 @@ public class RoadDriveManager {
             double px = dz / len, pz = -dx / len;
             long tC = checkMs;
             for (double side : new double[]{1.0, -1.0}) {
-                Vec3d mid = new Vec3d(from.x + dx * 0.5 + px * off * side, from.y,
+                Vec3 mid = new Vec3(from.x + dx * 0.5 + px * off * side, from.y,
                         from.z + dz * 0.5 + pz * off * side);
-                List<Vec3d> wps = new ArrayList<>(List.of(mid, dest.target()));
+                List<Vec3> wps = new ArrayList<>(List.of(mid, dest.target()));
                 long tC0 = System.nanoTime();
                 CheckResult cr = checkRoute(view, from, wps, dest, discs);
                 tC += (System.nanoTime() - tC0) / 1_000_000;
@@ -1180,16 +1182,16 @@ public class RoadDriveManager {
          * is precisely what fails when the last metres are blocked
          * from one side.
          */
-        private PlanResult tryParkingApproach(Vec3d from, Destination dest, List<double[]> discs,
+        private PlanResult tryParkingApproach(Vec3 from, Destination dest, List<double[]> discs,
                                               long scanMs, long astarMs, long checkMs, int cells) {
             long tC = checkMs;
-            Vec3d c = dest.target();
+            Vec3 c = dest.target();
             for (int k = 0; k < 8; k++) {
                 double ang = Math.PI / 4.0 * k;
-                Vec3d staging = new Vec3d(c.x + Math.cos(ang) * 3.0, c.y,
+                Vec3 staging = new Vec3(c.x + Math.cos(ang) * 3.0, c.y,
                         c.z + Math.sin(ang) * 3.0);
                 if (Math.hypot(staging.x - from.x, staging.z - from.z) < 1.0) continue;
-                List<Vec3d> wps = new ArrayList<>(List.of(staging, c));
+                List<Vec3> wps = new ArrayList<>(List.of(staging, c));
                 long tC0 = System.nanoTime();
                 CheckResult cr = checkRoute(view, from, wps, dest, discs);
                 tC += (System.nanoTime() - tC0) / 1_000_000;
@@ -1209,7 +1211,7 @@ public class RoadDriveManager {
          * driver turns in place toward it (the tick steers yaw even
          * at standstill), so side and rear escapes are driveable.
          */
-        private PlanResult tryEscape(Vec3d from, Destination dest, CheckResult firstFail,
+        private PlanResult tryEscape(Vec3 from, Destination dest, CheckResult firstFail,
                                      List<double[]> discs, Exclusions ex, long scanMs,
                                      long astarMs, long checkMs, int cells) {
             if (firstFail == null) return null;
@@ -1221,9 +1223,9 @@ public class RoadDriveManager {
             long tC = checkMs;
             for (int k = 0; k < 8; k++) {
                 double ang = Math.PI / 4.0 * k;
-                Vec3d out = new Vec3d(from.x + Math.cos(ang) * 4.0, from.y,
+                Vec3 out = new Vec3(from.x + Math.cos(ang) * 4.0, from.y,
                         from.z + Math.sin(ang) * 4.0);
-                List<Vec3d> wps = new ArrayList<>(List.of(out, dest.target()));
+                List<Vec3> wps = new ArrayList<>(List.of(out, dest.target()));
                 long tC0 = System.nanoTime();
                 CheckResult cr = checkRoute(view, from, wps, dest, discs);
                 tC += (System.nanoTime() - tC0) / 1_000_000;
@@ -1246,14 +1248,14 @@ public class RoadDriveManager {
             if (goalCell != null) {
                 for (int k = 0; k < 8; k++) {
                     double ang = Math.PI / 4.0 * k;
-                    Vec3d out = new Vec3d(from.x + Math.cos(ang) * 4.0, from.y,
+                    Vec3 out = new Vec3(from.x + Math.cos(ang) * 4.0, from.y,
                             from.z + Math.sin(ang) * 4.0);
                     Long startCell = nearestCell(grid, out.x, out.z, 64);
                     if (startCell == null) continue;
                     List<Long> path = astar(grid, startCell, goalCell);
                     if (path == null || path.isEmpty()) continue;
-                    List<Vec3d> roadWps = pathToWaypoints(path, grid);
-                    List<Vec3d> wps = new ArrayList<>();
+                    List<Vec3> roadWps = pathToWaypoints(path, grid);
+                    List<Vec3> wps = new ArrayList<>();
                     wps.add(out);
                     wps.addAll(roadWps);
                     wps.add(dest.target());
@@ -1339,7 +1341,7 @@ public class RoadDriveManager {
          * never unsound: if the exact check rejects it, the candidate
          * simply does not exist.
          */
-        private PlanResult tryTerrainRoute(Vec3d from, Destination dest, List<double[]> discs,
+        private PlanResult tryTerrainRoute(Vec3 from, Destination dest, List<double[]> discs,
                                            long scanMs, long astarMs, long checkMs, int cells) {
             int spanX = maxX - minX, spanZ = maxZ - minZ;
             if (spanX > 768 || spanZ > 768) return null;
@@ -1373,14 +1375,14 @@ public class RoadDriveManager {
             // rightly rejected it (field test, round 2). Following
             // the cell centres keeps the driven line inside the cells
             // the search proved passable.
-            List<Vec3d> wps = new ArrayList<>();
+            List<Vec3> wps = new ArrayList<>();
             for (int k = 1; k < path.size(); k++) {
                 int b = path.get(k);
-                wps.add(new Vec3d(minX + (b % terrNx) * terrCell + terrCell / 2.0, 0,
+                wps.add(new Vec3(minX + (b % terrNx) * terrCell + terrCell / 2.0, 0,
                         minZ + (b / terrNx) * terrCell + terrCell / 2.0));
             }
             if (wps.isEmpty()) {
-                wps.add(new Vec3d(minX + (gi % terrNx) * terrCell + terrCell / 2.0, 0,
+                wps.add(new Vec3(minX + (gi % terrNx) * terrCell + terrCell / 2.0, 0,
                         minZ + (gi / terrNx) * terrCell + terrCell / 2.0));
             }
             wps.add(dest.target());
@@ -1570,7 +1572,7 @@ public class RoadDriveManager {
             return cur;
         }
 
-        private PlanResult tryDetours(Vec3d from, Destination dest, CheckResult fail,
+        private PlanResult tryDetours(Vec3 from, Destination dest, CheckResult fail,
                                       List<double[]> discs, long scanMs, long astarMs,
                                       long checkMs, int cells) {
             double dx = dest.target().x - from.x, dz = dest.target().z - from.z;
@@ -1593,11 +1595,11 @@ public class RoadDriveManager {
             // shortest first.
             for (double off : new double[]{5.0, 9.0, 14.0, 20.0}) {
                 for (double side : new double[]{1.0, -1.0}) {
-                    Vec3d near = new Vec3d(fail.failX() - fx * 3.5 + px * off * side, from.y,
+                    Vec3 near = new Vec3(fail.failX() - fx * 3.5 + px * off * side, from.y,
                             fail.failZ() - fz * 3.5 + pz * off * side);
-                    Vec3d far = new Vec3d(fail.failX() + fx * 3.5 + px * off * side, from.y,
+                    Vec3 far = new Vec3(fail.failX() + fx * 3.5 + px * off * side, from.y,
                             fail.failZ() + fz * 3.5 + pz * off * side);
-                    List<Vec3d> wps = new ArrayList<>(List.of(near, far, dest.target()));
+                    List<Vec3> wps = new ArrayList<>(List.of(near, far, dest.target()));
                     long tC0 = System.nanoTime();
                     CheckResult cr = checkRoute(view, from, wps, dest, discs);
                     tC += (System.nanoTime() - tC0) / 1_000_000;
@@ -1608,9 +1610,9 @@ public class RoadDriveManager {
             }
             for (double off : new double[]{5.0, 9.0, 14.0}) {
                 for (double side : new double[]{1.0, -1.0}) {
-                    Vec3d mid = new Vec3d(fail.failX() + px * off * side, from.y,
+                    Vec3 mid = new Vec3(fail.failX() + px * off * side, from.y,
                             fail.failZ() + pz * off * side);
-                    List<Vec3d> wps = new ArrayList<>(List.of(mid, dest.target()));
+                    List<Vec3> wps = new ArrayList<>(List.of(mid, dest.target()));
                     long tC0 = System.nanoTime();
                     CheckResult cr = checkRoute(view, from, wps, dest, discs);
                     tC += (System.nanoTime() - tC0) / 1_000_000;
@@ -1904,7 +1906,7 @@ public class RoadDriveManager {
      * (left-hand traffic: the vehicle keeps to the left side of the
      * road).
      */
-    private List<Vec3d> pathToWaypoints(List<Long> path, Map<Long, Integer> roads) {
+    private List<Vec3> pathToWaypoints(List<Long> path, Map<Long, Integer> roads) {
         List<double[]> pts = new ArrayList<>();
         for (long key : path) pts.add(new double[]{cellX(key) + 0.5, cellZ(key) + 0.5});
         List<double[]> simplified = new ArrayList<>();
@@ -1948,7 +1950,7 @@ public class RoadDriveManager {
             }
             simplified = cut;
         }
-        List<Vec3d> out = new ArrayList<>();
+        List<Vec3> out = new ArrayList<>();
         for (int i = 0; i < simplified.size(); i++) {
             double[] p = simplified.get(i);
             double[] prev = simplified.get(Math.max(0, i - 1));
@@ -1961,7 +1963,7 @@ public class RoadDriveManager {
                 ox = (fz / len) * 1.05;
                 oz = (-fx / len) * 1.05;
             }
-            out.add(new Vec3d(p[0] + ox, 0, p[1] + oz));
+            out.add(new Vec3(p[0] + ox, 0, p[1] + oz));
         }
         return out;
     }
@@ -2010,7 +2012,7 @@ public class RoadDriveManager {
             if (st == null) return new Ground(-1, 0);
             VoxelShape shape = st.getCollisionShape(view.world, view.pos.set(bx, y, bz));
             if (!shape.isEmpty()) {
-                return new Ground(1, y + shape.getMax(Direction.Axis.Y));
+                return new Ground(1, y + shape.max(Direction.Axis.Y));
             }
             if (!st.getFluidState().isEmpty()) {
                 return new Ground(2, y + 1.0);
@@ -2044,7 +2046,7 @@ public class RoadDriveManager {
      * skipped — that terrain cannot be judged until the vehicle gets
      * there, and the item-15 fallback covers surprises.
      */
-    private CheckResult checkRoute(WorldView view, Vec3d from, List<Vec3d> waypoints,
+    private CheckResult checkRoute(WorldView view, Vec3 from, List<Vec3> waypoints,
                                    Destination dest, List<double[]> discs) {
         Ground g0 = sampleGround(view, from.x, from.z, from.y);
         if (g0.kind() == 2) {
@@ -2067,7 +2069,7 @@ public class RoadDriveManager {
         double lastY = g0.kind() == 1 ? g0.y() : from.y;
         double px = from.x, pz = from.z;
         int gap = 0;
-        for (Vec3d wp : waypoints) {
+        for (Vec3 wp : waypoints) {
             double dx = wp.x - px, dz = wp.z - pz;
             double segLen = Math.hypot(dx, dz);
             int steps = Math.max(1, (int) Math.ceil(segLen / 0.75));
@@ -2156,9 +2158,9 @@ public class RoadDriveManager {
      * no reachable route, the drive is refused with the reason and the
      * vehicle does not move (items 10 + 11).
      */
-    public String startDrive(MinecraftServer server, ServerPlayerEntity driver,
+    public String startDrive(MinecraftServer server, ServerPlayer driver,
                              VehicleState v, Destination dest) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) {
             return "自動運転を開始できません（ワールドが見つかりません）";
         }
@@ -2169,8 +2171,8 @@ public class RoadDriveManager {
         // real terrain.
         int unloaded = countUnloadedCorridor(world, v.position, dest);
         if (unloaded > 0) {
-            driver.sendMessage(Text.literal(
-                    "経路周辺のチャンクを読み込んでいます…（約" + unloaded + " チャンク）"), false);
+            driver.sendSystemMessage(Component.literal(
+                    "経路周辺のチャンクを読み込んでいます…（約" + unloaded + " チャンク）"));
         }
         ensureCorridorLoaded(world, v.position, dest, v.uuid);
         // Session 3 (item 1): progressive search expansion at drive
@@ -2191,8 +2193,8 @@ public class RoadDriveManager {
             }
         }
         double planLen = 0;
-        Vec3d prevPt = v.position;
-        for (Vec3d wp : plan.waypoints()) {
+        Vec3 prevPt = v.position;
+        for (Vec3 wp : plan.waypoints()) {
             planLen += Math.hypot(wp.x - prevPt.x, wp.z - prevPt.z);
             prevPt = wp;
         }
@@ -2215,7 +2217,7 @@ public class RoadDriveManager {
                         dest.label(), fb.dest().label(),
                         String.format("%.1f", fb.distToDest()),
                         (System.nanoTime() - fbT0) / 1_000_000);
-                Drive d = new Drive(v.uuid, driver.getUuid(), fb.dest(),
+                Drive d = new Drive(v.uuid, driver.getUUID(), fb.dest(),
                         sanitizeRoute(fb.plan().waypoints(), fb.dest().target()),
                         fb.plan().roadPointCount());
                 drives.put(v.uuid, d);
@@ -2229,7 +2231,7 @@ public class RoadDriveManager {
             return "自動運転を開始できません: " + dest.label()
                     + " — 到達不能です（" + plan.failReason() + "）";
         }
-        Drive d = new Drive(v.uuid, driver.getUuid(), dest,
+        Drive d = new Drive(v.uuid, driver.getUUID(), dest,
                 sanitizeRoute(plan.waypoints(), dest.target()), plan.roadPointCount());
         drives.put(v.uuid, d);
         return "自動運転を開始しました: " + dest.label()
@@ -2253,7 +2255,7 @@ public class RoadDriveManager {
      * progress either. When nothing else is available the drive is
      * refused with the original reason instead.
      */
-    private static boolean acceptableFallback(Vec3d from, Destination dest, Vec3d standIn,
+    private static boolean acceptableFallback(Vec3 from, Destination dest, Vec3 standIn,
                                               boolean standInParking) {
         double dStart = Math.hypot(standIn.x - from.x, standIn.z - from.z);
         if (dStart < 10.0) return false;
@@ -2284,10 +2286,10 @@ public class RoadDriveManager {
      * against one shared Planner (one road scan) with a hard attempt
      * cap. Returns null when nothing nearby is reachable either.
      */
-    private Fallback findFallback(ServerWorld world, VehicleState v, Destination dest,
+    private Fallback findFallback(ServerLevel world, VehicleState v, Destination dest,
                                   Exclusions baseEx) {
-        Vec3d from = v.position;
-        Vec3d t = dest.target();
+        Vec3 from = v.position;
+        Vec3 t = dest.target();
         int m = planMargin(from, t);
         Planner planner = new Planner(world,
                 (int) Math.floor(Math.min(from.x, t.x)) - m,
@@ -2308,18 +2310,18 @@ public class RoadDriveManager {
                     int yBot = Math.max(top - 24, Math.min(cy - 10, top - 1));
                     for (int y = startY; y >= yBot; y--) {
                         BlockState st = view.state(x, y, z);
-                        if (st != null && st.isOf(UtBlocks.PARKING_BLOCK)) {
+                        if (st != null && st.is(UtBlocks.PARKING_BLOCK)) {
                             if (x + 0.5 != t.x || z + 0.5 != t.z) {
                                 near.add(new Destination(
                                         String.format("駐車ブロック (%d, %d, %d)", x, y, z),
-                                        new Vec3d(x + 0.5, y + 1.0, z + 0.5), true, true));
+                                        new Vec3(x + 0.5, y + 1.0, z + 0.5), true, true));
                             }
                             break; // one parking block per column
                         }
                     }
                 }
             }
-            near.sort(Comparator.comparingDouble(d -> d.target().squaredDistanceTo(t)));
+            near.sort(Comparator.comparingDouble(d -> d.target().distanceToSqr(t)));
             for (int i = 0; i < Math.min(4, near.size()); i++) candidates.add(near.get(i));
         }
         // Solid-ground points on expanding rings around the target.
@@ -2337,10 +2339,10 @@ public class RoadDriveManager {
                 Ground g = sampleGround(planner.view, px, pz, top);
                 if (g.kind() != 1) continue; // solid ground only, never water or void
                 ring.add(new Destination(dest.label() + "（付近）",
-                        new Vec3d(px, g.y(), pz), false, false));
+                        new Vec3(px, g.y(), pz), false, false));
             }
         }
-        ring.sort(Comparator.comparingDouble(d -> d.target().squaredDistanceTo(t)));
+        ring.sort(Comparator.comparingDouble(d -> d.target().distanceToSqr(t)));
         candidates.addAll(ring);
         int attempts = 0;
         boolean guardSkipped = false;
@@ -2379,7 +2381,7 @@ public class RoadDriveManager {
                     Ground g = sampleGround(planner.view, bx, bz, top);
                     if (g.kind() == 1) {
                         Destination c = new Destination(dest.label() + "（付近）",
-                                new Vec3d(bx, g.y(), bz), false, false);
+                                new Vec3(bx, g.y(), bz), false, false);
                         // Fix3 guard: this candidate sits 3 m before
                         // the failure point — when the failure is right
                         // in front of the vehicle (it cannot even get
@@ -2411,7 +2413,7 @@ public class RoadDriveManager {
      * of ending the drive where it stands.
      */
     private boolean retargetFallback(MinecraftServer server, Drive d, VehicleState v) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
         // The fallback search plans around the destination too —
         // keep its corridor loaded (session 3 item 3).
@@ -2448,9 +2450,9 @@ public class RoadDriveManager {
      */
     private boolean tryTeleportHop(MinecraftServer server, Drive d, VehicleState v) {
         if (!TpModeSettings.isEnabled(d.driverUuid)) return false;
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
-        Vec3d landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
+        Vec3 landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
         if (landing == null) return false;
         if (!TeleportRescue.applyDriveTeleport(server, v, landing)) return false;
         PlanResult plan = planRouteInternal(world, v.position, d.dest, v.uuid,
@@ -2477,7 +2479,7 @@ public class RoadDriveManager {
      * spot in front of the vehicle and replan around it.
      */
     private boolean tryReplan(MinecraftServer server, Drive d, VehicleState v, VehicleDefinition def) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return false;
         double[] fwd = forwardOf(v.yaw);
         double dist = def != null ? def.length() / 2.0 + 1.5 : 3.0;
@@ -2557,14 +2559,14 @@ public class RoadDriveManager {
     // ------------------------------------------------------------------
 
     /** Point `look` metres ahead of the vehicle along the remaining path. */
-    private Vec3d lookaheadPoint(Drive d, Vec3d pos, double look) {
+    private Vec3 lookaheadPoint(Drive d, Vec3 pos, double look) {
         double remaining = look;
-        Vec3d p = pos;
+        Vec3 p = pos;
         double travelled = 0;
         double prevDx = 0, prevDz = 0;
         boolean havePrev = false;
         for (int i = d.wpIndex; i < d.waypoints.size(); i++) {
-            Vec3d wp = d.waypoints.get(i);
+            Vec3 wp = d.waypoints.get(i);
             double dx = wp.x - p.x, dz = wp.z - p.z;
             double seg = Math.hypot(dx, dz);
             if (seg > 0.01) {
@@ -2593,7 +2595,7 @@ public class RoadDriveManager {
                 p = wp;
             } else {
                 double t = seg > 0 ? remaining / seg : 0;
-                return new Vec3d(p.x + dx * t, wp.y, p.z + dz * t);
+                return new Vec3(p.x + dx * t, wp.y, p.z + dz * t);
             }
         }
         return d.waypoints.get(d.waypoints.size() - 1);
@@ -2612,10 +2614,10 @@ public class RoadDriveManager {
         double limit = def.maxSpeed();
         double spacing = Math.max(4.0, Math.min(18.0, Math.abs(v.speed) * 0.6 + 3.0));
         for (double base : new double[]{0.0, spacing}) {
-            Vec3d p0 = base == 0.0 ? v.position : lookaheadPoint(d, v.position, base);
-            Vec3d p1 = lookaheadPoint(d, v.position, base + spacing);
-            Vec3d p2 = lookaheadPoint(d, v.position, base + spacing * 2.0);
-            Vec3d end = d.waypoints.get(d.waypoints.size() - 1);
+            Vec3 p0 = base == 0.0 ? v.position : lookaheadPoint(d, v.position, base);
+            Vec3 p1 = lookaheadPoint(d, v.position, base + spacing);
+            Vec3 p2 = lookaheadPoint(d, v.position, base + spacing * 2.0);
+            Vec3 end = d.waypoints.get(d.waypoints.size() - 1);
             if (p1.distanceTo(p2) < 0.05 && p1.distanceTo(end) > 0.05) {
                 // Session 4 fix: the lookahead CLAMPS at a sharp
                 // corner (fix3), so both far samples land on the
@@ -2640,7 +2642,7 @@ public class RoadDriveManager {
     }
 
     /** Circumradius of the triangle through three path points (MAX_VALUE when ~straight). */
-    private static double turnRadius(Vec3d a, Vec3d b, Vec3d c) {
+    private static double turnRadius(Vec3 a, Vec3 b, Vec3 c) {
         double ab = Math.hypot(b.x - a.x, b.z - a.z);
         double bc = Math.hypot(c.x - b.x, c.z - b.z);
         double ca = Math.hypot(a.x - c.x, a.z - c.z);
@@ -2764,7 +2766,7 @@ public class RoadDriveManager {
                 continue;
             }
 
-            Vec3d wp = d.waypoints.get(d.wpIndex);
+            Vec3 wp = d.waypoints.get(d.wpIndex);
             boolean last = d.wpIndex == d.waypoints.size() - 1;
             double dx = wp.x - v.position.x;
             double dz = wp.z - v.position.z;
@@ -2790,8 +2792,8 @@ public class RoadDriveManager {
                 // the vehicle blew through the 0.45 m parking radius
                 // (crossing it between two ticks at speed) and
                 // overshot the destination, sometimes repeatedly.
-                Vec3d a = d.waypoints.get(i);
-                Vec3d b = d.waypoints.get(i + 1);
+                Vec3 a = d.waypoints.get(i);
+                Vec3 b = d.waypoints.get(i + 1);
                 remaining += Math.hypot(b.x - a.x, b.z - a.z);
             }
             // Parking arrival radius is tight (0.45 m) so the vehicle
@@ -2843,7 +2845,7 @@ public class RoadDriveManager {
             // lookahead cuts corners smoothly and the proportional ease
             // settles the heading without overshoot.
             double look = Math.max(3.5, Math.min(24.0, Math.abs(v.speed) * 0.85 + 2.5));
-            Vec3d aim = lookaheadPoint(d, v.position, look);
+            Vec3 aim = lookaheadPoint(d, v.position, look);
             double desiredYaw = Math.toDegrees(
                     Math.atan2(-(aim.x - v.position.x), aim.z - v.position.z));
             double err = wrapDegrees(desiredYaw - v.yaw);
@@ -2889,6 +2891,7 @@ public class RoadDriveManager {
                 targetSpeed = Math.min(targetSpeed,
                         Math.max(approach, remaining < 2.0 ? 1.2 : 0.0));
                 if (vehicleAheadClose(v)) targetSpeed = Math.min(targetSpeed, 5.0);
+                targetSpeed = Math.min(targetSpeed, dev.ut.infra.Roadside.INSTANCE.limit(v, def));
                 if (Math.abs(err) > 25.0) {
                     targetSpeed = Math.min(targetSpeed, Math.max(3.0, def.maxSpeed() * 0.22));
                 }
@@ -2902,7 +2905,11 @@ public class RoadDriveManager {
                 double dv = targetSpeed - v.speed;
                 double ff = Math.pow(Math.max(0.0,
                         Math.min(1.0, targetSpeed / def.maxSpeed())), 2.0);
-                if (dv > 0.05) {
+                if (targetSpeed < 0.05) {
+                    // At a red light or a closed crossing: stand, do not roll on.
+                    v.throttle = 0.0;
+                    v.brake = 1.0;
+                } else if (dv > 0.05) {
                     v.throttle = Math.max(0.0, Math.min(1.0, ff + dv * 0.12));
                     v.brake = 0.0;
                 } else if (dv < -0.5) {

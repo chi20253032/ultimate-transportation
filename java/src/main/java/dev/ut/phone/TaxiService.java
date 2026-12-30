@@ -3,15 +3,14 @@ package dev.ut.phone;
 import dev.ut.road.RoadDriveManager;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
-import net.minecraft.block.BlockState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.Heightmap;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -110,7 +109,7 @@ public class TaxiService {
          * when dispatch created it): the return trip's fallback
          * target when no parking block can be reached.
          */
-        Vec3d homePos;
+        Vec3 homePos;
         /** True once the return drive has actually been started. */
         boolean returnStarted;
         /** True once the return has fallen back to the home spot. */
@@ -120,13 +119,13 @@ public class TaxiService {
         /** When the return phase began (safety timeout). */
         long returnSinceMs;
         /** Current pickup target (updated when re-dispatched). */
-        Vec3d pickupTarget;
+        Vec3 pickupTarget;
         /** Last pickup (re)dispatch time, for the cooldown. */
         long lastDispatchMs;
         /** How many times the pickup was re-targeted to a moved caller. */
         int retargets;
         /** Watchdog: where the taxi last demonstrably made progress. */
-        Vec3d progressPos;
+        Vec3 progressPos;
         /** Watchdog: when it last made progress. */
         long progressSinceMs;
         /** Watchdog re-dispatches used for this pickup. */
@@ -156,8 +155,8 @@ public class TaxiService {
      * Dispatch a taxi to the player. Returns the user-facing result
      * message (also recorded in the player's phone notifications).
      */
-    public String callTaxi(MinecraftServer server, ServerPlayerEntity player) {
-        UUID me = player.getUuid();
+    public String callTaxi(MinecraftServer server, ServerPlayer player) {
+        UUID me = player.getUUID();
         Session existing = byCaller.get(me);
         if (existing != null) {
             return switch (existing.phase) {
@@ -167,27 +166,27 @@ public class TaxiService {
                 case RETURNING -> "タクシーは帰還中です。待機状態に戻るまでお待ちください。";
             };
         }
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return "タクシーを呼べません（ワールドが見つかりません）";
-        if (player.getEntityWorld() != world) {
+        if (player.level() != world) {
             // Taxis drive in the overworld; dispatching to the same
             // coordinates in another dimension would send the taxi
             // to a place the caller is not.
             return "タクシーはオーバーワールドでのみ呼べます。";
         }
 
-        VehicleState taxi = nearestFreeTaxi(player.getEntityPos());
+        VehicleState taxi = nearestFreeTaxi(player.position());
         boolean spawnedHere = false;
         if (taxi == null) {
             if (countTaxis() >= MAX_TAXIS) {
                 return "現在対応できるタクシーがありません（すべて使用中です）。";
             }
-            Vec3d spot = findSpawnSpot(world, player.getEntityPos());
+            Vec3 spot = findSpawnSpot(world, player.position());
             if (spot == null) {
                 return "タクシーを呼べません（近くにタクシーを配置できる場所がありません）。";
             }
             double yaw = Math.toDegrees(Math.atan2(
-                    -(player.getEntityPos().x - spot.x), player.getEntityPos().z - spot.z));
+                    -(player.position().x - spot.x), player.position().z - spot.z));
             taxi = VehicleManager.INSTANCE.spawn(TAXI_DEF, spot, (float) yaw);
             if (taxi == null) return "タクシーを呼べません（車両定義が見つかりません）。";
             VehicleManager.INSTANCE.broadcastAll();
@@ -207,9 +206,9 @@ public class TaxiService {
         byCaller.put(me, session);
         byTaxi.put(taxi.uuid, session);
         String lastResult = tryDispatchPickup(server, session, taxi,
-                player.getEntityPos());
+                player.position());
         if (lastResult == null) {
-            double dist = taxi.position.distanceTo(player.getEntityPos());
+            double dist = taxi.position.distanceTo(player.position());
             String msg = (spawnedHere
                     ? "タクシーを手配しました。あなたの場所へ向かっています。"
                     : "タクシーがあなたの場所へ向かっています。")
@@ -238,15 +237,15 @@ public class TaxiService {
      * cancelled any previous remote drive for this taxi.
      */
     private String tryDispatchPickup(MinecraftServer server, Session s,
-                                     VehicleState taxi, Vec3d around) {
-        List<Vec3d> targets = new ArrayList<>();
+                                     VehicleState taxi, Vec3 around) {
+        List<Vec3> targets = new ArrayList<>();
         targets.add(around);
         targets.add(around.add(4, 0, 0));
         targets.add(around.add(-4, 0, 0));
         targets.add(around.add(0, 0, 4));
         targets.add(around.add(0, 0, -4));
         String lastResult = "";
-        for (Vec3d target : targets) {
+        for (Vec3 target : targets) {
             RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
                     "タクシー呼び出し地点", target, false, false);
             final UUID taxiUuid = taxi.uuid;
@@ -284,13 +283,13 @@ public class TaxiService {
                 && sinceLastDispatchMs >= RETARGET_COOLDOWN_MS;
     }
 
-    static double horizontalDist(Vec3d a, Vec3d b) {
+    static double horizontalDist(Vec3 a, Vec3 b) {
         return Math.hypot(a.x - b.x, a.z - b.z);
     }
 
     /** Cancel this player's pending pickup (en route or waiting). */
-    public String cancelTaxi(MinecraftServer server, ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+    public String cancelTaxi(MinecraftServer server, ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         if (s == null) return "呼び出し中のタクシーはありません。";
         if (s.phase == Phase.IN_SERVICE) return "乗車中はキャンセルできません（降車してください）。";
         RemoteDriveManager.INSTANCE.cancel(s.taxiUuid, true);
@@ -298,7 +297,7 @@ public class TaxiService {
         if (taxi != null) taxi.doorsOpen = false;
         removeSession(s);
         String msg = "タクシーの呼び出しをキャンセルしました。";
-        NotifyLog.push(player.getUuid(), msg);
+        NotifyLog.push(player.getUUID(), msg);
         return msg;
     }
 
@@ -310,7 +309,7 @@ public class TaxiService {
         // re-target) must not disturb a later phase.
         if (s.phase != Phase.TO_PICKUP) return;
         VehicleState taxi = VehicleManager.INSTANCE.get(taxiUuid);
-        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
+        ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
         if (taxi != null && taxi.riders.containsKey(s.callerUuid)) {
             // The caller boarded while the taxi was still
             // approaching (the remote drive ends on any boarding).
@@ -328,7 +327,7 @@ public class TaxiService {
                 s.strangerNotified = true;
                 String msg = "別のプレイヤーがタクシーに乗車したため、空き次第あなたの場所へ向かいます。";
                 NotifyLog.push(s.callerUuid, msg);
-                if (caller != null) caller.sendMessage(Text.literal(msg), false);
+                if (caller != null) caller.sendSystemMessage(Component.literal(msg));
             }
             s.progressSinceMs = System.currentTimeMillis();
             return;
@@ -340,20 +339,20 @@ public class TaxiService {
                 taxi.doorsOpen = true;
                 // The ride's destination candidates are anchored on
                 // where the ride starts: the pickup point.
-                ServerWorld world = server.getOverworld();
+                ServerLevel world = server.overworld();
                 if (world != null) {
                     s.destinations = computeTaxiDestinations(world, taxi);
                 }
             }
             String msg = "タクシーが到着しました。乗車してください（鍵は不要です）。";
             NotifyLog.push(s.callerUuid, msg);
-            if (caller != null) caller.sendMessage(Text.literal(msg), false);
+            if (caller != null) caller.sendSystemMessage(Component.literal(msg));
         } else {
             removeSession(s);
             if (taxi != null) taxi.doorsOpen = false;
             String msg = "タクシーが到着できませんでした: " + message;
             NotifyLog.push(s.callerUuid, msg);
-            if (caller != null) caller.sendMessage(Text.literal(msg), false);
+            if (caller != null) caller.sendSystemMessage(Component.literal(msg));
         }
     }
 
@@ -369,7 +368,7 @@ public class TaxiService {
             s.rideDriving = true;
             return;
         }
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world != null) {
             s.destinations = computeTaxiDestinations(world, taxi);
         }
@@ -378,9 +377,9 @@ public class TaxiService {
                         + s.chosen.label() + "）。"
                 : "乗車を確認しました。スマホで行き先を選んで、Hキー長押しで発進してください。";
         NotifyLog.push(s.callerUuid, msg);
-        ServerPlayerEntity caller =
-                server.getPlayerManager().getPlayer(s.callerUuid);
-        if (caller != null) caller.sendMessage(Text.literal(msg), false);
+        ServerPlayer caller =
+                server.getPlayerList().getPlayer(s.callerUuid);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -430,7 +429,7 @@ public class TaxiService {
                         s.rideDriving = false;
                         s.chosen = null;
                         taxi.doorsOpen = true;
-                        ServerWorld world = server.getOverworld();
+                        ServerLevel world = server.overworld();
                         if (world != null) {
                             s.destinations = computeTaxiDestinations(world, taxi);
                         }
@@ -447,7 +446,7 @@ public class TaxiService {
                         s.returnStarted = false;
                         s.chosen = null;
                         taxi.doorsOpen = false;
-                        ServerWorld world = server.getOverworld();
+                        ServerLevel world = server.overworld();
                         if (world != null) {
                             s.destinations = computeTaxiDestinations(world, taxi);
                         }
@@ -492,22 +491,22 @@ public class TaxiService {
             s.progressPos = taxi.position;
             s.progressSinceMs = now;
         }
-        ServerPlayerEntity caller =
-                server.getPlayerManager().getPlayer(s.callerUuid);
+        ServerPlayer caller =
+                server.getPlayerList().getPlayer(s.callerUuid);
         boolean callerHere = caller != null
-                && caller.getEntityWorld() == server.getOverworld();
-        Vec3d target = callerHere ? caller.getEntityPos() : s.pickupTarget;
+                && caller.level() == server.overworld();
+        Vec3 target = callerHere ? caller.position() : s.pickupTarget;
         boolean driveActive = RemoteDriveManager.INSTANCE.isActive(taxi.uuid)
                 || RoadDriveManager.INSTANCE.isDriving(taxi.uuid);
 
         // Caller moved: re-dispatch to where they actually are.
         if (callerHere && driveActive && s.pickupTarget != null
-                && shouldRetarget(horizontalDist(caller.getEntityPos(), s.pickupTarget),
-                        horizontalDist(taxi.position, caller.getEntityPos()),
+                && shouldRetarget(horizontalDist(caller.position(), s.pickupTarget),
+                        horizontalDist(taxi.position, caller.position()),
                         now - s.lastDispatchMs)) {
-            Vec3d oldTarget = s.pickupTarget;
+            Vec3 oldTarget = s.pickupTarget;
             RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
-            if (tryDispatchPickup(server, s, taxi, caller.getEntityPos()) == null) {
+            if (tryDispatchPickup(server, s, taxi, caller.position()) == null) {
                 s.retargets++;
                 s.progressPos = taxi.position;
                 s.progressSinceMs = now;
@@ -555,13 +554,13 @@ public class TaxiService {
         if (!taxi.riders.isEmpty()) return false;
         if (now - s.phaseSinceMs < 10_000
                 || now - s.lastDispatchMs < RETARGET_COOLDOWN_MS) return false;
-        ServerPlayerEntity caller =
-                server.getPlayerManager().getPlayer(s.callerUuid);
+        ServerPlayer caller =
+                server.getPlayerList().getPlayer(s.callerUuid);
         if (caller == null
-                || caller.getEntityWorld() != server.getOverworld()) return false;
-        if (horizontalDist(taxi.position, caller.getEntityPos())
+                || caller.level() != server.overworld()) return false;
+        if (horizontalDist(taxi.position, caller.position())
                 <= WAITING_FOLLOW_DIST_M) return false;
-        if (tryDispatchPickup(server, s, taxi, caller.getEntityPos()) != null) {
+        if (tryDispatchPickup(server, s, taxi, caller.position()) != null) {
             s.lastDispatchMs = now; // unreachable: retry after cooldown
             return false;
         }
@@ -570,7 +569,7 @@ public class TaxiService {
         s.progressSinceMs = now;
         String msg = "呼び出し地点が変わったため、タクシーはあなたの現在地へ移動します。";
         NotifyLog.push(s.callerUuid, msg);
-        caller.sendMessage(Text.literal(msg), false);
+        caller.sendSystemMessage(Component.literal(msg));
         return true;
     }
 
@@ -595,8 +594,8 @@ public class TaxiService {
         s.rideDriving = false;
         s.chosen = null;
         NotifyLog.push(s.callerUuid, message);
-        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
-        if (caller != null) caller.sendMessage(Text.literal(message), false);
+        ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
+        if (caller != null) caller.sendSystemMessage(Component.literal(message));
     }
 
     /**
@@ -607,7 +606,7 @@ public class TaxiService {
      * without moving.
      */
     private void startReturn(MinecraftServer server, Session s, VehicleState taxi) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) {
             releaseInPlace(server, s, taxi,
                     "タクシーは帰還できず、この場所で待機します。");
@@ -694,8 +693,8 @@ public class TaxiService {
         removeSession(s);
         taxi.doorsOpen = false;
         NotifyLog.push(s.callerUuid, msg);
-        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
-        if (caller != null) caller.sendMessage(Text.literal(msg), false);
+        ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     /** Give up returning: end the session, the taxi waits where it is. */
@@ -704,8 +703,8 @@ public class TaxiService {
         removeSession(s);
         if (taxi != null) taxi.doorsOpen = false;
         NotifyLog.push(s.callerUuid, msg);
-        ServerPlayerEntity caller = server.getPlayerManager().getPlayer(s.callerUuid);
-        if (caller != null) caller.sendMessage(Text.literal(msg), false);
+        ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -729,7 +728,7 @@ public class TaxiService {
      *    by distance, the rest keeps the shared order.
      */
     private List<RoadDriveManager.Destination> computeTaxiDestinations(
-            ServerWorld world, VehicleState taxi) {
+            ServerLevel world, VehicleState taxi) {
         List<RoadDriveManager.Destination> base =
                 RoadDriveManager.INSTANCE.computeDestinations(world, taxi);
         List<RoadDriveManager.Destination> parking = new ArrayList<>();
@@ -748,22 +747,22 @@ public class TaxiService {
         // Supplementary parking scan over loaded chunks only.
         int cx = (int) Math.floor(taxi.position.x);
         int cz = (int) Math.floor(taxi.position.z);
-        BlockPos.Mutable m = new BlockPos.Mutable();
+        BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
         for (int x = cx - PARKING_SCAN_RADIUS; x <= cx + PARKING_SCAN_RADIUS; x++) {
             for (int z = cz - PARKING_SCAN_RADIUS; z <= cz + PARKING_SCAN_RADIUS; z++) {
                 if (seenColumns.contains(packColumn(x, z))) continue;
                 if (world.getChunk(x >> 4, z >> 4,
-                        net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) {
+                        net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
                     continue;
                 }
-                int top = world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+                int top = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
                 for (int y = top - 1; y >= top - 4 && y >= 1; y--) {
                     m.set(x, y, z);
-                    if (world.getBlockState(m).isOf(dev.ut.block.UtBlocks.PARKING_BLOCK)) {
+                    if (world.getBlockState(m).is(dev.ut.block.UtBlocks.PARKING_BLOCK)) {
                         seenColumns.add(packColumn(x, z));
                         parking.add(new RoadDriveManager.Destination(
                                 String.format("駐車ブロック (%d, %d, %d)", x, y, z),
-                                new Vec3d(x + 0.5, y + 1.0, z + 0.5), true, true));
+                                new Vec3(x + 0.5, y + 1.0, z + 0.5), true, true));
                         break;
                     }
                 }
@@ -790,7 +789,7 @@ public class TaxiService {
             }
         }
         labelled.sort(java.util.Comparator.comparingDouble(
-                d -> d.target().squaredDistanceTo(taxi.position)));
+                d -> d.target().distanceToSqr(taxi.position)));
         List<RoadDriveManager.Destination> out = new ArrayList<>(labelled);
         out.addAll(others);
         return out;
@@ -807,7 +806,7 @@ public class TaxiService {
      * since the session-3 merge; a legacy charger within ±2 / ±1 also
      * marks the spot, exactly as before the merge.
      */
-    private static boolean chargerNearParking(ServerWorld world, BlockPos parkingPos) {
+    private static boolean chargerNearParking(ServerLevel world, BlockPos parkingPos) {
         return dev.ut.block.UtBlocks.isChargingSpot(world, parkingPos);
     }
 
@@ -816,12 +815,12 @@ public class TaxiService {
     // ------------------------------------------------------------------
 
     /** One-line taxi status for the phone screen, from this player's view. */
-    public String statusFor(ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+    public String statusFor(ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         if (s != null) {
             VehicleState taxi = VehicleManager.INSTANCE.get(s.taxiUuid);
             double dist = taxi != null
-                    ? taxi.position.distanceTo(player.getEntityPos()) : -1;
+                    ? taxi.position.distanceTo(player.position()) : -1;
             return switch (s.phase) {
                 case TO_PICKUP -> dist >= 0
                         ? String.format("タクシーが向かっています（距離 約%.0fm、到着まで約%d秒）",
@@ -865,12 +864,12 @@ public class TaxiService {
      * ride's surroundings yet and the list stays empty).
      */
     public List<RoadDriveManager.Destination> destinationsFor(
-            MinecraftServer server, ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+            MinecraftServer server, ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         if (s == null) return List.of();
         if (s.destinations == null && s.phase != Phase.TO_PICKUP) {
             VehicleState taxi = VehicleManager.INSTANCE.get(s.taxiUuid);
-            ServerWorld world = server.getOverworld();
+            ServerLevel world = server.overworld();
             if (taxi != null && world != null) {
                 s.destinations = computeTaxiDestinations(world, taxi);
             }
@@ -879,25 +878,25 @@ public class TaxiService {
     }
 
     /** The destination this player has chosen for the ride, or null. */
-    public RoadDriveManager.Destination chosenFor(ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+    public RoadDriveManager.Destination chosenFor(ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         return s != null ? s.chosen : null;
     }
 
     /** Recompute the candidate list from the taxi's current position. */
-    public void refreshDestinations(MinecraftServer server, ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+    public void refreshDestinations(MinecraftServer server, ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         if (s == null || s.phase == Phase.TO_PICKUP) return;
         VehicleState taxi = VehicleManager.INSTANCE.get(s.taxiUuid);
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (taxi != null && world != null) {
             s.destinations = computeTaxiDestinations(world, taxi);
         }
     }
 
     /** Pick destination {@code index} from the session list. */
-    public String chooseDestination(ServerPlayerEntity player, int index) {
-        Session s = byCaller.get(player.getUuid());
+    public String chooseDestination(ServerPlayer player, int index) {
+        Session s = byCaller.get(player.getUUID());
         if (s == null) return "タクシーの呼び出しがありません。先にタクシーを呼んでください。";
         if (s.phase == Phase.RETURNING) return "タクシーは帰還中です。";
         if (s.destinations == null || index < 0 || index >= s.destinations.size()) {
@@ -918,9 +917,9 @@ public class TaxiService {
      * full route up front and refuses with its reason), never here.
      */
     public String setCoordinateDestination(MinecraftServer server,
-                                           ServerPlayerEntity player,
+                                           ServerPlayer player,
                                            String xStr, String zStr) {
-        Session s = byCaller.get(player.getUuid());
+        Session s = byCaller.get(player.getUUID());
         if (s == null) return "タクシーの呼び出しがありません。先にタクシーを呼んでください。";
         // TO_PICKUP is allowed: pre-choosing the destination while
         // the taxi approaches makes board -> H-key depart immediate.
@@ -939,16 +938,16 @@ public class TaxiService {
         if (Math.abs(x) > 29_999_900 || Math.abs(z) > 29_999_900) {
             return "座標が遠すぎます。";
         }
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return "行き先を設定できません（ワールドが見つかりません）。";
         if (world.getChunk(x >> 4, z >> 4,
-                net.minecraft.world.chunk.ChunkStatus.FULL, false) == null) {
+                net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) {
             return "その座標付近はまだ読み込まれていません。近づいてから設定してください。";
         }
-        int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+        int topY = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
         s.chosen = new RoadDriveManager.Destination(
                 String.format("座標 (%d, %d)", x, z),
-                new Vec3d(x + 0.5, topY, z + 0.5), false, false);
+                new Vec3(x + 0.5, topY, z + 0.5), false, false);
         return "行き先を設定しました: " + s.chosen.label();
     }
 
@@ -959,12 +958,12 @@ public class TaxiService {
      * driver must sit in seat 0), and a chosen destination. Without
      * a destination the taxi does not move.
      */
-    public String startRide(MinecraftServer server, ServerPlayerEntity player) {
-        Session s = byCaller.get(player.getUuid());
+    public String startRide(MinecraftServer server, ServerPlayer player) {
+        Session s = byCaller.get(player.getUUID());
         if (s == null) return "タクシーを呼んでいません。スマホでタクシーを呼んでください。";
         VehicleState taxi = VehicleManager.INSTANCE.get(s.taxiUuid);
         if (taxi == null) return "タクシーが見つかりません。";
-        Integer seat = taxi.riders.get(player.getUuid());
+        Integer seat = taxi.riders.get(player.getUUID());
         if (seat == null) return "タクシーに乗車してください。";
         if (seat != 0) return "発進するには先頭の座席（運転席側）に座ってください。";
         if (RoadDriveManager.INSTANCE.isDriving(taxi.uuid)) return "すでに走行中です。";
@@ -998,12 +997,12 @@ public class TaxiService {
         return !byTaxi.containsKey(v.uuid);
     }
 
-    private VehicleState nearestFreeTaxi(Vec3d to) {
+    private VehicleState nearestFreeTaxi(Vec3 to) {
         VehicleState best = null;
         double bestDist = Double.MAX_VALUE;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
             if (!isFreeTaxi(v)) continue;
-            double d = v.position.squaredDistanceTo(to);
+            double d = v.position.distanceToSqr(to);
             if (d < bestDist) {
                 bestDist = d;
                 best = v;
@@ -1025,7 +1024,7 @@ public class TaxiService {
      * taxi: solid dry ground at a similar height, not on top of another
      * vehicle. Rings of increasing radius are tried.
      */
-    private Vec3d findSpawnSpot(ServerWorld world, Vec3d around) {
+    private Vec3 findSpawnSpot(ServerLevel world, Vec3 around) {
         int px = (int) Math.floor(around.x);
         int pz = (int) Math.floor(around.z);
         for (int r : new int[]{6, 10, 14, 20}) {
@@ -1033,17 +1032,17 @@ public class TaxiService {
                 double a = Math.PI / 4.0 * i;
                 int x = px + (int) Math.round(Math.cos(a) * r);
                 int z = pz + (int) Math.round(Math.sin(a) * r);
-                int topY = world.getTopY(Heightmap.Type.MOTION_BLOCKING, x, z);
+                int topY = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
                 if (Math.abs(topY - around.y) > 6.0) continue;
                 BlockPos groundPos = new BlockPos(x, topY - 1, z);
                 BlockState ground = world.getBlockState(groundPos);
                 if (!ground.getFluidState().isEmpty()) continue; // water / lava surface
                 BlockState above = world.getBlockState(new BlockPos(x, topY, z));
                 if (!above.getFluidState().isEmpty()) continue;
-                Vec3d spot = new Vec3d(x + 0.5, topY, z + 0.5);
+                Vec3 spot = new Vec3(x + 0.5, topY, z + 0.5);
                 boolean clear = true;
                 for (VehicleState other : VehicleManager.INSTANCE.all()) {
-                    if (other.position.squaredDistanceTo(spot) < 12.25) {
+                    if (other.position.distanceToSqr(spot) < 12.25) {
                         clear = false;
                         break;
                     }

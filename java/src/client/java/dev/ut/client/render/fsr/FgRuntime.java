@@ -1,22 +1,19 @@
 package dev.ut.client.render.fsr;
 
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.pipeline.TextureTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.ut.client.render.GfxSettings;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.Framebuffer;
-import net.minecraft.client.render.Camera;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengl.GL13;
-import org.lwjgl.opengl.GL20;
-import org.lwjgl.opengl.GL30;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.nio.FloatBuffer;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * UT frame generation (UTフレーム生成) — this mod's own frame
@@ -65,31 +62,17 @@ public final class FgRuntime {
     private static long generatedFrames = 0;
 
     // ---- history (captured real frame) ----
-    private static int histColorTex = 0;
-    private static int histDepthTex = 0;
-    private static int histColorW = 0;
-    private static int histColorH = 0;
-    private static int histDepthW = 0;
-    private static int histDepthH = 0;
-    private static int depthFbo = 0;
-    private static int blitSrcFbo = 0;
-    private static int blitDstFbo = 0;
-    private static int warpTargetFbo = 0;
+    private static TextureTarget histColor;
+    private static TextureTarget histDepth;
 
     private static boolean captureValid = false;
     private static int depthStamp = -1;
     private static int captureFrameStamp = -1;
     private static Matrix4f capVpInv;
     private static Matrix4f capProj;
-    private static Vec3d capCamPos;
+    private static Vec3 capCamPos;
     private static Quaternionf capQuat;
-    private static ClientWorld captureWorld;
-
-    private static int progWarp = 0;
-    private static int progDepthCopy = 0;
-    private static boolean programsTried = false;
-
-    private static final FloatBuffer matBuf = BufferUtils.createFloatBuffer(16);
+    private static ClientLevel captureWorld;
 
     private FgRuntime() {
     }
@@ -117,45 +100,22 @@ public final class FgRuntime {
      * depth (the hand pass inside renderWorld clears the main depth
      * right after this, so the depth must be taken here).
      */
-    public static void onWorldRendered(Matrix4f viewMatrix, Matrix4f projectionMatrix,
-                                       Camera camera) {
+    public static void onWorldRendered(CameraRenderState camera) {
         if (sessionDisabled || !GfxSettings.fgEnabled()) return;
         try {
-            MinecraftClient client = MinecraftClient.getInstance();
-            if (client == null || client.world == null || camera == null) return;
-            Framebuffer worldFb = client.getFramebuffer();
-            if (worldFb == null || worldFb.getDepthAttachment() == null) return;
-            int depthTex = GlSupport.glTextureId(worldFb.getDepthAttachment());
-            if (depthTex == 0) {
-                failSafe("深度テクスチャIDを取得できないバックエンド", null);
-                return;
-            }
-            if (!ensurePrograms()) return;
-            int w = worldFb.textureWidth;
-            int h = worldFb.textureHeight;
-            if (w <= 0 || h <= 0) return;
-            ensureHistoryDepth(w, h);
-            try (GlSupport.GlState ignored = new GlSupport.GlState()) {
-                GlSupport.bindDepthTarget(depthFbo, histDepthTex);
-                GL11.glViewport(0, 0, w, h);
-                GL20.glUseProgram(progDepthCopy);
-                GL13.glActiveTexture(GL13.GL_TEXTURE0);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
-                GL20.glUniform1i(GlSupport.uniform(progDepthCopy, "uDepth"), 0);
-                // The depth copy pass writes depth, unlike the
-                // color passes; GlState restores the game's values.
-                GL11.glEnable(GL11.GL_DEPTH_TEST);
-                GL11.glDepthFunc(GL11.GL_ALWAYS);
-                GL11.glDepthMask(true);
-                GlSupport.drawFullscreen();
-            }
-            Matrix4f vp = new Matrix4f(projectionMatrix).mul(viewMatrix);
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.level == null || camera == null) return;
+            RenderTarget worldFb = client.gameRenderer.mainRenderTarget();
+            if (worldFb == null || worldFb.getDepthTexture() == null) return;
+            histDepth = sized(histDepth, "ut_last_depth", worldFb);
+            histDepth.copyDepthFrom(worldFb);
+            Matrix4f vp = new Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix);
             if (Math.abs(vp.determinant()) < 1e-12f) return;
             capVpInv = new Matrix4f(vp).invert();
-            capProj = new Matrix4f(projectionMatrix);
-            capCamPos = camera.getCameraPos();
-            capQuat = new Quaternionf(camera.getRotation());
-            captureWorld = client.world;
+            capProj = new Matrix4f(camera.projectionMatrix);
+            capCamPos = camera.pos;
+            capQuat = new Quaternionf(camera.orientation);
+            captureWorld = client.level;
             depthStamp = frameCounter;
         } catch (Throwable t) {
             failSafe("深度キャプチャ例外", t);
@@ -171,29 +131,12 @@ public final class FgRuntime {
     static void captureColorAfterWorld() {
         if (sessionDisabled || !GfxSettings.fgEnabled()) return;
         if (depthStamp != frameCounter) return;
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null) return;
-        Framebuffer main = client.getFramebuffer();
-        if (main == null || main.getColorAttachment() == null) return;
-        int colorTex = GlSupport.glTextureId(main.getColorAttachment());
-        if (colorTex == 0) {
-            failSafe("カラーテクスチャIDを取得できないバックエンド", null);
-            return;
-        }
-        int w = main.textureWidth;
-        int h = main.textureHeight;
-        if (w <= 0 || h <= 0) return;
-        ensureHistoryColor(w, h);
-        if (blitSrcFbo == 0) blitSrcFbo = GlSupport.genFbo();
-        if (blitDstFbo == 0) blitDstFbo = GlSupport.genFbo();
-        try (GlSupport.GlState ignored = new GlSupport.GlState()) {
-            GlSupport.bindColorTarget(blitDstFbo, histColorTex);
-            GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, blitSrcFbo);
-            GL30.glFramebufferTexture2D(GL30.GL_READ_FRAMEBUFFER,
-                    GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colorTex, 0);
-            GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h,
-                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-        }
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
+        if (main == null || main.getColorTexture() == null) return;
+        histColor = sized(histColor, "ut_last_picture", main);
+        histColor.copyColorFrom(main);
         captureValid = true;
         captureFrameStamp = frameCounter;
         generatedLastFrame = false;
@@ -211,64 +154,39 @@ public final class FgRuntime {
         if (!captureValid) return false;
         // Only ever generate on the frame right after the capture.
         if (frameCounter - captureFrameStamp != 1) return false;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client == null || client.world == null || client.player == null) return false;
-        if (client.currentScreen != null) return false;
-        if (captureWorld != client.world) {
+        Minecraft client = Minecraft.getInstance();
+        if (client == null || client.level == null || client.player == null) return false;
+        if (client.gui.screen() != null) return false;
+        if (captureWorld != client.level) {
             captureValid = false;
             return false;
         }
-        Framebuffer main = client.getFramebuffer();
-        if (main == null || main.textureWidth != histColorW || main.textureHeight != histColorH) {
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
+        if (main == null || histColor == null || main.width != histColor.width || main.height != histColor.height) {
             return false;
         }
-        Camera camera = client.gameRenderer.getCamera();
-        if (camera == null || !camera.isReady()) return false;
-        Vec3d curPos = camera.getCameraPos();
+        Camera camera = client.gameRenderer.mainCamera();
+        if (camera == null || !camera.isInitialized()) return false;
+        Vec3 curPos = camera.position();
         double dx = capCamPos.x - curPos.x;
         double dy = capCamPos.y - curPos.y;
         double dz = capCamPos.z - curPos.z;
         if (dx * dx + dy * dy + dz * dz > 16.0 * 16.0) return false;
-        Quaternionf curQuat = camera.getRotation();
+        Quaternionf curQuat = camera.rotation();
         double dot = Math.abs((double) capQuat.x * curQuat.x + (double) capQuat.y * curQuat.y
                 + (double) capQuat.z * curQuat.z + (double) capQuat.w * curQuat.w);
         if (dot < 0.7071) return false; // >45 degrees in one frame
-        if (!ensurePrograms()) return false;
-        int dstTex = GlSupport.glTextureId(main.getColorAttachment());
-        if (dstTex == 0) {
-            failSafe("カラーテクスチャIDを取得できないバックエンド", null);
-            return false;
-        }
-        if (warpTargetFbo == 0) warpTargetFbo = GlSupport.genFbo();
-
         // Current view-projection: captured projection (adjacent
         // frames share FOV/bob to sub-pixel accuracy) times the
         // current camera rotation, exactly as renderWorld builds it.
-        Quaternionf conj = camera.getRotation().conjugate(new Quaternionf());
+        Quaternionf conj = camera.rotation().conjugate(new Quaternionf());
         Matrix4f vpCur = new Matrix4f(capProj).mul(new Matrix4f().rotation(conj));
         boolean performance = GfxSettings.fgMode() == 2;
-        try (GlSupport.GlState ignored = new GlSupport.GlState()) {
-            GlSupport.bindColorTarget(warpTargetFbo, dstTex);
-            GL11.glViewport(0, 0, histColorW, histColorH);
-            GL20.glUseProgram(progWarp);
-            GL13.glActiveTexture(GL13.GL_TEXTURE0);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, histColorTex);
-            GL20.glUniform1i(GlSupport.uniform(progWarp, "uColor"), 0);
-            GL13.glActiveTexture(GL13.GL_TEXTURE1);
-            GL11.glBindTexture(GL11.GL_TEXTURE_2D, histDepthTex);
-            GL20.glUniform1i(GlSupport.uniform(progWarp, "uDepth"), 1);
-            GL20.glUniformMatrix4fv(GlSupport.uniform(progWarp, "uInvVpPrev"),
-                    false, capVpInv.get(0, matBuf));
-            GL20.glUniformMatrix4fv(GlSupport.uniform(progWarp, "uVpCur"),
-                    false, vpCur.get(0, matBuf));
-            GL20.glUniform3f(GlSupport.uniform(progWarp, "uCamDelta"),
-                    (float) dx, (float) dy, (float) dz);
-            GL20.glUniform1i(GlSupport.uniform(progWarp, "uIterations"),
-                    performance ? 1 : 3);
-            GL20.glUniform1f(GlSupport.uniform(progWarp, "uResidualTol"),
-                    performance ? 0.06f : 0.03f);
-            GlSupport.drawFullscreen();
-        }
+        float zeroToOne = RenderSystem.getDevice().getDeviceInfo().isZZeroToOne() ? 1 : 0;
+        ScreenPass.warp(histColor.getColorTextureView(), histDepth.getDepthTextureView(), main.getColorTextureView(), numbers -> numbers
+                .putMat4f(capVpInv).putMat4f(vpCur)
+                .putVec4((float) dx, (float) dy, (float) dz, performance ? 0.06f : 0.03f)
+                .putVec4(performance ? 1 : 3, zeroToOne, 0, 0));
         generatedLastFrame = true;
         generatedFrames++;
         return true;
@@ -277,34 +195,15 @@ public final class FgRuntime {
     // ------------------------------------------------------------------
     // History texture management.
     // ------------------------------------------------------------------
-    private static void ensureHistoryColor(int w, int h) {
-        if (histColorTex != 0 && histColorW == w && histColorH == h) return;
-        if (histColorTex != 0) GlSupport.deleteTexture(histColorTex);
-        histColorTex = GlSupport.createColorTexture(w, h, GL11.GL_LINEAR);
-        histColorW = w;
-        histColorH = h;
+    private static TextureTarget sized(TextureTarget old, String name, RenderTarget like) {
+        if (old != null && old.width == like.width && old.height == like.height) return old;
         captureValid = false;
-    }
-
-    private static void ensureHistoryDepth(int w, int h) {
-        if (histDepthTex != 0 && histDepthW == w && histDepthH == h) return;
-        if (histDepthTex != 0) GlSupport.deleteTexture(histDepthTex);
-        if (depthFbo == 0) depthFbo = GlSupport.genFbo();
-        histDepthTex = GlSupport.createDepthTexture(w, h);
-        histDepthW = w;
-        histDepthH = h;
-    }
-
-    private static boolean ensurePrograms() {
-        if (programsTried) return progWarp != 0 && progDepthCopy != 0;
-        programsTried = true;
-        progWarp = GlSupport.compileProgram("fsr_fullscreen.vert", "ut_fg_reproject.frag");
-        progDepthCopy = GlSupport.compileProgram("fsr_fullscreen.vert", "ut_fg_depth_copy.frag");
-        if (progWarp == 0 || progDepthCopy == 0) {
-            failSafe("フレーム生成シェーダのコンパイルに失敗", null);
-            return false;
+        if (old != null) {
+            old.resize(like.width, like.height);
+            return old;
         }
-        return true;
+        return new TextureTarget(name, like.width, like.height, like.getColorTexture().getFormat(),
+                like.getDepthTexture() == null ? null : like.getDepthTexture().getFormat());
     }
 
     static void failSafe(String reason, Throwable t) {

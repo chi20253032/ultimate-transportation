@@ -1,9 +1,9 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.render.RiderViewSmoother;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityPose;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Pose;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -36,17 +36,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(Entity.class)
 public abstract class EntityEyeHeightMixin {
     @Inject(
-            method = "getEyeHeight(Lnet/minecraft/entity/EntityPose;)F",
+            method = "getEyeHeight(Lnet/minecraft/world/entity/Pose;)F",
             at = @At("HEAD"),
             cancellable = true)
-    private void ut$sittingEyeHeight(EntityPose pose,
+    private void ut$sittingEyeHeight(Pose pose,
                                      CallbackInfoReturnable<Float> cir) {
         Float h = ut$sittingHeight();
         if (h != null) cir.setReturnValue(h);
     }
 
     @Inject(
-            method = "getStandingEyeHeight()F",
+            method = "getEyeHeight()F",
             at = @At("HEAD"),
             cancellable = true)
     private void ut$sittingStandingEyeHeight(
@@ -56,7 +56,7 @@ public abstract class EntityEyeHeightMixin {
     }
 
     private Float ut$sittingHeight() {
-        MinecraftClient client = MinecraftClient.getInstance();
+        Minecraft client = Minecraft.getInstance();
         if (client == null || client.player == null) return null;
         if ((Object) this != client.player) return null;
         return RiderViewSmoother.sittingEyeHeight(client.player);

@@ -30,6 +30,7 @@
       <button id="stop">停止 ■</button>
       <button id="doors">ドア開閉</button>
       <button id="lights">ライト</button>
+      <button id="paint">塗装を変える</button>
     </div>
   </main>
   <footer>
@@ -44,6 +45,7 @@
     el('stop').addEventListener('click', function () { UT.action('stop'); });
     el('doors').addEventListener('click', function () { UT.action('doors'); });
     el('lights').addEventListener('click', function () { UT.action('lights'); });
+    el('paint').addEventListener('click', function () { UT.action('paint'); });
     el('close').addEventListener('click', function () { UT.action('close'); });
 
     UT.onPageReady(function (d) {

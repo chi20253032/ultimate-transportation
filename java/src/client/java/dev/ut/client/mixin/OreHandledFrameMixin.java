@@ -2,8 +2,8 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -18,11 +18,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * anything they draw inside the panel. Panel bounds are read
  * reflectively (see OreReflect).
  */
-@Mixin(HandledScreen.class)
+@Mixin(AbstractContainerScreen.class)
 public class OreHandledFrameMixin {
-    @Inject(method = "render(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"))
-    private void ut$oreFrame(DrawContext context, int mouseX, int mouseY, float delta,
-                             CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"))
+    private void ut$oreFrame(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled() || OreUi.isOwnScreen(this)) return;
         int[] b = OreReflect.handledBounds(this);
         if (b == null) return;
@@ -30,8 +29,16 @@ public class OreHandledFrameMixin {
         int fy = b[1] - 3;
         int fw = b[2] + 6;
         int fh = b[3] + 6;
-        context.fill(fx, fy, fx + fw, fy + fh, OreUi.PANEL_EDGE);
-        context.fill(fx + 1, fy + 1, fx + fw - 1, fy + fh - 1, OreUi.PANEL_LINE);
-        context.fill(fx + 2, fy + 2, fx + fw - 2, fy + fh - 2, OreUi.PANEL_EDGE);
+        // Only the rim: the background of the panel is drawn before this since 26.1.
+        ut$rim(context, fx, fy, fw, fh, OreUi.PANEL_EDGE);
+        ut$rim(context, fx + 1, fy + 1, fw - 2, fh - 2, OreUi.PANEL_LINE);
+        ut$rim(context, fx + 2, fy + 2, fw - 4, fh - 4, OreUi.PANEL_EDGE);
+    }
+
+    private static void ut$rim(GuiGraphicsExtractor context, int x, int y, int w, int h, int color) {
+        context.fill(x, y, x + w, y + 1, color);
+        context.fill(x, y + h - 1, x + w, y + h, color);
+        context.fill(x, y + 1, x + 1, y + h - 1, color);
+        context.fill(x + w - 1, y + 1, x + w, y + h - 1, color);
     }
 }

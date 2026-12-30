@@ -1,10 +1,10 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -23,13 +23,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(Screen.class)
 public class OreBackgroundMixin {
-    @Inject(method = "renderBackground(Lnet/minecraft/client/gui/DrawContext;IIF)V", at = @At("HEAD"), cancellable = true)
-    private void ut$oreBackground(DrawContext context, int mouseX, int mouseY, float delta,
-                                  CallbackInfo ci) {
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    private void ut$oreBackground(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         Screen self = (Screen) (Object) this;
-        if (OreUi.isOwnScreen(self) || self instanceof HandledScreen) return;
-        if (MinecraftClient.getInstance().world == null) {
+        if (OreUi.isOwnScreen(self) || self instanceof AbstractContainerScreen) return;
+        if (Minecraft.getInstance().level == null) {
             OreUi.drawMenuBackground(context, self.width, self.height);
         } else {
             context.fill(0, 0, self.width, self.height, OreUi.WORLD_OVERLAY);

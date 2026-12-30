@@ -5,16 +5,15 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.nbt.NbtString;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.Uuids;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,6 +49,15 @@ public final class InfraManager {
     private static final double BLOCK_LENGTH_M = 60.0;
     /** Side offset (m) of signals and boards from the track centre line. */
     private static final double SIDE_OFFSET_M = 4.5;
+    private static final Vec3 HERE = new Vec3(0, 64, 0);
+    /** Further up or down (m) than this is another track: a bridge or a tunnel. */
+    private static final double LEVEL_M = 5.0;
+    /** Fastest an autopilot runs on a player's own line (m/s), where the train and the bends allow it. */
+    private static final double OWN_CRUISE_MPS = 30.0;
+    /** Height (m) of the rails above the ground the track lies on: that is where the wheels stand. */
+    private static final double RAIL_M = 0.25;
+    /** A train this close (m) to a track counts as standing on it. */
+    private static final double RAIL_CATCH_M = 2.0;
     /** Autopilot dwell time at a station (ticks). */
     private static final int DWELL_TICKS = 120;
     /** Autopilot cruise speed cap (m/s). */
@@ -72,8 +80,11 @@ public final class InfraManager {
     private static final double APPROACH_ETA_S = 10.0;
 
     private static final class Auto {
+        /** Where the middle of the first car is. */
         double arc;
         int dir = 1;
+        /** Which way the first car points along the track. A coupled train never turns round: it is pushed back. */
+        int facing = 1;
         int targetStop = 1;
         boolean dwelling;
         int dwellTicks;
@@ -136,8 +147,10 @@ public final class InfraManager {
     }
 
     /** All per-line operating state. */
-    private static final class LineOps {
+    private final class LineOps {
         final RouteNetwork route;
+        /** The line as a player laid it, or null for the two built-in ones. */
+        final OwnLine own;
         final List<SignalLogic.Block> blocks;
         final Map<UUID, Auto> autopilots = new HashMap<>();
         /**
@@ -149,17 +162,49 @@ public final class InfraManager {
         final Map<UUID, Auto> pendingAutos = new HashMap<>();
         List<SignalLogic.Aspect> lastAspects = List.of();
 
-        LineOps(RouteNetwork route, String blockPrefix) {
+        LineOps(RouteNetwork route, String blockPrefix, OwnLine own) {
             this.route = route;
+            this.own = own;
             this.blocks = SignalLogic.uniformBlocks(blockPrefix, route.length(), BLOCK_LENGTH_M);
+        }
+
+        /** Own lines lie in world coordinates; the built-in ones hang on the shared anchor. */
+        Vec3 anchor() {
+            return own != null ? HERE : anchor;
+        }
+
+        Vec3 toWorld(Vec3 local) {
+            Vec3 a = anchor();
+            return new Vec3(a.x + local.x, a.y + (local.y - 64.0), a.z + local.z);
+        }
+
+        Vec3 toLocal(Vec3 world) {
+            Vec3 a = anchor();
+            return new Vec3(world.x - a.x, world.y - a.y + 64.0, world.z - a.z);
+        }
+
+        /** The built-in lines only exist once somebody has placed them. */
+        boolean inUse() {
+            return own != null || anchorSet || !autopilots.isEmpty() || !pendingAutos.isEmpty();
+        }
+
+        /** Distance (m) of a place from this track, or infinity beyond {@code within} or on another level. */
+        double off(Vec3 world, double within) {
+            Vec3 local = toLocal(world);
+            if (!route.near(local, within)) return Double.POSITIVE_INFINITY;
+            Vec3 on = route.positionAt(route.arcOf(local));
+            double off = Math.hypot(local.x - on.x, local.z - on.z);
+            return off > within || Math.abs(local.y - on.y) > LEVEL_M ? Double.POSITIVE_INFINITY : off;
         }
     }
 
-    private final List<LineOps> lines;
+    private final List<LineOps> lines = new java.util.concurrent.CopyOnWriteArrayList<>();
+    /** Goes up whenever a line is laid, changed or removed. */
+    private int linesVersion;
     private final Map<String, LineOps> linesByRouteId = new HashMap<>();
 
     /** Route anchor: local (0,64,0) maps to this world position. */
-    private Vec3d anchor = new Vec3d(0, 64, 0);
+    private Vec3 anchor = new Vec3(0, 64, 0);
     /** True once an anchor was explicitly set (command or save restore). */
     private boolean anchorSet;
 
@@ -180,7 +225,8 @@ public final class InfraManager {
     // comparison each broadcast, which is cheap (a Vec3d and a handful
     // of strings) and cannot miss a mutation path (commands, NBT
     // restore and resetState all flow through the same two fields).
-    private Vec3d geoAnchor;
+    private Vec3 geoAnchor;
+    private List<LineOps> geoLines = List.of();
     private Set<String> geoBuiltStations;
     private List<InfraSyncPayload.SignalEntry> geoSignals = List.of();
     private List<BoardGeometry> geoBoards = List.of();
@@ -206,22 +252,32 @@ public final class InfraManager {
      * handler — always receives a fresh copy.
      */
     private InfraSyncPayload lastInfraPayload;
-    private final Map<UUID, net.minecraft.server.network.ServerPlayNetworkHandler> infraDelivered =
+    private final Map<UUID, net.minecraft.server.network.ServerGamePacketListenerImpl> infraDelivered =
             new HashMap<>();
 
     private InfraPersistentState persistentState;
 
     private InfraManager() {
-        List<LineOps> built = new ArrayList<>();
-        built.add(new LineOps(RouteNetwork.loopLine(), "blk"));
-        built.add(new LineOps(RouteNetwork.airportExpress(), "xblk"));
-        lines = List.copyOf(built);
+        lines.add(new LineOps(RouteNetwork.loopLine(), "blk", null));
+        lines.add(new LineOps(RouteNetwork.airportExpress(), "xblk", null));
         for (LineOps line : lines) linesByRouteId.put(line.route.id(), line);
     }
 
     /** The primary (loop) line's ops, used as the persistence fallback. */
     private LineOps primaryLine() {
         return lines.get(0);
+    }
+
+    /** Every station of the lines in use, with its place in the world. */
+    public Map<String, Vec3> stationPlaces() {
+        Map<String, Vec3> out = new LinkedHashMap<>();
+        for (LineOps line : lines) {
+            if (!line.inUse()) continue;
+            for (Station s : line.route.stops()) {
+                out.putIfAbsent(line.own == null ? s.name() : line.route.name() + " " + s.name(), line.toWorld(s.position()));
+            }
+        }
+        return out;
     }
 
     public List<RouteNetwork> routes() {
@@ -251,11 +307,11 @@ public final class InfraManager {
         return n;
     }
 
-    public Vec3d anchor() {
+    public Vec3 anchor() {
         return anchor;
     }
 
-    public void setAnchor(Vec3d worldPos) {
+    public void setAnchor(Vec3 worldPos) {
         this.anchor = worldPos;
         this.anchorSet = true;
         dirty();
@@ -263,6 +319,372 @@ public final class InfraManager {
 
     public boolean anchorSet() {
         return anchorSet;
+    }
+
+    // ------------------------------------------------------------------
+    // Lines the players laid
+    // ------------------------------------------------------------------
+
+    public List<OwnLine> ownLines() {
+        List<OwnLine> out = new ArrayList<>();
+        for (LineOps line : lines) if (line.own != null) out.add(line.own);
+        return out;
+    }
+
+    public OwnLine ownLine(String id) {
+        LineOps line = linesByRouteId.get(id);
+        return line == null ? null : line.own;
+    }
+
+    public int linesVersion() {
+        return linesVersion;
+    }
+
+    /** Where a train that runs by itself is going: the last stop ahead of it. Null for any other. */
+    public String goalOf(UUID head) {
+        LineOps line = lineOfAutopilot(head);
+        if (line == null) return null;
+        Auto a = line.autopilots.get(head);
+        int last = line.route.stops().size() - 1, dir = a.dir;
+        // Standing at the end of the line it already shows where it goes next.
+        if (a.dwelling && (a.targetStop + dir < 0 || a.targetStop + dir > last)) dir = -dir;
+        return line.route.stop(dir > 0 ? last : 0).name();
+    }
+
+    // -- What the roadside asks -------------------------------------------
+
+    void changed() {
+        dirty();
+    }
+
+    boolean knows(String lineId) {
+        return linesByRouteId.containsKey(lineId);
+    }
+
+    /** The place on a line, in the world, or null when the line is not there. */
+    Vec3 placeOn(String lineId, double arc) {
+        LineOps line = linesByRouteId.get(lineId);
+        return line == null || !line.inUse() || arc > line.route.length() + 1 ? null : line.toWorld(line.route.positionAt(arc));
+    }
+
+    float yawOn(String lineId, double arc) {
+        return linesByRouteId.get(lineId).route.yawAt(arc);
+    }
+
+    /** A train as a crossing sees it: from where to where it stands, and which way it goes, if it goes. */
+    record Body(double lo, double hi, int dir, double speed, boolean leaving) {
+        /** Whether the crossing at {@code arc} has to be closed for it. */
+        boolean comes(double arc) {
+            if (arc > lo - 3 && arc < hi + 3) return true;
+            double ahead = dir > 0 ? arc - hi : lo - arc;
+            return ahead > 0 && (leaving ? ahead < 45 : speed > 0.3 && ahead < Math.max(28, speed * 8));
+        }
+    }
+
+    List<Body> bodies(String lineId) {
+        LineOps line = linesByRouteId.get(lineId);
+        List<Body> out = new ArrayList<>();
+        for (Span s : spansFor(line)) {
+            if (s.foreign()) continue;
+            VehicleState head = VehicleManager.INSTANCE.get(s.headUuid());
+            Auto a = s.auto();
+            int dir = s.dir();
+            boolean leaving = a != null && a.dwelling && !a.yielding && !a.departHeld && a.dwellTicks < 70;
+            // At the end of the line the train leaves the way it came.
+            if (leaving && (a.targetStop + dir < 0 || a.targetStop + dir >= line.route.stops().size())) dir = -dir;
+            out.add(new Body(s.lo(), s.hi(), dir, head == null ? 0 : Math.abs(head.speed), leaving));
+        }
+        return out;
+    }
+
+    /** Changes whenever the players have to be sent the tracks again. */
+    public String tracksState() {
+        StringBuilder sb = new StringBuilder().append(linesVersion).append(builtInPlaced() ? anchor.toString() : "");
+        for (LineOps line : lines) sb.append(',').append(line.autopilots.size());
+        return sb.toString();
+    }
+
+    /** How many trains run on a line by themselves. */
+    public int trainsOn(String id) {
+        LineOps line = linesByRouteId.get(id);
+        return line == null ? 0 : line.autopilots.size();
+    }
+
+    /** The first cars of the trains that run on a line by themselves. */
+    public List<VehicleState> trainHeads(String id) {
+        LineOps line = linesByRouteId.get(id);
+        List<VehicleState> out = new ArrayList<>();
+        if (line == null) return out;
+        for (UUID uuid : line.autopilots.keySet()) {
+            VehicleState v = VehicleManager.INSTANCE.get(uuid);
+            if (v != null) out.add(v);
+        }
+        return out;
+    }
+
+    /** Whether the two built-in lines were placed somewhere. */
+    public boolean builtInPlaced() {
+        return lines.get(0).inUse() || lines.get(1).inUse();
+    }
+
+    /** The first id nobody uses. */
+    public String freeLineId() {
+        for (int i = 1; ; i++) if (!linesByRouteId.containsKey("own:" + i)) return "own:" + i;
+    }
+
+    /** Adds the line, or replaces the one with its id. Trains keep running from where they are. */
+    public void putLine(OwnLine own) {
+        LineOps next = new LineOps(own.route(), own.id().replace(':', '-'), own);
+        LineOps before = linesByRouteId.put(own.id(), next);
+        if (before == null) {
+            lines.add(next);
+        } else {
+            lines.set(lines.indexOf(before), next);
+            Set<String> stations = new HashSet<>();
+            for (Station s : next.route.stops()) stations.add(builtKey(next.route, s));
+            builtStations.removeIf(k -> k.startsWith(own.id() + "@") && !stations.contains(k));
+            next.pendingAutos.putAll(before.pendingAutos);
+            for (Map.Entry<UUID, Auto> e : before.autopilots.entrySet()) {
+                VehicleState v = VehicleManager.INSTANCE.get(e.getKey());
+                if (v == null) continue;
+                Auto a = newAuto(next, v);
+                next.autopilots.put(e.getKey(), a);
+            }
+        }
+        linesVersion++;
+        dirty();
+    }
+
+    /** Takes the line away, with the station blocks that were built for it. Its trains stop where they are. */
+    public boolean removeLine(ServerLevel world, String id) {
+        LineOps line = linesByRouteId.get(id);
+        if (line == null || line.own == null) return false;
+        for (Station stop : line.route.stops()) {
+            if (isStationBuilt(line.route, stop)) StationBuilder.clear(world, line.anchor(), line.route, stop);
+        }
+        for (UUID uuid : line.autopilots.keySet()) {
+            VehicleState v = VehicleManager.INSTANCE.get(uuid);
+            if (v != null) v.speed = 0;
+        }
+        builtStations.removeIf(k -> k.startsWith(id + "@"));
+        linesByRouteId.remove(id);
+        lines.remove(line);
+        linesVersion++;
+        dirty();
+        return true;
+    }
+
+    /** Builds the platforms of one of the players' lines. Returns the number of blocks placed. */
+    public int buildStations(ServerLevel world, String id) {
+        LineOps line = linesByRouteId.get(id);
+        if (line == null) return 0;
+        int placed = 0;
+        for (Station stop : line.route.stops()) {
+            placed += StationBuilder.build(world, line.anchor(), line.route, stop).placed();
+            builtStations.add(builtKey(line.route, stop));
+        }
+        dirty();
+        return placed;
+    }
+
+    /** Whether any platform of this line stands. */
+    public boolean isBuilt(String id) {
+        return builtStations.stream().anyMatch(k -> k.startsWith(id + "@"));
+    }
+
+    public int clearStations(ServerLevel world, String id) {
+        LineOps line = linesByRouteId.get(id);
+        if (line == null) return 0;
+        int removed = 0;
+        for (Station stop : line.route.stops()) {
+            if (!isStationBuilt(line.route, stop)) continue;
+            removed += StationBuilder.clear(world, line.anchor(), line.route, stop);
+            builtStations.remove(builtKey(line.route, stop));
+        }
+        dirty();
+        return removed;
+    }
+
+    /** A place on a track: which line, how far along it, and how far from it one stands. */
+    public record Spot(String lineId, String lineName, double arc, double off, Vec3 at, float yaw, boolean own) {
+    }
+
+    /** The track nearest to a place, or null when none is within {@code within} metres. */
+    public Spot spotNear(Vec3 world, double within) {
+        LineOps best = null;
+        double off = Double.POSITIVE_INFINITY;
+        for (LineOps line : lines) {
+            if (!line.inUse()) continue;
+            double d = line.off(world, within);
+            if (d < off) {
+                off = d;
+                best = line;
+            }
+        }
+        if (best == null) return null;
+        double arc = best.route.arcOf(best.toLocal(world));
+        return new Spot(best.route.id(), best.route.name(), arc, off, best.toWorld(best.route.positionAt(arc)),
+                best.route.yawAt(arc), best.own != null);
+    }
+
+    /**
+     * Puts a train of these cars at the first station that is free, first car ahead, and sets it going.
+     * Returns its first car, or null with nothing placed when every station is taken.
+     */
+    public VehicleState startTrain(String id, List<String> cars, MinecraftServer server) {
+        LineOps line = linesByRouteId.get(id);
+        if (line == null || cars.isEmpty()) return null;
+        double[] behind = new double[cars.size()];
+        double[] half = new double[cars.size()];
+        for (int i = 0; i < behind.length; i++) {
+            VehicleDefinition def = VehicleManager.INSTANCE.definition(cars.get(i));
+            half[i] = (def != null ? def.length() : 20.0) / 2.0;
+            if (i > 0) behind[i] = behind[i - 1] + half[i - 1] + half[i] + dev.ut.vehicle.Consist.COUPLING_GAP;
+        }
+        double tail = behind[behind.length - 1];
+        List<Span> spans = spansFor(line);
+        for (int stop = 0; stop < line.route.stops().size(); stop++) {
+            double head = haltArc(line, stop, 1, tail);
+            boolean free = true;
+            for (Span s : spans) {
+                if (s.lo() < head + half[0] + MIN_GAP_M && s.hi() > head - tail - half[half.length - 1] - MIN_GAP_M) free = false;
+            }
+            if (!free) continue;
+            List<UUID> uuids = new ArrayList<>();
+            VehicleState first = null;
+            for (int i = 0; i < cars.size(); i++) {
+                double arc = Math.max(0, head - behind[i]);
+                VehicleState v = VehicleManager.INSTANCE.spawn(cars.get(i), line.toWorld(line.route.positionAt(arc)), line.route.yawAt(arc));
+                if (v == null) continue;
+                uuids.add(v.uuid);
+                if (first == null) first = v;
+            }
+            if (first == null) return null;
+            if (uuids.size() > 1) VehicleManager.INSTANCE.formConsist(uuids);
+            line.autopilots.put(first.uuid, newAuto(line, first));
+            place(line, first, line.autopilots.get(first.uuid).arc, 1, 0, server);
+            dirty();
+            return first;
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------
+    // Cars on the track
+    // ------------------------------------------------------------------
+
+    /** How far (m) the middle of the last car is behind the middle of the first. */
+    private static double tailOf(List<VehicleState> cars) {
+        double tail = 0;
+        for (int i = 1; i < cars.size(); i++) {
+            tail += lengthOf(cars.get(i - 1)) / 2 + lengthOf(cars.get(i)) / 2 + dev.ut.vehicle.Consist.COUPLING_GAP;
+        }
+        return tail;
+    }
+
+    private static double lengthOf(VehicleState v) {
+        VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
+        return def != null ? def.length() : 20.0;
+    }
+
+    /** Where the first car stands when the train is at a stop: no car may hang over the end of the track. */
+    private static double haltArc(LineOps line, int stop, int facing, double tail) {
+        double at = line.route.stop(stop).arcM(), end = line.route.length();
+        if (tail >= end) return facing > 0 ? end : 0;
+        return facing > 0 ? Math.max(at, tail) : Math.min(at, end - tail);
+    }
+
+    /** A place on the track; beyond its ends it goes straight on. */
+    private static Vec3 along(RouteNetwork route, double arc) {
+        Vec3 on = route.positionAt(arc);
+        double over = arc < 0 ? arc : Math.max(0, arc - route.length());
+        return over == 0 ? on : on.add(route.directionAt(arc).scale(over));
+    }
+
+    /**
+     * Seats every car of a train on the track: each on its two bogies, so that it leans into slopes and swings
+     * through bends like a real one. The last car of a train looks back when it has a cab.
+     */
+    private void place(LineOps line, VehicleState head, double arc, int facing, double speed, MinecraftServer server) {
+        List<VehicleState> cars = VehicleManager.INSTANCE.trainOf(head);
+        double behind = 0;
+        for (int i = 0; i < cars.size(); i++) {
+            VehicleState car = cars.get(i);
+            VehicleDefinition def = VehicleManager.INSTANCE.definition(car.definitionId);
+            double length = lengthOf(car);
+            if (i > 0) behind += lengthOf(cars.get(i - 1)) / 2 + length / 2 + dev.ut.vehicle.Consist.COUPLING_GAP;
+            double at = arc - facing * behind, bogie = length * 0.34;
+            Vec3 front = along(line.route, at + facing * bogie), back = along(line.route, at - facing * bogie);
+            double flat = Math.hypot(front.x - back.x, front.z - back.z);
+            float yaw = flat < 1e-6 ? car.yaw : (float) Math.toDegrees(Math.atan2(-(front.x - back.x), front.z - back.z));
+            float pitch = flat < 1e-6 ? 0 : (float) Math.toDegrees(Math.atan2(front.y - back.y, flat));
+            boolean looksBack = i > 0 && i == cars.size() - 1 && def != null && def.trainHead();
+            float before = car.yaw;
+            car.position = line.toWorld(front.lerp(back, 0.5)).add(0, RAIL_M, 0);
+            car.yaw = looksBack ? yaw + 180.0f : yaw;
+            car.pitch = looksBack ? -pitch : pitch;
+            car.speed = speed;
+            if (i > 0) {
+                car.doorsOpen = head.doorsOpen;
+                car.throttle = 0;
+                car.brake = 0;
+            }
+            if (def == null || server == null) continue;
+            // The riders were seated earlier this tick, where the car was before it moved.
+            float turned = VehicleManager.yawDelta(before, car.yaw);
+            for (Map.Entry<UUID, Integer> r : car.riders.entrySet()) {
+                ServerPlayer player = server.getPlayerList().getPlayer(r.getKey());
+                if (player == null) continue;
+                VehicleManager.teleportRider(player, car.seatWorldPosition(def, r.getValue()), Math.abs(turned) > 90 ? 0 : turned);
+            }
+        }
+    }
+
+    /**
+     * Keeps a train somebody drives by hand on the track it stands on, and stops it at the end of the track.
+     * Returns false when it is on no track, and moves freely as before.
+     */
+    public boolean guide(VehicleState head, MinecraftServer server) {
+        if (isAutopilot(head.uuid)) return true;
+        LineOps line = null;
+        double off = Double.POSITIVE_INFINITY;
+        for (LineOps l : lines) {
+            if (!l.inUse()) continue;
+            double d = l.off(head.position, RAIL_CATCH_M);
+            if (d < off) {
+                off = d;
+                line = l;
+            }
+        }
+        if (line == null) return false;
+        double arc = line.route.arcOf(line.toLocal(head.position));
+        int facing = yawDir(line, head);
+        double tail = tailOf(VehicleManager.INSTANCE.trainOf(head));
+        double lowest = facing > 0 ? Math.min(tail, line.route.length()) : 0;
+        double highest = facing > 0 ? line.route.length() : Math.max(0, line.route.length() - tail);
+        double speed = head.speed;
+        if (arc <= lowest && speed * facing < 0 || arc >= highest && speed * facing > 0) speed = 0;
+        place(line, head, Math.max(lowest, Math.min(highest, arc)), facing, speed, server);
+        return true;
+    }
+
+    /** The bends' speed limit for a train heading {@code dir}: it brakes before them, not in them. */
+    private static double bendLimit(LineOps line, double arc, int dir, double cruise) {
+        double limit = cruise;
+        double look = cruise * cruise / (2 * ObstacleStopLogic.BRAKE_A) + 10;
+        for (double d = 0; d <= look; d += 10) {
+            double at = arc + dir * d;
+            if (at < 0 || at > line.route.length()) break;
+            double turn = Math.abs(Math.toRadians(VehicleManager.yawDelta(line.route.yawAt(at - 6), line.route.yawAt(at + 6))));
+            if (turn < 0.02) continue;
+            double inBend = Math.max(5.0, Math.sqrt(1.1 * 12.0 / turn));
+            limit = Math.min(limit, Math.sqrt(inBend * inBend + 2 * 0.9 * ObstacleStopLogic.BRAKE_A * Math.max(0, d - 6)));
+        }
+        return limit;
+    }
+
+    private static double cruiseOf(LineOps line, VehicleDefinition def) {
+        return Math.min(line.own != null ? OWN_CRUISE_MPS : CRUISE_MPS, def.maxSpeed());
     }
 
     // ------------------------------------------------------------------
@@ -281,6 +703,7 @@ public final class InfraManager {
     public List<String> stationKeys() {
         List<String> keys = new ArrayList<>();
         for (LineOps line : lines) {
+            if (line.own != null) continue;
             for (Station s : line.route.stops()) {
                 String key = s.id().replace("ut:", "");
                 if (!keys.contains(key)) keys.add(key);
@@ -298,7 +721,7 @@ public final class InfraManager {
      * serving it. Returns a human-readable summary, or an "Unknown..."
      * / prerequisite message.
      */
-    public String buildStation(ServerWorld world, String key) {
+    public String buildStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
             return "Unknown station: " + key + " (known: "
                     + String.join(", ", stationKeys()) + ", all)";
@@ -310,9 +733,10 @@ public final class InfraManager {
         int totalPlaced = 0;
         boolean anySign = false;
         for (LineOps line : lines) {
+            if (line.own != null) continue;
             for (Station stop : line.route.stops()) {
                 if (!stationMatches(stop, key)) continue;
-                StationBuilder.Result r = StationBuilder.build(world, this, line.route, stop);
+                StationBuilder.Result r = StationBuilder.build(world, line.anchor(), line.route, stop);
                 builtStations.add(builtKey(line.route, stop));
                 totalPlaced += r.placed();
                 anySign |= r.signTextSet();
@@ -329,7 +753,7 @@ public final class InfraManager {
     }
 
     /** Remove the generated blocks for one station (or all). */
-    public String clearStation(ServerWorld world, String key) {
+    public String clearStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
             return "Unknown station: " + key + " (known: "
                     + String.join(", ", stationKeys()) + ", all)";
@@ -340,9 +764,10 @@ public final class InfraManager {
         List<String> parts = new ArrayList<>();
         int totalRemoved = 0;
         for (LineOps line : lines) {
+            if (line.own != null) continue;
             for (Station stop : line.route.stops()) {
                 if (!stationMatches(stop, key)) continue;
-                int removed = StationBuilder.clear(world, this, line.route, stop);
+                int removed = StationBuilder.clear(world, line.anchor(), line.route, stop);
                 builtStations.remove(builtKey(line.route, stop));
                 totalRemoved += removed;
                 parts.add(stop.name() + " (" + line.route.shortName() + "): "
@@ -368,7 +793,7 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
             if (!v.doorsOpen || v.speed >= 0.05) continue;
-            double arc = line.route.arcOf(toLocal(v.position));
+            double arc = line.route.arcOf(line.toLocal(v.position));
             if (Math.abs(arc - stop.arcM()) < 3.5) return true;
         }
         return false;
@@ -393,8 +818,12 @@ public final class InfraManager {
             line.autopilots.clear();
             line.pendingAutos.clear();
             line.lastAspects = List.of();
+            if (line.own != null) linesByRouteId.remove(line.route.id());
         }
-        anchor = new Vec3d(0, 64, 0);
+        lines.removeIf(line -> line.own != null);
+        Roadside.INSTANCE.clear();
+        linesVersion++;
+        anchor = new Vec3(0, 64, 0);
         anchorSet = false;
         builtStations.clear();
         persistentState = null;
@@ -411,15 +840,15 @@ public final class InfraManager {
     }
 
     private void dirty() {
-        if (persistentState != null) persistentState.markDirty();
+        if (persistentState != null) persistentState.setDirty();
     }
 
-    public Vec3d toWorld(Vec3d local) {
-        return new Vec3d(anchor.x + local.x, anchor.y + (local.y - 64.0), anchor.z + local.z);
+    public Vec3 toWorld(Vec3 local) {
+        return new Vec3(anchor.x + local.x, anchor.y + (local.y - 64.0), anchor.z + local.z);
     }
 
-    public Vec3d toLocal(Vec3d world) {
-        return new Vec3d(world.x - anchor.x, world.y - anchor.y + 64.0, world.z - anchor.z);
+    public Vec3 toLocal(Vec3 world) {
+        return new Vec3(world.x - anchor.x, world.y - anchor.y + 64.0, world.z - anchor.z);
     }
 
     // ------------------------------------------------------------------
@@ -433,20 +862,6 @@ public final class InfraManager {
         return null;
     }
 
-    /** Line whose track is nearest to a local position (no threshold). */
-    private LineOps nearestLine(Vec3d local) {
-        LineOps best = null;
-        double bestLat = Double.MAX_VALUE;
-        for (LineOps line : lines) {
-            double lat = line.route.lateralDistance(local);
-            if (lat < bestLat) {
-                bestLat = lat;
-                best = line;
-            }
-        }
-        return best;
-    }
-
     /**
      * The line a rail vehicle counts as running on: its autopilot's line
      * if it has one, else the nearest line within 12 m, else null.
@@ -454,12 +869,17 @@ public final class InfraManager {
     private LineOps assignedLine(VehicleState v) {
         LineOps own = lineOfAutopilot(v.uuid);
         if (own != null) return own;
-        Vec3d local = toLocal(v.position);
+        if (v.consistIndex > 0) {
+            // The cars of a train belong where their first car belongs.
+            VehicleState head = VehicleManager.INSTANCE.consistHead(v);
+            if (head != v) return assignedLine(head);
+        }
         LineOps best = null;
-        double bestLat = Double.MAX_VALUE;
+        double bestLat = Double.POSITIVE_INFINITY;
         for (LineOps line : lines) {
-            double lat = line.route.lateralDistance(local);
-            if (lat <= 12.0 && lat < bestLat) {
+            if (!line.inUse()) continue;
+            double lat = line.off(v.position, 12.0);
+            if (lat < bestLat) {
                 bestLat = lat;
                 best = line;
             }
@@ -507,37 +927,49 @@ public final class InfraManager {
             return "Autopilot OFF for " + v.definitionId
                     + " (" + existing.route.name() + ")";
         }
-        LineOps line = nearestLine(toLocal(v.position));
+        LineOps line = assignedLine(v);
+        if (line == null) {
+            return "近くに線路がありません。線路から12 m以内で使ってください（線路は「線路づくり」の道具か /ut infra anchor で用意できます）。";
+        }
+        Auto a = newAuto(line, v);
+        line.autopilots.put(v.uuid, a);
+        dirty();
+        return "Autopilot ON (" + line.route.name() + "): "
+                + (a.dwelling ? "dwelling at " : "heading to ")
+                + line.route.stop(a.targetStop).name() + multiTrainNote(line);
+    }
+
+    /** The autopilot for a train where it stands now: waiting when it is at a stop, otherwise on its way to the next. */
+    private Auto newAuto(LineOps line, VehicleState v) {
         RouteNetwork route = line.route;
+        List<VehicleState> cars = VehicleManager.INSTANCE.trainOf(v);
+        double tail = tailOf(cars);
         Auto a = new Auto();
-        a.arc = route.arcOf(toLocal(v.position));
-        a.speed = 0;
+        a.arc = route.arcOf(line.toLocal(v.position));
+        a.facing = yawDir(line, v);
+        if (cars.size() == 1) a.facing = 1;
+        a.dir = a.facing;
+        a.arc = a.facing > 0 ? Math.max(a.arc, Math.min(tail, route.length())) : Math.min(a.arc, Math.max(0, route.length() - tail));
         // Start with a dwell if we are already at a stop.
+        int target = -1;
         for (int i = 0; i < route.stops().size(); i++) {
-            if (Math.abs(route.stop(i).arcM() - a.arc) < 1.5) {
+            double halt = haltArc(line, i, a.facing, tail);
+            if (Math.abs(halt - a.arc) < 1.5) {
+                a.arc = halt;
                 a.targetStop = i;
                 a.dwelling = true;
                 a.dwellTicks = DWELL_TICKS;
                 v.doorsOpen = true;
-                line.autopilots.put(v.uuid, a);
-                dirty();
-                return "Autopilot ON (" + route.name() + "): dwelling at "
-                        + route.stop(i).name() + multiTrainNote(line);
+                return a;
             }
-        }
-        int target = -1;
-        for (int i = 0; i < route.stops().size(); i++) {
-            if (route.stop(i).arcM() > a.arc + 1.0) { target = i; break; }
+            if ((halt - a.arc) * a.dir > 1.0 && (target < 0 || a.dir < 0)) target = i;
         }
         if (target < 0) {
-            a.dir = -1;
-            target = route.stops().size() - 2;
+            a.dir = -a.dir;
+            target = a.dir > 0 ? 1 : route.stops().size() - 2;
         }
         a.targetStop = target;
-        line.autopilots.put(v.uuid, a);
-        dirty();
-        return "Autopilot ON (" + route.name() + "): heading to "
-                + route.stop(target).name() + multiTrainNote(line);
+        return a;
     }
 
     /** Note appended when a line gains a second (or later) autopilot train. */
@@ -549,12 +981,15 @@ public final class InfraManager {
 
     /** One server tick. Called after VehicleManager.tick. */
     public void tick(MinecraftServer server) {
+        tickNow = server.getTickCount();
+        forecasts.keySet().removeIf(uuid -> !isAutopilot(uuid));
         for (LineOps line : lines) {
             promotePendingAutos(line, server);
             stepAutopilots(line, server);
             line.lastAspects = computeAspects(line);
         }
-        if (server.getTicks() % 10 == 0) {
+        Roadside.INSTANCE.tick(server.overworld().getGameTime());
+        if (server.getTickCount() % 10 == 0) {
             broadcast(server);
         }
     }
@@ -571,7 +1006,7 @@ public final class InfraManager {
             if (VehicleManager.INSTANCE.get(e.getKey()) != null) {
                 line.autopilots.put(e.getKey(), e.getValue());
                 done.add(e.getKey());
-            } else if (server.getTicks() > 200) {
+            } else if (server.getTickCount() > 200) {
                 done.add(e.getKey()); // vehicle is gone for good; drop it
             }
         }
@@ -600,6 +1035,8 @@ public final class InfraManager {
             Auto a = e.getValue();
             double dt = 1.0 / 20.0;
             UUID myKey = v.consistId != null ? v.consistId : v.uuid;
+            List<VehicleState> cars = VehicleManager.INSTANCE.trainOf(v);
+            double tail = tailOf(cars);
             if (a.dwelling) {
                 v.doorsOpen = true;
                 a.speed = 0;
@@ -666,16 +1103,16 @@ public final class InfraManager {
                 // Session 18: retreating (running away from the target
                 // station to yield) also counts as delay.
                 if (a.retreating) a.delayS += dt;
-                double targetArc = route.stop(a.targetStop).arcM();
+                if (cars.size() == 1) a.facing = a.dir;
+                double targetArc = haltArc(line, a.targetStop, a.facing, tail);
                 double remaining = (targetArc - a.arc) * a.dir;
-                double cruise = Math.min(CRUISE_MPS, def.maxSpeed());
-                double desired = remaining <= 0.5 ? 0
-                        : Math.min(cruise, Math.max(1.0, remaining * 0.4));
+                double cruise = bendLimit(line, a.arc, a.dir, cruiseOf(line, def));
+                double desired = approach(remaining, cruise);
                 // Session 16: block-signal and train-ahead limits. The
                 // limit is a hard clamp on top of the braking-curve
                 // profile, so an autopilot train can never pass through
                 // another train or enter an occupied block.
-                Constraint c = constraintFor(line, a, v, spans, myKey, server);
+                Constraint c = constraintFor(line, a, cars, tail, spans, myKey, server);
                 if (c.limitDist < Double.POSITIVE_INFINITY) {
                     double cd = ObstacleStopLogic.desiredSpeedForLimit(c.limitDist);
                     if (cd < desired) desired = cd;
@@ -731,44 +1168,31 @@ public final class InfraManager {
             }
             v.throttle = 0;
             v.brake = 0;
-            v.speed = a.speed;
-            float yawBefore = v.yaw;
-            v.position = toWorld(route.positionAt(a.arc));
-            v.yaw = route.yawAt(a.arc) + (a.dir < 0 ? 180.0f : 0.0f);
-            // Rider follow ran earlier this tick with the pre-autopilot
-            // position; re-seat riders so they stay glued to their seats.
-            // Item 13: keep the player's own view rotation here too.
-            // Session 2 (minimal edit, declared by the B team): the
-            // re-seat goes through VehicleManager.teleportRider, whose
-            // rotation is relative — the old absolute yaw/pitch echo
-            // snapped the view every tick (view jitter), and an
-            // autopilot train's riders additionally receive this tick's
-            // yaw change so their heading follows the train through
-            // curves while their free-look offset is preserved.
-            float deltaYaw = VehicleManager.yawDelta(yawBefore, v.yaw);
-            for (Map.Entry<UUID, Integer> r : v.riders.entrySet()) {
-                ServerPlayerEntity player = server.getPlayerManager().getPlayer(r.getKey());
-                if (player == null) continue;
-                Vec3d seat = v.seatWorldPosition(def, r.getValue());
-                VehicleManager.teleportRider(player, seat, deltaYaw);
-            }
+            place(line, v, a.arc, a.facing, a.speed, server);
         }
         for (UUID id : dead) line.autopilots.remove(id);
+    }
+
+    /** The speed for {@code remaining} metres to a stop: a firm but even braking curve, and a gentle last metre. */
+    private static double approach(double remaining, double cruise) {
+        if (remaining <= 0.5) return 0;
+        double gentle = Math.max(1.0, remaining * 0.4);
+        return Math.min(cruise, Math.min(gentle, Math.max(1.0, Math.sqrt(2 * 0.9 * ObstacleStopLogic.BRAKE_A * remaining))));
     }
 
     // ------------------------------------------------------------------
     // Multi-train conflict handling (session 16)
     // ------------------------------------------------------------------
 
-    private double clampArc(LineOps line, Vec3d local) {
+    private double clampArc(LineOps line, Vec3 local) {
         return Math.min(line.route.length() - 0.01,
                 Math.max(0, line.route.arcOf(local)));
     }
 
     /** Travel direction (+1 = toward larger arc) of a non-autopilot vehicle. */
     private int yawDir(LineOps line, VehicleState v) {
-        double arc = clampArc(line, toLocal(v.position));
-        Vec3d dir = line.route.directionAt(arc);
+        double arc = clampArc(line, line.toLocal(v.position));
+        Vec3 dir = line.route.directionAt(arc);
         double rad = Math.toRadians(v.yaw);
         double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
         return dot >= 0 ? 1 : -1;
@@ -787,10 +1211,10 @@ public final class InfraManager {
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
-            Vec3d local = toLocal(v.position);
+            Vec3 local = line.toLocal(v.position);
             boolean foreign = false;
             if (assignedLine(v) != line) {
-                if (line.route.lateralDistance(local) > 12.0) continue;
+                if (line.off(v.position, 12.0) > 12.0) continue;
                 double arc = clampArc(line, local);
                 double half = def.length() / 2.0;
                 boolean inStationZone = false;
@@ -851,7 +1275,7 @@ public final class InfraManager {
             if (assignedLine(v) != line) continue;
             UUID key = v.consistId != null ? v.consistId : v.uuid;
             if (key.equals(excludeKey)) continue;
-            arcs.add(clampArc(line, toLocal(v.position)));
+            arcs.add(clampArc(line, line.toLocal(v.position)));
         }
         double[] arr = arcs.stream().mapToDouble(Double::doubleValue).toArray();
         return SignalLogic.occupancy(line.blocks, arr);
@@ -887,40 +1311,34 @@ public final class InfraManager {
      * the speed. All limits share the session-16 enforcement: braking
      * curve plus hard position clamp in stepAutopilots.
      */
-    private Constraint constraintFor(LineOps line, Auto a, VehicleState head,
+    private Constraint constraintFor(LineOps line, Auto a, List<VehicleState> cars, double tail,
                                      List<Span> spans, UUID myKey,
                                      MinecraftServer server) {
         Constraint c = new Constraint();
+        // A train that is pushed leads with its last car.
+        boolean pushed = a.facing != a.dir;
+        VehicleState head = pushed ? cars.getLast() : cars.getFirst();
+        double at = a.arc + (pushed ? a.dir * tail : 0);
         VehicleDefinition def = VehicleManager.INSTANCE.definition(head.definitionId);
         double headHalf = (def != null ? def.length() : 20.0) / 2.0;
-        double front = a.arc + a.dir * headHalf;
+        double front = at + a.dir * headHalf;
         // (a) Signal for the block ahead.
         List<Boolean> occ = occupancyExcluding(line, myKey);
-        int idx = blockIndex(line, a.arc);
-        if (a.dir > 0 && idx + 1 < line.blocks.size()) {
-            SignalLogic.Aspect asp = SignalLogic.aspectFor(idx + 1, occ);
-            if (asp == SignalLogic.Aspect.RED) {
-                double boundary = line.blocks.get(idx + 1).startM();
-                double d = Math.max(0, (boundary - headHalf) - a.arc);
+        int idx = blockIndex(line, at);
+        // As far as the train needs to stop: a fast one looks several blocks ahead.
+        double look = a.speed * a.speed / (2 * ObstacleStopLogic.BRAKE_A) + BLOCK_LENGTH_M;
+        for (int next = idx + a.dir; next >= 0 && next < line.blocks.size(); next += a.dir) {
+            SignalLogic.Block block = line.blocks.get(next);
+            double boundary = a.dir > 0 ? block.startM() : block.endM();
+            double d = Math.max(0, (boundary - at) * a.dir - headHalf);
+            if (next != idx + a.dir && d > look) break;
+            if (occ.get(next)) {
                 if (d < c.limitDist) {
                     c.limitDist = d;
-                    c.blocker = spanInBlock(spans, myKey, line, idx + 1);
+                    c.blocker = spanInBlock(spans, myKey, line, next);
                 }
-            } else if (asp == SignalLogic.Aspect.YELLOW) {
-                c.yellow = true;
-            }
-        } else if (a.dir < 0 && idx - 1 >= 0) {
-            boolean red = occ.get(idx - 1);
-            boolean yellow = !red && idx - 2 >= 0 && occ.get(idx - 2);
-            if (red) {
-                double boundary = line.blocks.get(idx - 1).endM();
-                double d = Math.max(0, a.arc - (boundary + headHalf));
-                if (d < c.limitDist) {
-                    c.limitDist = d;
-                    c.blocker = spanInBlock(spans, myKey, line, idx - 1);
-                }
-            } else if (yellow) {
-                c.yellow = true;
+                c.yellow = next == idx + 2 * a.dir;
+                break;
             }
         }
         // (b) Nearest train ahead (gap keeping). A train entirely behind
@@ -930,10 +1348,10 @@ public final class InfraManager {
             double d;
             if (a.dir > 0) {
                 if (s.hi() <= front) continue;
-                d = Math.max(0, (s.lo() - MIN_GAP_M - headHalf) - a.arc);
+                d = Math.max(0, (s.lo() - MIN_GAP_M - headHalf) - at);
             } else {
                 if (s.lo() >= front) continue;
-                d = Math.max(0, a.arc - (s.hi() + MIN_GAP_M + headHalf));
+                d = Math.max(0, at - (s.hi() + MIN_GAP_M + headHalf));
             }
             if (d < c.limitDist) {
                 c.limitDist = d;
@@ -953,11 +1371,12 @@ public final class InfraManager {
                 if (vd == null || "rail".equals(vd.category())) continue;
                 UUID key = v.consistId != null ? v.consistId : v.uuid;
                 if (key.equals(myKey)) continue;
-                Vec3d local = toLocal(v.position);
+                Vec3 local = line.toLocal(v.position);
+                if (!line.route.near(local, 20.0)) continue;
                 double lateral = line.route.lateralDistance(local);
                 if (lateral > 20.0) continue;
                 double arc = line.route.arcOf(local);
-                Vec3d routeDir = line.route.directionAt(arc);
+                Vec3 routeDir = line.route.directionAt(arc);
                 double rad = Math.toRadians(v.yaw);
                 double cos = Math.abs((-Math.sin(rad)) * routeDir.x
                         + Math.cos(rad) * routeDir.z);
@@ -965,7 +1384,7 @@ public final class InfraManager {
                 double halfAlong = cos * vd.length() / 2.0 + sin * vd.width() / 2.0;
                 double halfLateral = sin * vd.length() / 2.0 + cos * vd.width() / 2.0;
                 double d = ObstacleStopLogic.obstacleLimitDist(
-                        a.arc, a.dir, headHalf, trainHalfWidth,
+                        at, a.dir, headHalf, trainHalfWidth,
                         head.position.y, def.height(),
                         arc, lateral, halfAlong, halfLateral,
                         v.position.y, vd.height(),
@@ -976,14 +1395,15 @@ public final class InfraManager {
                     c.obstacleKind = vd.displayName() + " on the track";
                 }
             }
-            for (ServerPlayerEntity player
-                    : server.getPlayerManager().getPlayerList()) {
-                Vec3d pos = player.getEntityPos();
-                Vec3d local = toLocal(pos);
+            for (ServerPlayer player
+                    : server.getPlayerList().getPlayers()) {
+                Vec3 pos = player.position();
+                Vec3 local = line.toLocal(pos);
+                if (!line.route.near(local, trainHalfWidth)) continue;
                 double lateral = line.route.lateralDistance(local);
                 if (lateral > trainHalfWidth) continue;
                 double d = ObstacleStopLogic.obstacleLimitDist(
-                        a.arc, a.dir, headHalf, trainHalfWidth,
+                        at, a.dir, headHalf, trainHalfWidth,
                         head.position.y, def.height(),
                         line.route.arcOf(local), lateral,
                         0.3, 0.0, pos.y, 1.8,
@@ -995,7 +1415,7 @@ public final class InfraManager {
                 }
             }
             // (d) Solid blocks in the track centre band ahead.
-            double blockD = blockObstacleLimit(line, a, head, def, c.limitDist, server);
+            double blockD = blockObstacleLimit(line, at, a.dir, head, def, c.limitDist, server);
             if (blockD < c.limitDist) {
                 c.limitDist = blockD;
                 c.blocker = null;
@@ -1021,13 +1441,13 @@ public final class InfraManager {
      * (documented limitation). Sampling stops once a hit could no
      * longer beat {@code currentLimit}.
      */
-    private double blockObstacleLimit(LineOps line, Auto a, VehicleState head,
+    private double blockObstacleLimit(LineOps line, double at, int dir, VehicleState head,
                                       VehicleDefinition def, double currentLimit,
                                       MinecraftServer server) {
-        ServerWorld world = server.getOverworld();
+        ServerLevel world = server.overworld();
         if (world == null) return Double.POSITIVE_INFINITY;
         double headHalf = def.length() / 2.0;
-        double front = a.arc + a.dir * headHalf;
+        double front = at + dir * headHalf;
         double[] lats = {-ObstacleStopLogic.BLOCK_SCAN_HALF_WIDTH_M, 0.0,
                 ObstacleStopLogic.BLOCK_SCAN_HALF_WIDTH_M};
         double[] heights = {0.7, 1.7, 2.7};
@@ -1036,27 +1456,27 @@ public final class InfraManager {
         for (double d = 0.25; d <= ObstacleStopLogic.BLOCK_SCAN_AHEAD_M;
              d += ObstacleStopLogic.BLOCK_SCAN_STEP_M) {
             if (d - ObstacleStopLogic.OBSTACLE_GAP_M >= currentLimit) break;
-            double arc = front + a.dir * d;
+            double arc = front + dir * d;
             if (arc < 0.0 || arc > line.route.length()) break;
-            Vec3d centre = line.route.positionAt(arc);
-            Vec3d dirVec = line.route.directionAt(arc);
-            Vec3d side = new Vec3d(dirVec.z, 0, -dirVec.x);
+            Vec3 centre = line.route.positionAt(arc);
+            Vec3 dirVec = line.route.directionAt(arc);
+            Vec3 side = new Vec3(dirVec.z, 0, -dirVec.x);
             for (double lat : lats) {
-                Vec3d local = centre.add(side.multiply(lat));
-                Vec3d w = toWorld(local);
+                Vec3 local = centre.add(side.scale(lat));
+                Vec3 w = line.toWorld(local);
                 int bx = (int) Math.floor(w.x), bz = (int) Math.floor(w.z);
                 if ((bx >> 4) != lastChunkX || (bz >> 4) != lastChunkZ) {
                     lastChunkX = bx >> 4;
                     lastChunkZ = bz >> 4;
                     lastChunkLoaded = world.getChunk(lastChunkX, lastChunkZ,
-                            net.minecraft.world.chunk.ChunkStatus.FULL, false) != null;
+                            net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) != null;
                 }
                 if (!lastChunkLoaded) continue;
                 for (double dy : heights) {
                     if (dy >= def.height()) continue;
-                    if (pointInSolid(world, w.x, head.position.y + dy, w.z)) {
+                    if (pointInSolid(world, w.x, w.y + dy, w.z)) {
                         return ObstacleStopLogic.blockLimitDist(
-                                a.arc, a.dir, headHalf, arc);
+                                at, dir, headHalf, arc);
                     }
                 }
             }
@@ -1065,14 +1485,14 @@ public final class InfraManager {
     }
 
     /** True when the world point lies inside a block's collision shape. */
-    private static boolean pointInSolid(ServerWorld world,
+    private static boolean pointInSolid(ServerLevel world,
                                         double x, double y, double z) {
         BlockPos pos = new BlockPos((int) Math.floor(x),
                 (int) Math.floor(y), (int) Math.floor(z));
         var shape = world.getBlockState(pos).getCollisionShape(world, pos);
         if (shape.isEmpty()) return false;
         double lx = x - pos.getX(), ly = y - pos.getY(), lz = z - pos.getZ();
-        for (var box : shape.getBoundingBoxes()) {
+        for (var box : shape.toAabbs()) {
             if (lx >= box.minX && lx <= box.maxX && ly >= box.minY && ly <= box.maxY
                     && lz >= box.minZ && lz <= box.maxZ) {
                 return true;
@@ -1279,9 +1699,7 @@ public final class InfraManager {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
-            Vec3d local = toLocal(v.position);
-            arcs.add(Math.min(line.route.length() - 0.01,
-                    Math.max(0, line.route.arcOf(local))));
+            arcs.add(clampArc(line, line.toLocal(v.position)));
         }
         return arcs;
     }
@@ -1299,7 +1717,7 @@ public final class InfraManager {
 
     /** Service-clock seconds: one game day (24000 ticks) maps to 86400 s. */
     private double serviceNowS(MinecraftServer server) {
-        return server.getOverworld().getTimeOfDay() * 3.6;
+        return server.overworld().getOverworldClockTime() * 3.6;
     }
 
     /** Live status line for one stop on one line, from actual vehicle state. */
@@ -1313,8 +1731,7 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
             anyOnRoute = true;
-            Vec3d local = toLocal(v.position);
-            double arc = route.arcOf(local);
+            double arc = route.arcOf(line.toLocal(v.position));
             double dist = Math.abs(arc - stop.arcM());
             if (v.doorsOpen && v.speed < 0.05 && dist < 3.0) {
                 return "停車中";
@@ -1323,10 +1740,11 @@ public final class InfraManager {
                 // Direction of travel along the route: +1 if moving to
                 // larger arc. Compare the vehicle's heading with the
                 // route direction at its position.
-                Vec3d dir = route.directionAt(arc);
+                Vec3 dir = route.directionAt(arc);
                 double rad = Math.toRadians(v.yaw);
                 double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
-                double moveSign = dot >= 0 ? 1 : -1;
+                Auto own = line.autopilots.get(VehicleManager.INSTANCE.consistHead(v).uuid);
+                double moveSign = own != null ? own.dir : dot >= 0 ? 1 : -1;
                 if ((stop.arcM() - arc) * moveSign > 0 && dist < nearestApproach) {
                     nearestApproach = dist;
                 }
@@ -1456,18 +1874,26 @@ public final class InfraManager {
     }
 
     /** World position of a trackside item at arc s, offset to one side. */
-    private Vec3d sidePosition(RouteNetwork route, double arc, double sideSign) {
-        Vec3d centre = route.positionAt(arc);
-        Vec3d dir = route.directionAt(arc);
+    private Vec3 sidePosition(LineOps line, double arc, double sideSign) {
+        RouteNetwork route = line.route;
+        Vec3 centre = route.positionAt(arc);
+        Vec3 dir = route.directionAt(arc);
         // Perpendicular (pointing to the +x/-z side for +arc travel).
-        Vec3d side = new Vec3d(dir.z, 0, -dir.x);
-        Vec3d local = centre.add(side.multiply(SIDE_OFFSET_M * sideSign));
-        return toWorld(local);
+        Vec3 side = new Vec3(dir.z, 0, -dir.x);
+        Vec3 local = centre.add(side.scale(SIDE_OFFSET_M * sideSign));
+        return line.toWorld(local);
+    }
+
+    private List<LineOps> inUse() {
+        List<LineOps> out = new ArrayList<>(lines.size());
+        for (LineOps line : lines) if (line.inUse()) out.add(line);
+        return out;
     }
 
     private void broadcast(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
+        List<LineOps> lines = inUse();
         ensureInfraGeometry();
         double nowS = serviceNowS(server);
         // Signals: cached positions, current aspects.
@@ -1515,19 +1941,20 @@ public final class InfraManager {
             doors.add(new InfraSyncPayload.PlatformDoorEntry(
                     dg.x(), dg.y(), dg.z(), dg.yaw(), doorOpen[dg.lineIndex()][dg.stopIndex()]));
         }
-        InfraSyncPayload payload = new InfraSyncPayload(signals, boards, doors);
+        InfraSyncPayload payload = new InfraSyncPayload(signals, boards, doors,
+                Roadside.INSTANCE.crossingEntries(), Roadside.INSTANCE.lightEntries());
         // Session 3 (Team U): deliver only what changed, per session —
         // an unchanged payload is not re-sent to a player whose current
         // session already received it.
         boolean unchanged = payload.equals(lastInfraPayload);
         Set<UUID> online = new HashSet<>();
-        for (ServerPlayerEntity player : players) {
-            online.add(player.getUuid());
-            if (unchanged && infraDelivered.get(player.getUuid()) == player.networkHandler) {
+        for (ServerPlayer player : players) {
+            online.add(player.getUUID());
+            if (unchanged && infraDelivered.get(player.getUUID()) == player.connection) {
                 continue;
             }
             ServerPlayNetworking.send(player, payload);
-            infraDelivered.put(player.getUuid(), player.networkHandler);
+            infraDelivered.put(player.getUUID(), player.connection);
         }
         infraDelivered.keySet().retainAll(online);
         lastInfraPayload = payload;
@@ -1539,16 +1966,17 @@ public final class InfraManager {
      * math is exactly what broadcast() used to redo every 10 ticks.
      */
     private void ensureInfraGeometry() {
-        if (geoAnchor != null && geoAnchor.equals(anchor)
+        if (geoAnchor != null && geoAnchor.equals(anchor) && geoLines.equals(inUse())
                 && geoBuiltStations != null && geoBuiltStations.equals(builtStations)) {
             return;
         }
+        List<LineOps> lines = inUse();
         List<InfraSyncPayload.SignalEntry> signals = new ArrayList<>();
         int globalIndex = 0;
         for (LineOps line : lines) {
             for (int i = 0; i < line.blocks.size(); i++) {
                 double arc = line.blocks.get(i).startM();
-                Vec3d pos = sidePosition(line.route, arc, 1);
+                Vec3 pos = sidePosition(line, arc, 1);
                 float yaw = line.route.yawAt(arc) + 180.0f;
                 signals.add(new InfraSyncPayload.SignalEntry(
                         pos.x, pos.y, pos.z, yaw, 0, globalIndex++));
@@ -1573,9 +2001,9 @@ public final class InfraManager {
             LineOps first = serving.get(0);
             Station stop = first.route.stop(first.route.stopIndexOf(stationId));
             double boardArc = Math.min(first.route.length(), stop.arcM() + 7.0);
-            Vec3d pos = sidePosition(first.route, boardArc, 1);
-            Vec3d dir = first.route.directionAt(boardArc);
-            Vec3d side = new Vec3d(dir.z, 0, -dir.x);
+            Vec3 pos = sidePosition(first, boardArc, 1);
+            Vec3 dir = first.route.directionAt(boardArc);
+            Vec3 side = new Vec3(dir.z, 0, -dir.x);
             // The board front faces away from the track (platform side).
             float yaw = (float) Math.toDegrees(Math.atan2(-side.x, side.z));
             boards.add(new BoardGeometry(pos.x, pos.y, pos.z, yaw,
@@ -1591,7 +2019,7 @@ public final class InfraManager {
                 if (!isStationBuilt(line.route, stop)) continue;
                 for (double off : StationBuilder.DOOR_OFFSETS) {
                     StationBuilder.DoorSpot spot =
-                            StationBuilder.doorSpot(this, line.route, stop.arcM() + off);
+                            StationBuilder.doorSpot(line.anchor(), line.route, stop, stop.arcM() + off);
                     doors.add(new DoorGeometry(
                             spot.pos().x, spot.pos().y, spot.pos().z, spot.yaw(), li, i));
                 }
@@ -1599,6 +2027,7 @@ public final class InfraManager {
         }
         geoDoors = List.copyOf(doors);
         geoAnchor = anchor;
+        geoLines = lines;
         geoBuiltStations = new HashSet<>(builtStations);
     }
 
@@ -1708,15 +2137,10 @@ public final class InfraManager {
     private double[] bestDeparture(LineOps line, int stopIndex, int dirSign) {
         double[] best = null;
         for (Map.Entry<UUID, Auto> e : line.autopilots.entrySet()) {
-            VehicleState v = VehicleManager.INSTANCE.get(e.getKey());
-            if (v == null) continue;
-            VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
-            if (def == null) continue;
-            double sim = simulateDeparture(line, e.getValue(), def.maxSpeed(), stopIndex, dirSign);
-            if (sim < 0) continue;
-            if (best == null || sim < best[0]) {
-                best = new double[]{sim, e.getValue().delayS};
-            }
+            Forecast forecast = forecast(line, e.getKey(), e.getValue());
+            double at = forecast == null ? -1 : forecast.departs[dirSign > 0 ? 1 : 0][stopIndex];
+            if (at < 0) continue;
+            if (best == null || at < best[0]) best = new double[]{at, e.getValue().delayS};
         }
         return best;
     }
@@ -1733,120 +2157,97 @@ public final class InfraManager {
         return min < 1 ? "" : " 遅延 +" + min + " min";
     }
 
-    /** Forward simulation of one autopilot state machine (dt = 0.1 s). */
-    private double simulateDeparture(LineOps line, Auto src, double defMaxSpeed,
-                                     int stopIndex, int dirSign) {
-        RouteNetwork route = line.route;
-        double arc = src.arc;
-        int dir = src.dir;
-        int target = src.targetStop;
-        boolean dwelling = src.dwelling;
-        double dwellLeft = src.dwellTicks / 20.0;
-        double speed = src.speed;
-        double cruise = Math.min(CRUISE_MPS, defMaxSpeed);
-        double dt = 0.1;
-        double horizon = 1200.0; // one full loop cycle takes ~70 s
-        int stopCount = route.stops().size();
-        for (double t = 0; t <= horizon; t += dt) {
-            if (dwelling) {
-                dwellLeft -= dt;
-                if (dwellLeft <= 0) {
-                    int departDir = dir;
-                    if (target + dir < 0 || target + dir >= stopCount) {
-                        departDir = -dir; // terminus reversal
-                    }
-                    if (target == stopIndex && departDir == dirSign) {
-                        return t + dt;
-                    }
-                    dir = departDir;
-                    target = target + dir;
-                    dwelling = false;
-                }
-            } else {
-                double targetArc = route.stop(target).arcM();
-                double remaining = (targetArc - arc) * dir;
-                double desired = remaining <= 0.5 ? 0
-                        : Math.min(cruise, Math.max(1.0, remaining * 0.4));
-                speed = ObstacleStopLogic.stepSpeed(speed, desired, dt);
-                arc += dir * speed * dt;
-                if (remaining <= 0.25 || (targetArc - arc) * dir < 0) {
-                    arc = targetArc;
-                    speed = 0;
-                    dwelling = true;
-                    dwellLeft = DWELL_TICKS / 20.0;
-                }
-            }
+    /** When a train will be where, in real seconds from now; -1 for never within the time looked ahead. */
+    private static final class Forecast {
+        final double[] arrives;
+        /** Departures towards lower [0] and higher [1] stops. */
+        final double[][] departs;
+        int madeAt;
+
+        Forecast(int stops) {
+            arrives = new double[stops];
+            departs = new double[2][stops];
+            java.util.Arrays.fill(arrives, -1);
+            java.util.Arrays.fill(departs[0], -1);
+            java.util.Arrays.fill(departs[1], -1);
         }
-        return -1;
     }
 
+    private final Map<UUID, Forecast> forecasts = new HashMap<>();
+    private int tickNow;
+
     /**
-     * Forward simulation of one autopilot state machine (dt = 0.1 s)
-     * returning the real seconds until the train next ARRIVES at
-     * stopIndex (starts dwelling there), or -1 when it is already
-     * dwelling there or does not arrive within the horizon. Like
-     * simulateDeparture it ignores conflicts (session 18).
+     * Runs one train's autopilot ahead of time, once for all boards. Like the timetable it knows nothing of the
+     * other trains; what they cost is shown as a delay.
      */
-    private double simulateArrival(LineOps line, Auto src, double defMaxSpeed, int stopIndex) {
-        if (src.dwelling && src.targetStop == stopIndex) return -1;
-        RouteNetwork route = line.route;
-        double arc = src.arc;
-        int dir = src.dir;
-        int target = src.targetStop;
+    private Forecast forecast(LineOps line, UUID uuid, Auto src) {
+        Forecast known = forecasts.get(uuid);
+        if (known != null && known.madeAt == tickNow && known.arrives.length == line.route.stops().size()) return known;
+        VehicleState v = VehicleManager.INSTANCE.get(uuid);
+        VehicleDefinition def = v == null ? null : VehicleManager.INSTANCE.definition(v.definitionId);
+        if (def == null) return null;
+        int stopCount = line.route.stops().size();
+        Forecast out = new Forecast(stopCount);
+        out.madeAt = tickNow;
+        List<VehicleState> cars = VehicleManager.INSTANCE.trainOf(v);
+        double tail = tailOf(cars), cruise = cruiseOf(line, def);
+        double arc = src.arc, speed = src.speed, dwellLeft = src.dwellTicks / 20.0;
+        int dir = src.dir, facing = src.facing, target = src.targetStop;
         boolean dwelling = src.dwelling;
-        double dwellLeft = src.dwellTicks / 20.0;
-        double speed = src.speed;
-        double cruise = Math.min(CRUISE_MPS, defMaxSpeed);
-        double dt = 0.1;
-        double horizon = 1200.0;
-        int stopCount = route.stops().size();
-        for (double t = 0; t <= horizon; t += dt) {
+        int left = stopCount * 3 - 2 - (dwelling ? 1 : 0);
+        double dt = 0.2, limit = cruise;
+        int step = 0;
+        for (double t = 0; t <= FORECAST_S && left > 0; t += dt) {
             if (dwelling) {
                 dwellLeft -= dt;
-                if (dwellLeft <= 0) {
-                    int departDir = dir;
-                    if (target + dir < 0 || target + dir >= stopCount) {
-                        departDir = -dir; // terminus reversal
-                    }
-                    dir = departDir;
-                    target = target + dir;
-                    dwelling = false;
+                if (dwellLeft > 0) continue;
+                if (target + dir < 0 || target + dir >= stopCount) dir = -dir; // terminus reversal
+                double[] leaving = out.departs[dir > 0 ? 1 : 0];
+                if (leaving[target] < 0) {
+                    leaving[target] = t + dt;
+                    left--;
                 }
+                target += dir;
+                if (cars.size() == 1) facing = dir;
+                dwelling = false;
             } else {
-                double targetArc = route.stop(target).arcM();
+                double targetArc = haltArc(line, target, facing, tail);
                 double remaining = (targetArc - arc) * dir;
-                double desired = remaining <= 0.5 ? 0
-                        : Math.min(cruise, Math.max(1.0, remaining * 0.4));
-                speed = ObstacleStopLogic.stepSpeed(speed, desired, dt);
+                if (step++ % 5 == 0) limit = bendLimit(line, arc, dir, cruise);
+                speed = ObstacleStopLogic.stepSpeed(speed, approach(remaining, limit), dt);
                 arc += dir * speed * dt;
-                if (remaining <= 0.25 || (targetArc - arc) * dir < 0) {
-                    if (target == stopIndex) return t + dt;
+                if (remaining <= 0.5 || (targetArc - arc) * dir < 0) {
                     arc = targetArc;
                     speed = 0;
                     dwelling = true;
                     dwellLeft = DWELL_TICKS / 20.0;
+                    if (out.arrives[target] < 0) {
+                        out.arrives[target] = t + dt;
+                        left--;
+                    }
                 }
             }
         }
-        return -1;
+        forecasts.put(uuid, out);
+        return out;
     }
+
+    /** How far ahead (real seconds) the boards look. */
+    private static final double FORECAST_S = 1200.0;
 
     /**
      * Earliest predicted arrival (real seconds) of any autopilot train
      * at a stop, or -1 when no autopilot train is coming to it
-     * (session 18). Physical prediction from the trains' current
-     * states; accumulated delay is not added (see bestDeparture).
+     * (session 18). Accumulated delay is not added (see bestDeparture).
      */
     private double predictArrivalS(LineOps line, int stopIndex) {
         double best = -1;
         for (Map.Entry<UUID, Auto> e : line.autopilots.entrySet()) {
-            VehicleState v = VehicleManager.INSTANCE.get(e.getKey());
-            if (v == null) continue;
-            VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
-            if (def == null) continue;
-            double sim = simulateArrival(line, e.getValue(), def.maxSpeed(), stopIndex);
-            if (sim < 0) continue;
-            if (best < 0 || sim < best) best = sim;
+            Auto a = e.getValue();
+            if (a.dwelling && a.targetStop == stopIndex) continue;
+            Forecast forecast = forecast(line, e.getKey(), a);
+            double at = forecast == null ? -1 : forecast.arrives[stopIndex];
+            if (at >= 0 && (best < 0 || at < best)) best = at;
         }
         return best;
     }
@@ -1874,34 +2275,42 @@ public final class InfraManager {
      * yieldFrom). v1/v2 entries simply lack those keys and restore with
      * the defaults (not retreating, not yielding), so older saves keep
      * loading unchanged.
+     *
+     * Format v4 (2.0.0): "ownLines" holds the lines players laid, and
+     * autopilot entries say which way their first car faces.
      */
-    public NbtCompound toNbt() {
-        NbtCompound nbt = new NbtCompound();
-        nbt.putInt("format", 3);
+    public CompoundTag toNbt() {
+        CompoundTag nbt = new CompoundTag();
+        nbt.putInt("format", 4);
+        ListTag own = new ListTag();
+        for (OwnLine line : ownLines()) own.add(line.toNbt());
+        nbt.put("ownLines", own);
+        Roadside.INSTANCE.save(nbt);
         nbt.putBoolean("anchorSet", anchorSet);
         nbt.putDouble("anchorX", anchor.x);
         nbt.putDouble("anchorY", anchor.y);
         nbt.putDouble("anchorZ", anchor.z);
-        NbtList list = new NbtList();
+        ListTag list = new ListTag();
         for (LineOps line : lines) {
             writeAutos(list, line, line.autopilots);
             writeAutos(list, line, line.pendingAutos);
         }
         nbt.put("autopilots", list);
-        NbtList built = new NbtList();
-        for (String key : builtStations) built.add(NbtString.of(key));
+        ListTag built = new ListTag();
+        for (String key : builtStations) built.add(StringTag.valueOf(key));
         nbt.put("builtStations", built);
         return nbt;
     }
 
-    private void writeAutos(NbtList list, LineOps line, Map<UUID, Auto> map) {
+    private void writeAutos(ListTag list, LineOps line, Map<UUID, Auto> map) {
         for (Map.Entry<UUID, Auto> e : map.entrySet()) {
             Auto a = e.getValue();
-            NbtCompound c = new NbtCompound();
-            c.put("uuid", Uuids.INT_STREAM_CODEC, e.getKey());
+            CompoundTag c = new CompoundTag();
+            c.store("uuid", UUIDUtil.CODEC, e.getKey());
             c.putString("routeId", line.route.id());
             c.putDouble("arc", a.arc);
             c.putInt("dir", a.dir);
+            c.putInt("facing", a.facing);
             c.putInt("targetStop", a.targetStop);
             c.putBoolean("dwelling", a.dwelling);
             c.putInt("dwellTicks", a.dwellTicks);
@@ -1915,34 +2324,42 @@ public final class InfraManager {
     }
 
     /** Restore from NBT. Autopilots go to the pending map; see tick(). */
-    public void restoreFromNbt(NbtCompound nbt) {
-        if (nbt.getBoolean("anchorSet", false)) {
-            this.anchor = new Vec3d(
-                    nbt.getDouble("anchorX", 0.0),
-                    nbt.getDouble("anchorY", 64.0),
-                    nbt.getDouble("anchorZ", 0.0));
+    public void restoreFromNbt(CompoundTag nbt) {
+        if (nbt.getBooleanOr("anchorSet", false)) {
+            this.anchor = new Vec3(
+                    nbt.getDoubleOr("anchorX", 0.0),
+                    nbt.getDoubleOr("anchorY", 64.0),
+                    nbt.getDoubleOr("anchorZ", 0.0));
             this.anchorSet = true;
         }
-        NbtList list = nbt.getListOrEmpty("autopilots");
+        ListTag own = nbt.getListOrEmpty("ownLines");
+        for (int i = 0; i < own.size(); i++) {
+            OwnLine line = OwnLine.fromNbt(own.getCompoundOrEmpty(i));
+            if (line != null) putLine(line);
+        }
+        Roadside.INSTANCE.load(nbt);
+        ListTag list = nbt.getListOrEmpty("autopilots");
         for (int i = 0; i < list.size(); i++) {
-            NbtCompound c = list.getCompoundOrEmpty(i);
-            UUID uuid = c.get("uuid", Uuids.INT_STREAM_CODEC).orElse(null);
+            CompoundTag c = list.getCompoundOrEmpty(i);
+            UUID uuid = c.read("uuid", UUIDUtil.CODEC).orElse(null);
             if (uuid == null) continue;
             // v1 saves have no routeId: the loop line was the only line.
-            String routeId = c.getString("routeId", RouteNetwork.LOOP_ROUTE_ID);
-            LineOps line = linesByRouteId.getOrDefault(routeId, primaryLine());
+            String routeId = c.getStringOr("routeId", RouteNetwork.LOOP_ROUTE_ID);
+            LineOps line = linesByRouteId.getOrDefault(routeId, routeId.startsWith("own:") ? null : primaryLine());
+            if (line == null) continue; // its line is gone
             Auto a = new Auto();
-            a.arc = c.getDouble("arc", 0.0);
-            a.dir = c.getInt("dir", 1);
-            a.targetStop = c.getInt("targetStop", 1);
-            a.dwelling = c.getBoolean("dwelling", false);
-            a.dwellTicks = c.getInt("dwellTicks", 0);
-            a.speed = c.getDouble("speed", 0.0);
+            a.arc = c.getDoubleOr("arc", 0.0);
+            a.dir = c.getIntOr("dir", 1);
+            a.facing = c.getIntOr("facing", a.dir);
+            a.targetStop = c.getIntOr("targetStop", 1);
+            a.dwelling = c.getBooleanOr("dwelling", false);
+            a.dwellTicks = c.getIntOr("dwellTicks", 0);
+            a.speed = c.getDoubleOr("speed", 0.0);
             // Session 16 conflict state (absent in v1/v2 saves: defaults).
-            a.retreating = c.getBoolean("retreating", false);
-            a.yielding = c.getBoolean("yielding", false);
-            a.origDir = c.getInt("origDir", a.dir);
-            String yieldFrom = c.getString("yieldFrom", "");
+            a.retreating = c.getBooleanOr("retreating", false);
+            a.yielding = c.getBooleanOr("yielding", false);
+            a.origDir = c.getIntOr("origDir", a.dir);
+            String yieldFrom = c.getStringOr("yieldFrom", "");
             if (!yieldFrom.isEmpty()) {
                 try {
                     a.yieldFrom = UUID.fromString(yieldFrom);
@@ -1957,7 +2374,7 @@ public final class InfraManager {
         // Built-station flags (added with station structures; older saves
         // simply have no such list and restore with nothing built).
         if (nbt.contains("builtStations")) {
-            NbtList built = nbt.getListOrEmpty("builtStations");
+            ListTag built = nbt.getListOrEmpty("builtStations");
             for (int i = 0; i < built.size(); i++) {
                 built.get(i).asString().ifPresent(builtStations::add);
             }

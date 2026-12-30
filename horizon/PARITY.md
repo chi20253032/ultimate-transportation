@@ -10,6 +10,17 @@ Last updated: session 5 (Team R). The entity-free principle holds
 throughout: vehicles are data (`VehicleState`); nothing in ut-core
 or the adapter spawns a game entity.
 
+## 2.0.0 (2026-12-30)
+
+| Java 2.0.0 feature | Status | Rust home |
+|---|---|---|
+| Lines laid point by point | ported | `track::curve`, `track::line`: checked against numbers of the Java `TrackCurve`; the result is an ordinary `RouteLine`, so signals, boards and the autopilot take it |
+| Traffic lights | ported | `roadside::aspects` |
+| Level crossings | ported | `roadside::TrainOnLine::closes`, `roadside::speed_to_stop_in` |
+| Helicopter | ported | `flight::step_helicopter`; rotor and skids in `ut-render` |
+| Panorama express, shinkansen car | ported | common definitions, colors in `ut-render` |
+| Paint, words on the signs, seats and drives after rejoining | not ported | they live in the Java save and screens |
+
 ## Ported (session 5)
 
 | Java feature | Rust home | Notes |

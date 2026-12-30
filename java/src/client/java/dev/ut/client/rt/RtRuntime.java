@@ -27,6 +27,9 @@ import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO
 import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
 import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 import static org.lwjgl.vulkan.VK12.vkGetBufferDeviceAddress;
+
+import org.lwjgl.vulkan.*;
+
 import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
 import static org.lwjgl.vulkan.KHRRayTracingPipeline.*;
 
@@ -56,7 +59,7 @@ public final class RtRuntime implements RtApi {
     };
     private static final int MAX_DEFS = 16;
     private static final int MAX_INSTANCES = 1024;
-    private static final int GROUND_DEF = 11;
+    private static final int GROUND_DEF = 15;
 
     // detection results
     private boolean detectDone;
@@ -427,11 +430,12 @@ public final class RtRuntime implements RtApi {
     // ------------------------------------------------------------------
 
     private void buildGeometry() {
-        // Order fixed: indices 0..10 are the vehicle definitions, 11 ground.
+        // Order fixed: indices 0..14 are the vehicle definitions, 15 ground.
         String[] order = {
                 "ut:city_car", "ut:taxi", "ut:city_bus", "ut:freight_truck",
                 "ut:commuter_train_front", "ut:commuter_train_car", "ut:shinkansen_front",
-                "ut:tram", "ut:maglev_shinkansen", "ut:small_plane", "ut:ferry"};
+                "ut:tram", "ut:maglev_shinkansen", "ut:small_plane", "ut:ferry",
+                "ut:shinkansen_car", "ut:express_front", "ut:express_car", "ut:helicopter"};
         List<Float> allVerts = new ArrayList<>();
         List<Float> allAttrs = new ArrayList<>();
         List<List<Float>> perDefVerts = new ArrayList<>();
@@ -460,7 +464,7 @@ public final class RtRuntime implements RtApi {
                 allAttrs.add(flag);
             }
         }
-        // Ground plane as def 11 (two big triangles, local XZ plane).
+        // Ground plane as def 15 (two big triangles, local XZ plane).
         {
             int idx = defCount++;
             defIds[idx] = "<ground>";

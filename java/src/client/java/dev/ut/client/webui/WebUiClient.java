@@ -1,20 +1,20 @@
 package dev.ut.client.webui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.phone.AdminDataPayload;
 import dev.ut.phone.NaviDataPayload;
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
+import net.minecraft.network.chat.Component;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.HashMap;
@@ -55,15 +55,15 @@ public class WebUiClient implements ClientModInitializer {
         // entrypoint order is not guaranteed). Category is a record,
         // so a fresh instance with the same id is equal by value and
         // groups with the registered one.
-        KeyBinding.Category category =
-                new KeyBinding.Category(Identifier.of("ultimate_transportation", "category"));
-        KeyBinding naviKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.ultimate_transportation.navi", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_N,
+        KeyMapping.Category category =
+                new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
+        KeyMapping naviKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.ultimate_transportation.navi", InputConstants.Type.KEYBOARD, InputConstants.KEY_N,
                 category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (naviKey.wasPressed()) {
-                if (client.player == null || client.currentScreen != null) continue;
-                String me = client.player.getUuid().toString();
+            while (naviKey.consumeClick()) {
+                if (client.player == null || client.gui.screen() != null) continue;
+                String me = client.player.getUUID().toString();
                 boolean aboardRoad = false;
                 for (VehicleSyncPayload.Entry entry : ClientVehicleStore.INSTANCE.all()) {
                     if (entry.riders().contains(me)
@@ -73,10 +73,10 @@ public class WebUiClient implements ClientModInitializer {
                     }
                 }
                 if (aboardRoad) {
-                    client.setScreen(WebScreens.navi());
+                    client.gui.setScreen(WebScreens.navi());
                 } else {
-                    client.player.sendMessage(Text.literal(
-                            "カーナビは道路車両に乗車中のみ開けます。"), true);
+                    client.player.sendOverlayMessage(Component.literal(
+                            "カーナビは道路車両に乗車中のみ開けます。"));
                 }
             }
         });
@@ -92,31 +92,31 @@ public class WebUiClient implements ClientModInitializer {
     //   /utweb auto     -> back to automatic backend selection
     private static void registerWebCommand() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommandManager.literal("utweb")
+            dispatcher.register(ClientCommands.literal("utweb")
                     .executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     })
-                    .then(ClientCommandManager.literal("status").executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                    .then(ClientCommands.literal("status").executes(ctx -> {
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("builtin").executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.activateBuiltin()));
+                    .then(ClientCommands.literal("builtin").executes(ctx -> {
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.activateBuiltin()));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("vanilla").executes(ctx -> {
+                    .then(ClientCommands.literal("vanilla").executes(ctx -> {
                         WebUi.setForceVanilla(true);
-                        ctx.getSource().sendFeedback(Text.literal(
+                        ctx.getSource().sendFeedback(Component.literal(
                                 "Web UI を無効化しました（すべての画面が従来の画面で開きます）。"
                                         + "戻すには /utweb auto"));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("auto").executes(ctx -> {
+                    .then(ClientCommands.literal("auto").executes(ctx -> {
                         WebUi.setForceVanilla(false);
-                        ctx.getSource().sendFeedback(Text.literal(
+                        ctx.getSource().sendFeedback(Component.literal(
                                 "Web UI のバックエンド選択を自動に戻しました。"));
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     })));
         });

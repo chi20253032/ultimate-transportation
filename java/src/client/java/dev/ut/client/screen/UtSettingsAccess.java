@@ -1,13 +1,13 @@
 package dev.ut.client.screen;
 
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.util.Identifier;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 // session5-settings
@@ -29,7 +29,7 @@ import org.lwjgl.glfw.GLFW;
  * fallbacks; this screen drives the exact same backing state.
  */
 public final class UtSettingsAccess {
-    private static KeyBinding settingsKey;
+    private static KeyMapping settingsKey;
     private static boolean registered;
 
     private UtSettingsAccess() {
@@ -38,25 +38,25 @@ public final class UtSettingsAccess {
     public static synchronized void register() {
         if (registered) return;
         registered = true;
-        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+        settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.settings",
-                InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN,
-                new KeyBinding.Category(
-                        Identifier.of("ultimate_transportation", "category"))));
+                InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(),
+                new KeyMapping.Category(
+                        Identifier.fromNamespaceAndPath("ultimate_transportation", "category"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (settingsKey == null) return;
-            while (settingsKey.wasPressed()) {
-                if (client.currentScreen == null) {
-                    client.setScreen(new UtSettingsScreen(null));
+            while (settingsKey.consumeClick()) {
+                if (client.gui.screen() == null) {
+                    client.gui.setScreen(new UtSettingsScreen(null));
                 }
             }
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("utsettings")
+                dispatcher.register(ClientCommands.literal("utsettings")
                         .executes(ctx -> {
-                            MinecraftClient client = MinecraftClient.getInstance();
+                            Minecraft client = Minecraft.getInstance();
                             client.execute(() ->
-                                    client.setScreen(new UtSettingsScreen(null)));
+                                    client.gui.setScreen(new UtSettingsScreen(null)));
                             return 1;
                         })));
     }

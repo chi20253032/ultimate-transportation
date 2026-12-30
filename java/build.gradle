@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -11,14 +11,59 @@ base {
 }
 
 repositories {
-    // Add repositories to retrieve artifacts from in here.
+    // Rinku, the optional browser the Web UI draws with. It is only compiled against, never bundled.
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { name = 'JogAmp'; url = 'https://jogamp.org/deployment/maven' } }
+        filter { includeGroup 'org.jogamp.jogl'; includeGroup 'org.jogamp.gluegen' }
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        ultimate_transportation {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+// The game itself is started and looked at: gradle runClientGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "ultimate_transportation_gametest"
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+        // Two games on one server need two names.
+        if (System.getenv('UT_ROLE') != null) username = System.getenv('UT_ROLE')
+    }
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
-    mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    clientCompileOnly "maven.modrinth:rinku:${project.rinku_version}"
+
+    // Only for its key numbers, which the compiler copies in: the game itself has moved on to SDL.
+    clientCompileOnly("org.lwjgl:lwjgl-glfw:3.3.3") { transitive = false }
+
+    // The built-in browser needs JCEF, which travels inside the jar. Vulkan comes with the game since 26.2.
+    for (dep in ["me.friwi:jcefmaven:${project.jcefmaven_version}",
+                 "me.friwi:jcef-api:${project.jcef_api_version}",
+                 "org.jogamp.jogl:jogl-all:2.4.0",
+                 "org.jogamp.gluegen:gluegen-rt:2.4.0",
+                 "org.apache.commons:commons-compress:1.28.0"]) {
+        clientImplementation(dep) { transitive = false }
+        include(dep) { transitive = false }
+    }
 }
 
 processResources {
@@ -29,17 +74,19 @@ processResources {
 }
 
 tasks.withType(JavaCompile).configureEach {
-    it.options.release = 21
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+    it.options.compilerArgs << '-Xmaxerrs' << '2000'
 }
 
 java {
     withSourcesJar()
-    sourceCompatibility = JavaVersion.VERSION_21
-    targetCompatibility = JavaVersion.VERSION_21
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
 }
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.archivesBaseName}" }
+        rename { "${it}_${project.archives_base_name}" }
     }
 }

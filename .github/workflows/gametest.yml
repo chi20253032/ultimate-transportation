@@ -1,0 +1,82 @@
+name: Play the game
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gametest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Real game with a player in it
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - name: A screen and a graphics card made of software
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri fonts-noto-cjk imagemagick
+      - name: Play
+        run: xvfb-run -a -s "-screen 0 1280x720x24" gradle --no-daemon --console=plain runClientGameTest
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: java/build/run/clientGameTest/screenshots
+          if-no-files-found: warn
+
+  two:
+    name: Two people on a server
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - name: A screen and a graphics card made of software
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri fonts-noto-cjk imagemagick
+      - name: Build
+        working-directory: java
+        run: gradle --no-daemon --console=plain gametestClasses assemble downloadAssets
+      - name: Play together
+        run: |
+          cp -r java guest
+          (cd guest && UT_ROLE=guest xvfb-run -a -s "-screen 0 800x600x24" gradle --no-daemon --console=plain runClientGameTest > ../guest.log 2>&1) &
+          guest=$!
+          host=0
+          (cd java && UT_ROLE=host xvfb-run -a -s "-screen 0 800x600x24" gradle --no-daemon --console=plain runClientGameTest) || host=$?
+          wait $guest || { tail -150 guest.log; exit 1; }
+          grep UTTEST guest.log || true
+          exit $host
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-two
+          path: |
+            java/build/run/clientGameTest/screenshots
+            guest/build/run/clientGameTest/screenshots
+          if-no-files-found: warn

@@ -1,16 +1,16 @@
 package dev.ut.client.oreui;
 
+import com.mojang.realmsclient.RealmsMainScreen;
 import net.minecraft.SharedConstants;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.LogoDrawer;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
-import net.minecraft.client.gui.screen.option.AccessibilityOptionsScreen;
-import net.minecraft.client.gui.screen.option.LanguageOptionsScreen;
-import net.minecraft.client.gui.screen.option.OptionsScreen;
-import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.client.realms.gui.screen.RealmsMainScreen;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.LogoRenderer;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
+import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.network.chat.Component;
 
 /**
  * OreUI title screen (session 3, Team U). Replaces the vanilla
@@ -26,10 +26,10 @@ import net.minecraft.text.Text;
  */
 public class OreTitleScreen extends Screen {
     /** The vanilla logo renderer (logo + edition badge), reused as-is. */
-    private final LogoDrawer logoDrawer = new LogoDrawer(false);
+    private final LogoRenderer logoDrawer = new LogoRenderer(false);
 
     public OreTitleScreen() {
-        super(Text.translatable("narrator.screen.title"));
+        super(Component.translatable("narrator.screen.title"));
     }
 
     @Override
@@ -45,45 +45,47 @@ public class OreTitleScreen extends Screen {
         // defect). Clamp the block so its bottom keeps a 14 px clear
         // zone above the screen bottom.
         y = Math.min(y, this.height - 154);
-        addDrawableChild(OreButtonWidget.primary(x, y, bw, 20,
-                Text.translatable("menu.singleplayer"),
-                b -> this.client.setScreen(new SelectWorldScreen(this))));
-        addDrawableChild(OreButtonWidget.of(x, y + 24, bw, 20,
-                Text.translatable("menu.multiplayer"),
-                b -> this.client.setScreen(new MultiplayerScreen(this))));
-        addDrawableChild(OreButtonWidget.of(x, y + 48, bw, 20,
-                Text.translatable("menu.online"),
-                b -> this.client.setScreen(new RealmsMainScreen(this))));
-        addDrawableChild(OreButtonWidget.of(x, y + 72, bw, 20,
-                Text.translatable("menu.options"),
-                b -> this.client.setScreen(new OptionsScreen(this, this.client.options))));
+        addRenderableWidget(OreButtonWidget.primary(x, y, bw, 20,
+                Component.translatable("menu.singleplayer"),
+                b -> this.minecraft.gui.setScreen(new SelectWorldScreen(this))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 24, bw, 20,
+                Component.translatable("menu.multiplayer"),
+                b -> this.minecraft.gui.setScreen(new JoinMultiplayerScreen(this))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 48, bw, 20,
+                Component.translatable("menu.online"),
+                b -> this.minecraft.gui.setScreen(new RealmsMainScreen(this))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 72, bw, 20,
+                Component.translatable("menu.options"),
+                b -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))));
         int half = (bw - 4) / 2;
-        addDrawableChild(OreButtonWidget.of(x, y + 96, half, 20,
-                Text.translatable("options.language"),
-                b -> this.client.setScreen(new LanguageOptionsScreen(
-                        this, this.client.options, this.client.getLanguageManager()))));
-        addDrawableChild(OreButtonWidget.of(x + half + 4, y + 96, half, 20,
-                Text.translatable("options.accessibility.title"),
-                b -> this.client.setScreen(new AccessibilityOptionsScreen(
-                        this, this.client.options))));
-        addDrawableChild(OreButtonWidget.of(x, y + 120, bw, 20,
-                Text.translatable("menu.quit"),
-                b -> this.client.scheduleStop()));
+        addRenderableWidget(OreButtonWidget.of(x, y + 96, half, 20,
+                Component.translatable("options.language"),
+                b -> this.minecraft.gui.setScreen(new LanguageSelectScreen(
+                        this, this.minecraft.options, this.minecraft.getLanguageManager()))));
+        addRenderableWidget(OreButtonWidget.of(x + half + 4, y + 96, half, 20,
+                Component.translatable("options.accessibility.title"),
+                b -> this.minecraft.gui.setScreen(new AccessibilityOptionsScreen(
+                        this, this.minecraft.options))));
+        addRenderableWidget(OreButtonWidget.of(x, y + 120, bw, 20,
+                Component.translatable("menu.quit"),
+                b -> this.minecraft.stop()));
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
         OreUi.drawMenuBackground(context, this.width, this.height);
         // The vanilla logo + edition badge, drawn by the vanilla
         // LogoDrawer exactly like the vanilla title screen does.
-        this.logoDrawer.draw(context, this.width, 1.0F, 30);
-        super.render(context, mouseX, mouseY, delta);
-        context.drawTextWithShadow(this.textRenderer,
-                "Minecraft " + SharedConstants.getGameVersion().name(),
+        this.logoDrawer.extractRenderState(context, this.width, 1.0F, 30);
+        super.extractRenderState(context);
+        context.text(this.font,
+                "Minecraft " + SharedConstants.getCurrentVersion().name(),
                 2, this.height - 10, OreUi.TEXT_SUB);
         String copyright = "Copyright Mojang AB. Do not distribute!";
-        context.drawTextWithShadow(this.textRenderer, copyright,
-                this.width - this.textRenderer.getWidth(copyright) - 2,
+        context.text(this.font, copyright,
+                this.width - this.font.width(copyright) - 2,
                 this.height - 10, OreUi.TEXT_SUB);
     }
 }

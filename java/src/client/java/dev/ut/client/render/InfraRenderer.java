@@ -1,18 +1,17 @@
 package dev.ut.client.render;
 
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import dev.ut.client.ClientInfraStore;
 import dev.ut.network.InfraSyncPayload;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.render.RenderLayers;
-import net.minecraft.client.render.VertexConsumer;
-import net.minecraft.client.util.math.MatrixStack;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.RotationAxis;
-import net.minecraft.util.math.Vec3d;
-
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
@@ -48,39 +47,39 @@ public final class InfraRenderer {
     }
 
     public static void register() {
-        WorldRenderEvents.AFTER_ENTITIES.register(InfraRenderer::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(InfraRenderer::render);
     }
 
-    private static void render(WorldRenderContext context) {
+    private static void render(LevelSubmitContext context) {
         List<InfraSyncPayload.SignalEntry> signals = ClientInfraStore.INSTANCE.signals();
         List<InfraSyncPayload.BoardEntry> boards = ClientInfraStore.INSTANCE.boards();
         List<InfraSyncPayload.PlatformDoorEntry> doors = ClientInfraStore.INSTANCE.platformDoors();
         if (signals.isEmpty() && boards.isEmpty() && doors.isEmpty()) return;
-        MatrixStack matrices = context.matrices();
+        PoseStack matrices = context.poseStack();
         if (matrices == null) return;
-        Vec3d cam = context.worldState().cameraRenderState.pos;
+        Vec3 cam = context.levelState().cameraRenderState.pos;
         if (cam == null) return;
 
         for (InfraSyncPayload.SignalEntry s : signals) {
-            Vec3d pos = new Vec3d(s.x(), s.y(), s.z());
+            Vec3 pos = new Vec3(s.x(), s.y(), s.z());
             if (cam.distanceTo(pos) > 320) continue;
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-s.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderLayers.debugQuads(),
+            matrices.rotate(Axis.YP.rotationDegrees(-s.yaw()));
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawSignal(buffer, entry, s.aspect()));
-            matrices.pop();
+            matrices.popPose();
         }
         for (InfraSyncPayload.BoardEntry b : boards) {
-            Vec3d pos = new Vec3d(b.x(), b.y(), b.z());
+            Vec3 pos = new Vec3(b.x(), b.y(), b.z());
             if (cam.distanceTo(pos) > 320) continue;
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-b.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderLayers.debugQuads(),
+            matrices.rotate(Axis.YP.rotationDegrees(-b.yaw()));
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawBoard(buffer, entry));
             drawBoardText(context, matrices, b);
-            matrices.pop();
+            matrices.popPose();
         }
 
         // Platform doors: advance the slide animation (same ~0.5 s travel
@@ -91,7 +90,7 @@ public final class InfraRenderer {
         pdLastNanos = now;
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (InfraSyncPayload.PlatformDoorEntry d : doors) {
-            Vec3d pos = new Vec3d(d.x(), d.y(), d.z());
+            Vec3 pos = new Vec3(d.x(), d.y(), d.z());
             if (cam.distanceTo(pos) > 320) continue;
             String key = Math.round(d.x() * 2) + "," + Math.round(d.y() * 2)
                     + "," + Math.round(d.z() * 2);
@@ -102,12 +101,12 @@ public final class InfraRenderer {
             cur = cur < target ? Math.min(target, cur + step) : Math.max(target, cur - step);
             PD_ANIM.put(key, cur);
             final float open = cur;
-            matrices.push();
+            matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(-d.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderLayers.debugQuads(),
+            matrices.rotate(Axis.YP.rotationDegrees(-d.yaw()));
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawPlatformDoor(buffer, entry, open));
-            matrices.pop();
+            matrices.popPose();
         }
         PD_ANIM.keySet().retainAll(seen);
     }
@@ -119,7 +118,7 @@ public final class InfraRenderer {
      * doorway (0 = door plane, +X toward the platform), Z along the
      * platform, Y up from the platform surface.
      */
-    private static void drawPlatformDoor(VertexConsumer buffer, MatrixStack.Entry entry, float open) {
+    private static void drawPlatformDoor(VertexConsumer buffer, PoseStack.Pose entry, float open) {
         // End posts and header beam.
         box(buffer, entry, 0, 1.02, -1.44, 0.14, 2.04, 0.14, DOOR_FRAME);
         box(buffer, entry, 0, 1.02, 1.44, 0.14, 2.04, 0.14, DOOR_FRAME);
@@ -137,7 +136,7 @@ public final class InfraRenderer {
         }
     }
 
-    private static void drawSignal(VertexConsumer buffer, MatrixStack.Entry entry, int aspect) {
+    private static void drawSignal(VertexConsumer buffer, PoseStack.Pose entry, int aspect) {
         box(buffer, entry, 0, 0.15, 0, 0.7, 0.3, 0.7, POST);
         box(buffer, entry, 0, 1.6, 0, 0.26, 2.9, 0.26, POST);
         box(buffer, entry, 0, 3.45, 0, 0.85, 1.7, 0.42, HEAD);
@@ -155,16 +154,16 @@ public final class InfraRenderer {
         }
     }
 
-    private static void drawBoard(VertexConsumer buffer, MatrixStack.Entry entry) {
+    private static void drawBoard(VertexConsumer buffer, PoseStack.Pose entry) {
         box(buffer, entry, -1.45, 1.15, -0.12, 0.18, 2.3, 0.18, POST);
         box(buffer, entry, 1.45, 1.15, -0.12, 0.18, 2.3, 0.18, POST);
         box(buffer, entry, 0, 2.85, 0, 3.5, 2.0, 0.14, PANEL);
         box(buffer, entry, 0, 3.58, 0.08, 3.5, 0.52, 0.03, BAND);
     }
 
-    private static void drawBoardText(WorldRenderContext context, MatrixStack matrices,
+    private static void drawBoardText(LevelSubmitContext context, PoseStack matrices,
                                       InfraSyncPayload.BoardEntry b) {
-        TextRenderer textRenderer = MinecraftClient.getInstance().textRenderer;
+        Font textRenderer = Minecraft.getInstance().font;
         if (textRenderer == null) return;
         // Station name on the header band (centred, larger).
         textLine(context, matrices, textRenderer, b.stationName(),
@@ -201,18 +200,18 @@ public final class InfraRenderer {
      * the line centre in board-local metres; the text matrix flips Y because
      * text space grows downward.
      */
-    private static void textLine(WorldRenderContext context, MatrixStack matrices,
-                                 TextRenderer textRenderer, String line,
+    private static void textLine(LevelSubmitContext context, PoseStack matrices,
+                                 Font textRenderer, String line,
                                  double worldY, double worldZ, float scale,
                                  int color, boolean centred) {
-        matrices.push();
+        matrices.pushPose();
         matrices.translate(0, worldY, worldZ);
         matrices.scale(scale, -scale, scale);
-        float x = centred ? -textRenderer.getWidth(line) / 2.0f : -1.62f / scale;
-        context.commandQueue().submitText(matrices, x, -4.5f,
-                Text.literal(line).asOrderedText(), false,
-                TextRenderer.TextLayerType.NORMAL, FULL_BRIGHT, color, 0, 0);
-        matrices.pop();
+        float x = centred ? -textRenderer.width(line) / 2.0f : -1.62f / scale;
+        context.submitNodeCollector().submitText(matrices, x, -4.5f,
+                Component.literal(line).getVisualOrderText(), false,
+                Font.DisplayMode.NORMAL, FULL_BRIGHT, color, 0, 0);
+        matrices.popPose();
     }
 
     // -- box helpers (same quad emission style as VehicleRenderer) --------
@@ -220,13 +219,13 @@ public final class InfraRenderer {
     private static final int[][] FACES = {
             {4, 5, 6, 7}, {1, 0, 3, 2}, {0, 4, 7, 3}, {5, 1, 2, 6}, {7, 6, 2, 3}, {0, 1, 5, 4}};
 
-    private static void box(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void box(VertexConsumer buffer, PoseStack.Pose entry,
                             double cx, double cy, double cz,
                             double sx, double sy, double sz, int rgb) {
         boxA(buffer, entry, cx, cy, cz, sx, sy, sz, rgb, 1f);
     }
 
-    private static void boxA(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void boxA(VertexConsumer buffer, PoseStack.Pose entry,
                              double cx, double cy, double cz,
                              double sx, double sy, double sz, int rgb, float alpha) {
         double hx = sx / 2, hy = sy / 2, hz = sz / 2;
@@ -245,12 +244,12 @@ public final class InfraRenderer {
         }
     }
 
-    private static void quad(VertexConsumer buffer, MatrixStack.Entry entry,
+    private static void quad(VertexConsumer buffer, PoseStack.Pose entry,
                              float[] p1, float[] p2, float[] p3, float[] p4,
                              float r, float g, float b, float a) {
-        buffer.vertex(entry, p1[0], p1[1], p1[2]).color(r, g, b, a);
-        buffer.vertex(entry, p2[0], p2[1], p2[2]).color(r, g, b, a);
-        buffer.vertex(entry, p3[0], p3[1], p3[2]).color(r, g, b, a);
-        buffer.vertex(entry, p4[0], p4[1], p4[2]).color(r, g, b, a);
+        buffer.addVertex(entry, p1[0], p1[1], p1[2]).setColor(r, g, b, a);
+        buffer.addVertex(entry, p2[0], p2[1], p2[2]).setColor(r, g, b, a);
+        buffer.addVertex(entry, p3[0], p3[1], p3[2]).setColor(r, g, b, a);
+        buffer.addVertex(entry, p4[0], p4[1], p4[2]).setColor(r, g, b, a);
     }
 }

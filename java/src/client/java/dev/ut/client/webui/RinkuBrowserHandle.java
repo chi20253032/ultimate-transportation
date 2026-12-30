@@ -1,15 +1,14 @@
 package dev.ut.client.webui;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import de.keksuccino.rinku.RinkuBrowser;
 import de.keksuccino.rinku.RinkuRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.util.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.function.Consumer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.resources.Identifier;
 
 // session5-webui: {@link WebBrowserHandle} over a Rinku browser.
 // Input semantics verified against Rinku 3.0.4's own ExampleScreen:
@@ -92,18 +91,18 @@ final class RinkuBrowserHandle implements WebBrowserHandle {
     }
 
     @Override
-    public boolean draw(DrawContext context, int x, int y, int width, int height) {
+    public boolean draw(GuiGraphicsExtractor context, int x, int y, int width, int height) {
         if (browser == null || closed) return false;
         try {
             if (!browser.isTextureReady()) return false;
-            Identifier textureId = browser.getTextureIdentifier();
+            // Asked by name: the build this compiles against still has the old names of the game in it.
+            Identifier textureId = (Identifier) browser.getClass().getMethod("getTextureIdentifier").invoke(browser);
             RinkuRenderer renderer = browser.getRenderer();
             if (textureId == null || renderer == null) return false;
             int texW = renderer.getTextureWidth();
             int texH = renderer.getTextureHeight();
             if (texW <= 0 || texH <= 0) return false;
-            RenderPipeline pipeline = RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA;
-            context.drawTexture(pipeline, textureId, x, y, 0.0f, 0.0f,
+            context.blit(GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA, textureId, x, y, 0.0f, 0.0f,
                     width, height, texW, texH);
             return true;
         } catch (Throwable t) {
