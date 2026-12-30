@@ -99,11 +99,26 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "ut line train 1 express 3");
         context.waitTicks(20);
         context.takeScreenshot("line_two_trains");
+        // At night the lamps go on by themselves, and off again in the morning.
+        run(world, "time set 18000");
+        context.waitTicks(30);
+        check(lamps(world), "the trains drive into the night with their lamps on");
+        context.takeScreenshot("line_night");
+        run(world, "tp @s 66 -58 213 facing 40 -58 221");
+        context.waitTicks(10);
+        context.takeScreenshot("line_night_ahead");
+        run(world, "time set 5000");
+        context.waitTicks(30);
+        check(!lamps(world), "the lamps are off by day");
         run(world, "ut line clear 1");
         run(world, "ut line remove 1");
         context.waitTicks(5);
         int left = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().size() + dev.ut.infra.InfraManager.INSTANCE.ownLines().size());
         check(left == 0, "the line and its train are gone: " + left);
+    }
+
+    private static boolean lamps(TestSingleplayerContext world) {
+        return world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().stream().allMatch(v -> v.lightsOn));
     }
 
     /** Waits until the first train stands with open doors somewhere, at most 40 seconds. */
@@ -241,6 +256,18 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "time set 18000");
         context.waitTicks(10);
         context.takeScreenshot("road_bus_night");
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.all().forEach(v -> v.lightsOn = true));
+        context.waitTicks(10);
+        context.takeScreenshot("road_bus_night_lamps");
+        run(world, "tp @s 206 -57 613 facing 201 -59 606");
+        context.waitTicks(10);
+        context.takeScreenshot("road_bus_night_side");
+        run(world, "tp @s 200 -60 602 -90 0");
+        run(world, "ut spawn ut:city_car");
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.all().forEach(v -> v.lightsOn = true));
+        run(world, "tp @s 195 -57 612 facing 204 -60 603");
+        context.waitTicks(10);
+        context.takeScreenshot("road_car_night_lamps");
         run(world, "time set 5000");
         world.getServer().runOnServer(server -> {
             for (var v : List.copyOf(VehicleManager.INSTANCE.all())) VehicleManager.INSTANCE.remove(v.uuid);

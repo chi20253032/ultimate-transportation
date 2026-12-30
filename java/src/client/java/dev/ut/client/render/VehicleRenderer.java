@@ -192,25 +192,26 @@ public final class VehicleRenderer {
                 // keeps the legacy debug-quads layer, byte-identical.
                 final boolean tex = enh && lod <= 1 && VehicleAtlases.ensure(def.id());
                 final int light = lightAt(pos, def);
+                final float night = nightAt(light);
                 if (!tex) {
                     // The ready-made shape: worked out once for every state a vehicle can be in, then only copied.
                     Mesh mesh = Mesh.of(def, e, lod, doorOpen, prop);
                     context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityCutoutCull(TrackRenderer.TEXTURE),
                             (entry, buffer) -> {
                                 long from = System.nanoTime();
-                                Mesh.draw(buffer, entry, mesh.solid, light);
+                                Mesh.draw(buffer, entry, mesh.solid, light, night);
                                 spent += System.nanoTime() - from;
                             });
                     if (mesh.glass.length > 0) {
                         context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityTranslucentCull(TrackRenderer.TEXTURE),
-                                (entry, buffer) -> Mesh.draw(buffer, entry, mesh.glass, light));
+                                (entry, buffer) -> Mesh.draw(buffer, entry, mesh.glass, light, night));
                     }
                     if (enh && ("road".equals(cat) || "rail".equals(cat))) {
                         context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(), (entry, buffer) -> {
                             CUR_TEX = false;
                             CUR_ENH = false;
                             if (GfxSettings.shadows()) drawContactShadow(buffer, entry, def);
-                            if (GfxSettings.pools() && e.lightsOn()) drawLightPool(buffer, entry, def);
+                            if (GfxSettings.pools() && e.lightsOn() && night < 0.1f) drawLightPool(buffer, entry, def);
                         });
                     }
                 } else context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityTranslucentCull(VehicleAtlases.atlasId(def.id())),
@@ -219,6 +220,8 @@ public final class VehicleRenderer {
                             CUR_TEX = tex;
                             CUR_LIGHT = light;
                             CUR_LIT = e.lightsOn();
+                            CUR_CABIN = cabinLit(def, e, doorOpen);
+                            CUR_NIGHT = night;
                             CUR_SIGN = !e.sign().isEmpty();
                             paintWith(def, e.paint());
                             // Session 4 (Team PR): the material system
@@ -235,13 +238,16 @@ public final class VehicleRenderer {
                             beginVehicleFrame(e.yaw(), enh, vx / vl, vy / vl, vz / vl);
                             if (enh && ("road".equals(cat) || "rail".equals(cat))) {
                                 if (GfxSettings.shadows()) drawContactShadow(buffer, entry, def);
-                                if (GfxSettings.pools() && e.lightsOn()) drawLightPool(buffer, entry, def);
+                                if (GfxSettings.pools() && e.lightsOn() && night < 0.1f) drawLightPool(buffer, entry, def);
                             }
                             drawVehicle(buffer, entry, def, e, lod, doorOpen, prop);
                             paintWith(def, -1);
                             CUR_SIGN = false;
                             spent += System.nanoTime() - from;
                         });
+                if (e.lightsOn() && night > 0.1f && dist < 160) {
+                    context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.lightning(), (entry, buffer) -> Beams.draw(buffer, entry, def, night));
+                }
                 if (dist < 72 && !e.sign().isEmpty()) DestinationSigns.draw(context, matrices, def, e.sign());
             }
             matrices.popPose();
@@ -300,6 +306,44 @@ public final class VehicleRenderer {
     private static int CUR_PAINT = -1;
     private static Mesh.Recorder CUR_REC;
 
+    /** True while the inside of a vehicle is drawn, and while its cabin lamps are on. */
+    private static boolean CUR_INSIDE, CUR_CABIN;
+    /** How dark it is around the vehicle being drawn, 0 to 1. */
+    private static float CUR_NIGHT;
+    private static final int CABIN_LIGHT = 13 * 16;
+
+    private static void inside(Runnable parts) {
+        CUR_INSIDE = true;
+        try {
+            parts.run();
+        } finally {
+            CUR_INSIDE = false;
+        }
+    }
+
+    /** Where people ride together the lamps burn all the way; in a car only while a door is open. */
+    private static boolean cabinLit(VehicleDefinition def, VehicleSyncPayload.Entry e, float door) {
+        return switch (def.id()) {
+            case "ut:city_car", "ut:taxi", "ut:freight_truck", "ut:helicopter" -> door > 0.05f;
+            default -> e.lightsOn();
+        };
+    }
+
+    /** How dark it is at a place with this light, by the hour of the day. */
+    private static float nightAt(int light) {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level == null) return 0;
+        double hour = Math.floorMod(level.getOverworldClockTime(), 24000L);
+        double night = smooth((hour - 12300) / 1300) * (1 - smooth((hour - 22300) / 1300));
+        double bright = Math.max(light >> 8, (light & 255) * (1 - 0.94 * night)) / 240.0;
+        return (float) smooth((0.72 - bright) / 0.5);
+    }
+
+    private static double smooth(double t) {
+        double c = Math.max(0, Math.min(1, t));
+        return c * c * (3 - 2 * c);
+    }
+
     private static final java.util.Set<Integer> LAMPS = java.util.Set.of(
             0xFFF6D8, 0xFFF2B0, 0xFFD75E, 0xFFF3D6, 0xFFFFFF, 0xFF3030, 0xFF4040, 0xFF2A2A, 0x2AFF5A);
 
@@ -349,7 +393,7 @@ public final class VehicleRenderer {
      * every vehicle and picture was what made many vehicles slow; now each state is worked out once and shared.
      */
     private static final class Mesh {
-        /** Four corners, colour with the "shines" mark above it, alpha. */
+        /** Four corners, colour with the marks above it (1: shines, 2: in a lit cabin, 4: its window), alpha. */
         private static final int SIZE = 14;
         private static final float U = 0.56f, V = 0.43f; // a white spot of the texture
 
@@ -383,6 +427,7 @@ public final class VehicleRenderer {
             CUR_ENH = false;
             CUR_TEX = false;
             CUR_LIT = e.lightsOn();
+            CUR_CABIN = cabinLit(def, e, door);
             CUR_SIGN = key.sign;
             paintWith(def, e.paint());
             Recorder recorder = CUR_REC = new Recorder();
@@ -416,6 +461,7 @@ public final class VehicleRenderer {
             void box(float[][] corner, int rgb, float alpha, double cos, double sin, int mode) {
                 Numbers out = alpha < 1f ? glass : solid;
                 boolean shines = shines(rgb);
+                int marks = (shines ? 1 : 0) | (CUR_CABIN && CUR_INSIDE ? 2 : 0) | (CUR_CABIN && rgb == GLASS ? 4 : 0);
                 if (out.n + SIZE * 6 > out.data.length) out.data = java.util.Arrays.copyOf(out.data, out.data.length * 2);
                 for (int face = 0; face < FACES.length; face++) {
                     int[] f = FACES[face];
@@ -425,21 +471,30 @@ public final class VehicleRenderer {
                     rotNormal(face, sin == 0 && cos == 1 ? 0 : 1, mode, cos, sin, n);
                     float shade = shines ? 1f : n[0] * n[0] * 0.76f + n[2] * n[2] * 0.87f + n[1] * n[1] * (n[1] > 0 ? 1f : 0.55f);
                     int c = (int) ((rgb >> 16 & 255) * shade) << 16 | (int) ((rgb >> 8 & 255) * shade) << 8 | (int) ((rgb & 255) * shade);
-                    out.data[out.n++] = Float.intBitsToFloat(c | (shines ? 1 << 24 : 0));
+                    out.data[out.n++] = Float.intBitsToFloat(c | marks << 24);
                     out.data[out.n++] = alpha;
                 }
             }
         }
 
-        static void draw(VertexConsumer buffer, PoseStack.Pose pose, float[] d, int light) {
+        static void draw(VertexConsumer buffer, PoseStack.Pose pose, float[] d, int light, float night) {
             int block = light >> 8, sky = light & 255;
             for (int at = 0; at < d.length; at += SIZE) {
                 int c = Float.floatToRawIntBits(d[at + 12]);
                 float r = (c >> 16 & 255) / 255f, g = (c >> 8 & 255) / 255f, b = (c & 255) / 255f, a = d[at + 13];
-                boolean shines = c >> 24 != 0;
+                int marks = c >>> 24;
+                boolean shines = (marks & 1) != 0;
+                int by = marks > 1 ? Math.max(block, CABIN_LIGHT) : block;
+                if ((marks & 4) != 0) {
+                    // Seen from the dark, a lit window is clear and warm.
+                    r += (1f - r) * 0.8f * night;
+                    g += (0.90f - g) * 0.8f * night;
+                    b += (0.70f - b) * 0.8f * night;
+                    a *= 1f - 0.5f * night;
+                }
                 for (int k = 0; k < 4; k++) {
                     buffer.addVertex(pose, d[at + k * 3], d[at + k * 3 + 1], d[at + k * 3 + 2]).setColor(r, g, b, a)
-                            .setUv(U, V).setUv1(0, 10).setUv2(shines ? 240 : block, shines ? 240 : sky).setNormal(pose, 0f, 1f, 0f);
+                            .setUv(U, V).setUv1(0, 10).setUv2(shines ? 240 : by, shines ? 240 : sky).setNormal(pose, 0f, 1f, 0f);
                 }
             }
         }
@@ -615,6 +670,55 @@ public final class VehicleRenderer {
             if (f == 5) s = Math.min(s, 0.5f); // underside stays darkest
             CUR_SHADE[f] = s;
             CUR_SHADE_A[f] = Math.min(1.06f, Math.max(0.62f, 0.70f + 0.55f * dot));
+        }
+    }
+
+    /** The light of the lamps in the dark: on the ground ahead, and in the air. */
+    private static final class Beams {
+        static void draw(VertexConsumer buffer, PoseStack.Pose pose, VehicleDefinition def, float night) {
+            boolean rail = "rail".equals(def.category()), road = "road".equals(def.category());
+            double front = def.length() / 2, wide = def.width();
+            if (def.id().endsWith("_car") && rail) return;
+            if (rail || road) {
+                double far = rail ? 26 : 15;
+                // Softer to the sides and with the distance.
+                for (int i = 0; i < 9; i++) {
+                    double from = i / 9.0, to = (i + 1) / 9.0;
+                    float a = strength(from) * 0.30f * night, b = strength(to) * 0.30f * night;
+                    double half = wide * (0.48 + 1.05 * from), next = wide * (0.48 + 1.05 * to);
+                    double z = front + 0.25 + from * far, zNext = front + 0.25 + to * far;
+                    for (int side = -1; side <= 1; side += 2) quad(buffer, pose,
+                            0, 0.07, z, a, side * half, 0.07, z, 0, side * next, 0.07, zNext, 0, 0, 0.07, zNext, b, 0xFFEFC4);
+                }
+                double x = wide * 0.34, y = rail ? 1.25 : "ut:freight_truck".equals(def.id()) || "ut:city_bus".equals(def.id()) ? 0.95 : 0.75;
+                for (int side = -1; side <= 1; side += 2) cone(buffer, pose, side * x, y, front, rail ? 9 : 6, 0.09f * night);
+                // The lamps behind color the ground a little.
+                for (int side = -1; side <= 1; side += 2) quad(buffer, pose,
+                        0, 0.06, -front - 0.1, 0.16f * night, side * wide * 0.6, 0.06, -front - 0.1, 0, side * wide * 0.8, 0.06, -front - 2.6, 0, 0, 0.06, -front - 2.6, 0, 0xFF3A20);
+            } else if ("air".equals(def.category())) cone(buffer, pose, 0, 0.9, front, 12, 0.10f * night);
+        }
+
+        private static float strength(double t) {
+            return (float) (Math.min(1, t * 5 + 0.35) * (1 - t) * (1 - t));
+        }
+
+        /** A cone of light: four blades around its axis, bright at the lamp and gone at the end. */
+        private static void cone(VertexConsumer buffer, PoseStack.Pose pose, double x, double y, double z, double far, float a) {
+            for (int blade = 0; blade < 4; blade++) {
+                double turn = Math.PI * blade / 4, dx = Math.cos(turn), dy = Math.sin(turn);
+                for (int side = -1; side <= 1; side += 2) quad(buffer, pose,
+                        x, y, z, a, x + side * dx * 0.13, y + side * dy * 0.13, z, a * 0.4f,
+                        x + side * dx * far * 0.16, y - far * 0.05 + side * dy * far * 0.13, z + far, 0, x, y - far * 0.05, z + far, 0, 0xFFF3D6);
+            }
+        }
+
+        /** Both sides of a patch of light with a strength for each corner. */
+        private static void quad(VertexConsumer buffer, PoseStack.Pose pose, double x1, double y1, double z1, float a1, double x2, double y2, double z2, float a2,
+                                 double x3, double y3, double z3, float a3, double x4, double y4, double z4, float a4, int rgb) {
+            float r = (rgb >> 16 & 255) / 255f, g = (rgb >> 8 & 255) / 255f, b = (rgb & 255) / 255f;
+            double[][] at = {{x1, y1, z1, a1}, {x2, y2, z2, a2}, {x3, y3, z3, a3}, {x4, y4, z4, a4}};
+            for (double[] c : at) buffer.addVertex(pose, (float) c[0], (float) c[1], (float) c[2]).setColor(r, g, b, (float) c[3]);
+            for (int i = 3; i >= 0; i--) buffer.addVertex(pose, (float) at[i][0], (float) at[i][1], (float) at[i][2]).setColor(r, g, b, (float) at[i][3]);
         }
     }
 
@@ -967,7 +1071,7 @@ public final class VehicleRenderer {
             }
         }
         if (lod == 0) {
-            drawPlaneInterior(buffer, entry);
+            inside(() -> drawPlaneInterior(buffer, entry));
         }
     }
 
@@ -1109,9 +1213,9 @@ public final class VehicleRenderer {
             drawFerryDeckDetails(buffer, entry, e);
         }
         if (lod == 0) {
-            drawFerryBridgeInterior(buffer, entry);
-            drawFerryCabinInterior(buffer, entry);
-            drawFerryLoungeInterior(buffer, entry);
+            inside(() -> drawFerryBridgeInterior(buffer, entry));
+            inside(() -> drawFerryCabinInterior(buffer, entry));
+            inside(() -> drawFerryLoungeInterior(buffer, entry));
         }
     }
 
@@ -1594,7 +1698,7 @@ public final class VehicleRenderer {
                     box(buffer, entry, side * (W / 2 - 0.05), 0.60, cz, 0.04, 0.34, w - 0.1, 0x3F454E);
                 }
             }
-            drawCarInterior(buffer, entry);
+            inside(() -> drawCarInterior(buffer, entry));
         }
     }
 
@@ -1698,7 +1802,7 @@ public final class VehicleRenderer {
                     box(buffer, entry, side * (W / 2 - 0.05), 0.60, cz, 0.04, 0.34, w - 0.1, 0x3F454E);
                 }
             }
-            drawCarInterior(buffer, entry);
+            inside(() -> drawCarInterior(buffer, entry));
         }
     }
 
@@ -1787,7 +1891,7 @@ public final class VehicleRenderer {
             }
         }
         if (lod == 0) {
-            drawBusInterior(buffer, entry, L, W, doorsR);
+            inside(() -> drawBusInterior(buffer, entry, L, W, doorsR));
         }
     }
 
@@ -2102,7 +2206,7 @@ public final class VehicleRenderer {
                 box(buffer, entry, side * (W / 2 + 0.055), 1.78, cz + 0.35, 0.03, 0.05, 0.22, TRIM);
                 box(buffer, entry, side * (W / 2 - 0.05), 1.30, cz, 0.04, 0.9, 1.0, 0x3F454E);
             }
-            drawTruckInterior(buffer, entry);
+            inside(() -> drawTruckInterior(buffer, entry));
         }
     }
 
@@ -2248,7 +2352,7 @@ public final class VehicleRenderer {
 
         // --- interior (near LOD only) ---
         if (lod == 0) {
-            drawInterior(buffer, entry, def, L, W, liv, head, shinkansen, doors);
+            inside(() -> drawInterior(buffer, entry, def, L, W, liv, head, shinkansen, doors));
         }
     }
 
@@ -2705,7 +2809,7 @@ public final class VehicleRenderer {
 
         // --- interior ---
         if (lod == 0) {
-            drawTramInterior(buffer, entry, def, L, W);
+            inside(() -> drawTramInterior(buffer, entry, def, L, W));
         }
     }
 
@@ -2984,7 +3088,7 @@ public final class VehicleRenderer {
 
         // --- interior ---
         if (lod == 0) {
-            drawMaglevInterior(buffer, entry, def, L, W);
+            inside(() -> drawMaglevInterior(buffer, entry, def, L, W));
         }
     }
 
@@ -3249,7 +3353,14 @@ public final class VehicleRenderer {
             return;
         }
         CUR_GLOW = shines(rgb);
+        CUR_BOX_LIGHT = CUR_CABIN && (CUR_INSIDE || rgb == GLASS) ? Math.max(CUR_LIGHT >> 8, CABIN_LIGHT) << 8 | CUR_LIGHT & 255 : CUR_LIGHT;
         float r = ((rgb >> 16) & 0xFF) / 255f, g = ((rgb >> 8) & 0xFF) / 255f, b = (rgb & 0xFF) / 255f;
+        if (CUR_CABIN && rgb == GLASS) {
+            r += (1f - r) * 0.8f * CUR_NIGHT;
+            g += (0.90f - g) * 0.8f * CUR_NIGHT;
+            b += (0.70f - b) * 0.8f * CUR_NIGHT;
+            alpha *= 1f - 0.5f * CUR_NIGHT;
+        }
         // session5-photoreal: textured path state for this box. The
         // region decides the atlas tile; albedo regions (tyre tread)
         // carry their own colour, so the vertex colour drops to the
@@ -3390,6 +3501,7 @@ public final class VehicleRenderer {
     // ------------------------------------------------------------------
     /** Whether the box being drawn shines by itself. */
     private static boolean CUR_GLOW;
+    private static int CUR_BOX_LIGHT = 240 << 8 | 240;
 
     private static void quadT(VertexConsumer buffer, PoseStack.Pose entry,
                               float[] p1, float[] p2, float[] p3, float[] p4,
@@ -3399,15 +3511,15 @@ public final class VehicleRenderer {
         float u0 = uv[0], vT = uv[1], u1 = uv[2], vB = uv[3];
         buffer.addVertex(entry, p1[0], p1[1], p1[2])
                 .setColor(Math.min(1f, r * s1 + aR), Math.min(1f, g * s1 + aG), Math.min(1f, b * s1 + aB), a)
-                .setUv(u0, vB).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_LIGHT >> 8, CUR_GLOW ? 240 : CUR_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
+                .setUv(u0, vB).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_BOX_LIGHT >> 8, CUR_GLOW ? 240 : CUR_BOX_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
         buffer.addVertex(entry, p2[0], p2[1], p2[2])
                 .setColor(Math.min(1f, r * s2 + aR), Math.min(1f, g * s2 + aG), Math.min(1f, b * s2 + aB), a)
-                .setUv(u1, vB).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_LIGHT >> 8, CUR_GLOW ? 240 : CUR_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
+                .setUv(u1, vB).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_BOX_LIGHT >> 8, CUR_GLOW ? 240 : CUR_BOX_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
         buffer.addVertex(entry, p3[0], p3[1], p3[2])
                 .setColor(Math.min(1f, r * s3 + aR), Math.min(1f, g * s3 + aG), Math.min(1f, b * s3 + aB), a)
-                .setUv(u1, vT).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_LIGHT >> 8, CUR_GLOW ? 240 : CUR_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
+                .setUv(u1, vT).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_BOX_LIGHT >> 8, CUR_GLOW ? 240 : CUR_BOX_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
         buffer.addVertex(entry, p4[0], p4[1], p4[2])
                 .setColor(Math.min(1f, r * s4 + aR), Math.min(1f, g * s4 + aG), Math.min(1f, b * s4 + aB), a)
-                .setUv(u0, vT).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_LIGHT >> 8, CUR_GLOW ? 240 : CUR_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
+                .setUv(u0, vT).setUv1(0, 10).setUv2(CUR_GLOW ? 240 : CUR_BOX_LIGHT >> 8, CUR_GLOW ? 240 : CUR_BOX_LIGHT & 255).setNormal(entry, 0f, 1f, 0f);
     }
 }

@@ -31,6 +31,8 @@ public class VehicleState {
     public boolean stopHold;
     public boolean doorsOpen;
     public boolean lightsOn;
+    /** Whether it was last found on its way in the dark, which switches the lamps; by hand they can be switched in between. Not saved. */
+    boolean inTheDark;
     /**
      * Lock state for road vehicles (vehicle-key feature). While locked,
      * only a driver holding this vehicle's key item may drive it. Saved.

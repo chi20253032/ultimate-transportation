@@ -574,6 +574,26 @@ public class VehicleManager {
     }
 
     /** One tick of every running parking assist; runs before integration. */
+    /** Whoever drives into the night or a tunnel has the lamps on, and off again in daylight or when nobody is left. */
+    private void switchLamps(MinecraftServer server) {
+        var level = server.overworld();
+        for (VehicleState head : vehicles.values()) {
+            if (consistHead(head) != head) continue;
+            List<VehicleState> cars = trainOf(head);
+            boolean dark = false;
+            if (cars.stream().anyMatch(car -> !car.riders.isEmpty()) || InfraManager.INSTANCE.isAutopilot(head.uuid) || dev.ut.road.RoadDriveManager.INSTANCE.isDriving(head.uuid)) {
+                net.minecraft.core.BlockPos at = net.minecraft.core.BlockPos.containing(head.position.x, head.position.y + 2, head.position.z);
+                if (!level.isLoaded(at)) continue;
+                // Not on and off again at the edge of a shadow.
+                dark = level.getMaxLocalRawBrightness(at) < (head.inTheDark ? 11 : 8);
+            }
+            for (VehicleState car : cars) if (dark != car.inTheDark) {
+                car.inTheDark = dark;
+                car.lightsOn = dark;
+            }
+        }
+    }
+
     private void tickParkAssists(MinecraftServer server) {
         if (parkAssists.isEmpty()) return;
         for (UUID vehicleUuid : new ArrayList<>(parkAssists.keySet())) {
@@ -748,6 +768,7 @@ public class VehicleManager {
         //      the consist following so recovered heads take their
         //      followers with them on the next tick.
         tickStuckRecovery(server);
+        if (server.getTickCount() % 10 == 0) switchLamps(server);
         // 3) Rider follow: teleport each rider to their seat.
         //    Improvement session item 13: only the POSITION is glued to
         //    the seat; the view rotation is the player's own. Session 2
