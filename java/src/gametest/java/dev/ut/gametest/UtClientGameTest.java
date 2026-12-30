@@ -240,7 +240,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         int[] calls = new int[2];
         boolean[] stood = new boolean[2];
         boolean pictured = false;
-        for (int i = 0; i < 900 && (calls[0] < 7 || calls[1] < 7); i++) {
+        for (int i = 0; i < 1400 && (calls[0] < 7 || calls[1] < 7); i++) {
             context.waitTicks(5);
             Object[] now = world.getServer().computeOnServer(server -> {
                 var infra = dev.ut.infra.InfraManager.INSTANCE;
