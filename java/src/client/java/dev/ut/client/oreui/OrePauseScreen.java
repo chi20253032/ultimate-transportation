@@ -57,7 +57,7 @@ public class OrePauseScreen extends Screen {
                 b -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))));
         addRenderableWidget(OreButtonWidget.of(x, y + 96, bw, 20,
                 Component.translatable(this.minecraft.isLocalServer()
-                        ? "menu.returnToTitle" : "menu.disconnect"),
+                        ? "menu.returnToMenu" : "menu.disconnect"),
                 b -> {
                     // Identical to the vanilla game menu: an unsent
                     // abuse-report draft is offered first, then exit.

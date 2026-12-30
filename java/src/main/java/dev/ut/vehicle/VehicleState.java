@@ -114,7 +114,7 @@ public class VehicleState {
     public Vec3 seatWorldPosition(VehicleDefinition def, int seatIndex) {
         VehicleDefinition.Seat seat = def.seats().get(seatIndex);
         double sx = seat.x(), sy = seat.y(), sz = seat.z();
-        if ("road".equals(def.category()) && pitch != 0.0f) {
+        if (("road".equals(def.category()) || "rail".equals(def.category())) && pitch != 0.0f) {
             // Road vehicles pitch with the terrain (session 15): rotate the
             // seat offset around the local X axis (nose-up positive, front
             // is +Z) so riders stay on their seats on a slope. Other

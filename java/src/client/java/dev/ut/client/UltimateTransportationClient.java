@@ -77,6 +77,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 (payload, context) -> ClientVehicleStore.INSTANCE.apply(payload));
         ClientPlayNetworking.registerGlobalReceiver(InfraSyncPayload.ID,
                 (payload, context) -> ClientInfraStore.INSTANCE.apply(payload));
+        ClientPlayNetworking.registerGlobalReceiver(dev.ut.network.TracksPayload.ID,
+                (payload, context) -> ClientTracks.apply(payload));
         // Session 3, team N: the destination map opens as a web page
         // when the Web UI backend is available, vanilla otherwise.
         ClientPlayNetworking.registerGlobalReceiver(DestinationListPayload.ID,
@@ -87,10 +89,12 @@ public class UltimateTransportationClient implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             ClientVehicleStore.INSTANCE.clear();
             ClientInfraStore.INSTANCE.clear();
+            ClientTracks.clear();
         });
 
         VehicleRenderer.register();
         InfraRenderer.register();
+        dev.ut.client.render.TrackRenderer.register();
         VehicleSoundManager.register();
         // Improvement session 2, team C: smartphone screen + item use.
         // Registered before the right-click boarding callback below,
@@ -202,6 +206,14 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // and a start-of-tick press consumer that also covers the
         // empty hand and the smartphone in hand.
         UseItemCallback.EVENT.register((player, world, hand) -> tryVehicleClick(player));
+        // The track tool, clicked into the air with no line in the making, shows the lines there are.
+        UseItemCallback.EVENT.register((player, world, hand) -> {
+            if (world.isClientSide() && player.getItemInHand(hand).is(dev.ut.block.UtBlocks.TRACK_TOOL)
+                    && !player.isShiftKeyDown() && !ClientTracks.laying()) {
+                Minecraft.getInstance().gui.setScreen(new dev.ut.client.screen.LinesScreen());
+            }
+            return InteractionResult.PASS;
+        });
         ClientTickEvents.START_CLIENT_TICK.register(
                 UltimateTransportationClient::vehicleClickTick);
 

@@ -6,6 +6,7 @@ import dev.ut.infra.InfraManager;
 import dev.ut.network.DestinationListPayload;
 import dev.ut.network.DriveGoPayload;
 import dev.ut.network.InfraSyncPayload;
+import dev.ut.network.TracksPayload;
 import dev.ut.network.VehicleActionPayload;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
@@ -71,6 +72,7 @@ public class UltimateTransportation implements ModInitializer {
 
         PayloadTypeRegistry.clientboundPlay().register(VehicleSyncPayload.ID, VehicleSyncPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(InfraSyncPayload.ID, InfraSyncPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(TracksPayload.ID, TracksPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(DestinationListPayload.ID, DestinationListPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PhoneDataPayload.ID, PhoneDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(PhoneChatDataPayload.ID, PhoneChatDataPayload.CODEC);
@@ -371,8 +373,11 @@ public class UltimateTransportation implements ModInitializer {
         CommandRegistrationCallback.EVENT.register(UtCommands::register);
         // Session 4 (team T): /ut tpmode — autopilot teleport mode.
         CommandRegistrationCallback.EVENT.register(TpModeCommand::register);
+        CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> dev.ut.command.LineCommands.register(dispatcher));
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            // Worlds saved before 26.4 keep their vehicles and lines in another place.
+            dev.ut.storage.SaveUpgrade.run(server);
             VehicleManager.INSTANCE.bindPersistence(server);
             // Infra state binds after the vehicles so restored autopilot
             // entries can be matched to their vehicles.
@@ -396,6 +401,8 @@ public class UltimateTransportation implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             VehicleManager.INSTANCE.resetState();
             InfraManager.INSTANCE.resetState();
+            dev.ut.infra.TrackDrafts.INSTANCE.clear();
+            TracksPayload.forget();
             // Team C runtime state is per-world too (taxi sessions,
             // remote drives, phone notification history and watchers).
             RemoteDriveManager.INSTANCE.clear();
@@ -422,6 +429,7 @@ public class UltimateTransportation implements ModInitializer {
             RemoteDriveManager.INSTANCE.tick(server);
             VehicleManager.INSTANCE.tick(server);
             InfraManager.INSTANCE.tick(server);
+            TracksPayload.tick(server);
             TaxiService.INSTANCE.tick(server);
             PhoneService.tickWatchers(server);
             // session4-chest: once a second, drop the stored items of

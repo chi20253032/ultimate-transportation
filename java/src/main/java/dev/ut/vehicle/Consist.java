@@ -29,6 +29,24 @@ public class Consist {
         this.id = id;
     }
 
+    /** Forgets the way the train came; it is laid out anew from where the cars stand. */
+    public void forgetTrail() {
+        trail.clear();
+    }
+
+    /** Lays the trail through the cars where they stand (last car first), for a train that has not moved yet. */
+    public void layTrail(List<VehicleState> carsHeadFirst) {
+        if (!trail.isEmpty() || carsHeadFirst.size() < 2) return;
+        VehicleState tail = carsHeadFirst.getLast();
+        double rad = Math.toRadians(tail.yaw);
+        // Straight on behind the last car, so that every car finds its place at once.
+        trail.addLast(new Sample(tail.position.add(Math.sin(rad) * 60, 0, -Math.cos(rad) * 60), tail.yaw));
+        for (int i = carsHeadFirst.size() - 1; i >= 0; i--) {
+            VehicleState car = carsHeadFirst.get(i);
+            trail.addLast(new Sample(car.position, car.yaw));
+        }
+    }
+
     public void pushHead(Vec3 pos, float yaw) {
         Sample last = trail.peekLast();
         if (last != null && last.pos().distanceTo(pos) < MIN_POINT_SPACING) return;

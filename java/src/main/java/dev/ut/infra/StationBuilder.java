@@ -71,9 +71,18 @@ public final class StationBuilder {
     private record Plan(Map<BlockPos, Cell> cells, BlockPos signPos) {
     }
 
-    /** World Y of the platform top face for the current anchor. */
-    public static double platformTopY(InfraManager infra) {
-        return Math.floor(infra.anchor().y) + 1.0;
+    /** World Y of the platform top face at a stop. */
+    public static double platformTopY(Vec3 anchor, Station stop) {
+        return surfaceY(anchor, stop) + 1.0;
+    }
+
+    /** The block layer of the platform surface: the one the train's step plate is level with. */
+    private static int surfaceY(Vec3 anchor, Station stop) {
+        return (int) Math.floor(anchor.y + stop.position().y - 64.0 + 1e-6);
+    }
+
+    private static Vec3 toWorld(Vec3 anchor, double x, double z) {
+        return new Vec3(anchor.x + x, 0, anchor.z + z);
     }
 
     // ------------------------------------------------------------------
@@ -180,26 +189,26 @@ public final class StationBuilder {
      * the renderer's local +Z the direction of travel and +X the
      * platform side, like the signals and boards.
      */
-    public static DoorSpot doorSpot(InfraManager infra, RouteNetwork route, double arc) {
+    public static DoorSpot doorSpot(Vec3 anchor, RouteNetwork route, Station stop, double arc) {
         Geom g = new Geom(route);
         double sExt = arc + EXT;
         Vec3 centre = g.posAt(sExt);
         Vec3 side = g.sideAt(sExt);
         Vec3 local = centre.add(side.scale(DOOR_LATERAL));
-        Vec3 world = infra.toWorld(new Vec3(local.x, 64, local.z));
+        Vec3 world = toWorld(anchor, local.x, local.z);
         Vec3 dir = g.dirAt(sExt);
         float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
-        return new DoorSpot(new Vec3(world.x, platformTopY(infra), world.z), yaw);
+        return new DoorSpot(new Vec3(world.x, platformTopY(anchor, stop), world.z), yaw);
     }
 
     // ------------------------------------------------------------------
     // Plan
     // ------------------------------------------------------------------
 
-    private static Plan plan(InfraManager infra, RouteNetwork route, Station stop) {
+    private static Plan plan(Vec3 anchor, RouteNetwork route, Station stop) {
         Geom g = new Geom(route);
         double sSt = stop.arcM() + EXT;
-        int surfY = (int) Math.floor(infra.anchor().y);
+        int surfY = surfaceY(anchor, stop);
         Map<BlockPos, Cell> cells = new LinkedHashMap<>();
 
         // Bounding box (world block columns) of the platform rectangle.
@@ -208,7 +217,7 @@ public final class StationBuilder {
         for (double ds : new double[]{-HALF_LENGTH - 1, HALF_LENGTH + 1}) {
             for (double lat : new double[]{LAT_MIN - 1, LAT_MAX + 1}) {
                 Vec3 c = g.posAt(sSt + ds).add(g.sideAt(sSt + ds).scale(lat));
-                Vec3 w = infra.toWorld(new Vec3(c.x, 64, c.z));
+                Vec3 w = toWorld(anchor, c.x, c.z);
                 minWx = Math.min(minWx, w.x);
                 maxWx = Math.max(maxWx, w.x);
                 minWz = Math.min(minWz, w.z);
@@ -225,8 +234,8 @@ public final class StationBuilder {
 
         for (int bx = bx0; bx <= bx1; bx++) {
             for (int bz = bz0; bz <= bz1; bz++) {
-                double lx = bx + 0.5 - infra.anchor().x;
-                double lz = bz + 0.5 - infra.anchor().z;
+                double lx = bx + 0.5 - anchor.x;
+                double lz = bz + 0.5 - anchor.z;
                 double[] pr = g.project(lx, lz);
                 double s = pr[0], lat = pr[1];
                 if (s < sSt - HALF_LENGTH || s > sSt + HALF_LENGTH) continue;
@@ -262,7 +271,7 @@ public final class StationBuilder {
             for (double along : new double[]{-0.55, 0.55}) {
                 double s = sSt + off + along;
                 Vec3 c = g.posAt(s).add(g.sideAt(s).scale(4.3));
-                Vec3 w = infra.toWorld(new Vec3(c.x, 64, c.z));
+                Vec3 w = toWorld(anchor, c.x, c.z);
                 BlockPos pos = new BlockPos(
                         (int) Math.floor(w.x), surfY + 1, (int) Math.floor(w.z));
                 cells.put(pos, new Cell(Blocks.OAK_STAIRS.defaultBlockState()
@@ -273,7 +282,7 @@ public final class StationBuilder {
         // Station name sign near the departure board (board is at +7 m).
         double sSign = sSt + 8.0;
         Vec3 sc = g.posAt(sSign).add(g.sideAt(sSign).scale(3.1));
-        Vec3 sw = infra.toWorld(new Vec3(sc.x, 64, sc.z));
+        Vec3 sw = toWorld(anchor, sc.x, sc.z);
         BlockPos signPos = new BlockPos(
                 (int) Math.floor(sw.x), surfY + 1, (int) Math.floor(sw.z));
         Vec3 f = g.sideAt(sSign).scale(-1); // front faces the track
@@ -298,9 +307,9 @@ public final class StationBuilder {
     // Build / clear
     // ------------------------------------------------------------------
 
-    public static Result build(ServerLevel world, InfraManager infra,
+    public static Result build(ServerLevel world, Vec3 anchor,
                                RouteNetwork route, Station stop) {
-        Plan plan = plan(infra, route, stop);
+        Plan plan = plan(anchor, route, stop);
         int placed = 0;
         for (Map.Entry<BlockPos, Cell> e : plan.cells().entrySet()) {
             BlockState cur = world.getBlockState(e.getKey());
@@ -318,18 +327,19 @@ public final class StationBuilder {
         if (!world.getBlockState(pos).is(Blocks.OAK_SIGN)) return false;
         if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
         String shortName = stop.name().replace(" Station", "");
+        boolean japanese = stop.name().endsWith("駅");
         sign.updateText(text -> text.asMutable()
-                .setLine(0, Component.literal(shortName))
-                .setLine(1, Component.literal("Station"))
+                .setLine(japanese ? 1 : 0, Component.literal(shortName))
+                .setLine(japanese ? 0 : 1, Component.literal(japanese ? "" : "Station"))
                 .asImmutable(), SignTextSlot.FRONT);
         sign.setChanged();
         world.getChunkSource().blockChanged(pos);
         return true;
     }
 
-    public static int clear(ServerLevel world, InfraManager infra,
+    public static int clear(ServerLevel world, Vec3 anchor,
                             RouteNetwork route, Station stop) {
-        Plan plan = plan(infra, route, stop);
+        Plan plan = plan(anchor, route, stop);
         int removed = 0;
         BlockState air = Blocks.AIR.defaultBlockState();
         for (Map.Entry<BlockPos, Cell> e : plan.cells().entrySet()) {

@@ -157,7 +157,11 @@ public class VehicleManager {
     public void restore(VehicleState state) {
         vehicles.put(state.uuid, state);
         if (state.consistId != null) {
-            consists.computeIfAbsent(state.consistId, Consist::new);
+            // The save knows each car's place in its train, not the train itself.
+            List<UUID> cars = consists.computeIfAbsent(state.consistId, Consist::new).carUuids;
+            int at = 0;
+            while (at < cars.size() && vehicles.get(cars.get(at)).consistIndex < state.consistIndex) at++;
+            cars.add(at, state.uuid);
         }
     }
 
@@ -434,6 +438,18 @@ public class VehicleManager {
         return null;
     }
 
+    /** Every car of the train a vehicle belongs to, first car first; just the vehicle when it is on its own. */
+    public List<VehicleState> trainOf(VehicleState member) {
+        Consist consist = member.consistId == null ? null : consists.get(member.consistId);
+        if (consist == null || consist.carUuids.size() < 2) return List.of(member);
+        List<VehicleState> out = new ArrayList<>(consist.carUuids.size());
+        for (UUID uuid : consist.carUuids) {
+            VehicleState car = vehicles.get(uuid);
+            if (car != null) out.add(car);
+        }
+        return out.isEmpty() ? List.of(member) : out;
+    }
+
     /** The head vehicle of the consist {@code member} belongs to (or itself). */
     public VehicleState consistHead(VehicleState member) {
         if (member.consistId == null) return member;
@@ -654,6 +670,8 @@ public class VehicleManager {
                 v.stopHold = false;
             }
         }
+        // Trains that stand on a track are placed on it, car by car; only the others follow their first car's trail.
+        java.util.Set<UUID> onTrack = new java.util.HashSet<>();
         // 1) Integrate heads and free vehicles.
         for (VehicleState v : vehicles.values()) {
             boolean follower = v.consistId != null && v.consistIndex > 0;
@@ -676,6 +694,7 @@ public class VehicleManager {
                         // by InfraManager from its own state, so they are
                         // skipped here — their block system owns them.
                         applyRailCollision(server, v, def, prevPos);
+                        if (InfraManager.INSTANCE.guide(v, null)) onTrack.add(v.uuid);
                     } else {
                         applyVerticalModel(server, v, def, dt, prevPos);
                     }
@@ -696,6 +715,11 @@ public class VehicleManager {
             if (consist.carUuids.isEmpty()) continue;
             VehicleState head = vehicles.get(consist.carUuids.get(0));
             if (head == null) continue;
+            if (onTrack.contains(head.uuid)) {
+                consist.forgetTrail();
+                continue;
+            }
+            consist.layTrail(trainOf(head));
             consist.pushHead(head.position, head.yaw);
             for (int i = 1; i < consist.carUuids.size(); i++) {
                 VehicleState car = vehicles.get(consist.carUuids.get(i));
@@ -749,9 +773,8 @@ public class VehicleManager {
             }
             VehicleDefinition def = definitions.get(v.definitionId);
             if (def == null) continue;
-            boolean infraOwnsReseat = InfraManager.INSTANCE.isAutopilot(v.uuid);
+            boolean infraOwnsReseat = InfraManager.INSTANCE.isAutopilot(consistHead(v).uuid);
             boolean autopilot = infraOwnsReseat
-                    || InfraManager.INSTANCE.isAutopilot(consistHead(v).uuid)
                     || RoadDriveManager.INSTANCE.isDriving(v.uuid);
             Float prevYaw = followPrevYaw.put(v.uuid, v.yaw);
             float deltaYaw = 0.0f;

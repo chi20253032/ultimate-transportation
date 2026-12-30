@@ -39,9 +39,11 @@ public class OreButtonMixin {
                 self.getWidth(), self.getHeight(),
                 self.active, self.isHovered(), self.isFocused(), primary);
         int color = OreUi.buttonTextColor(self.active, self.isHovered(), primary);
-        context.centeredText(Minecraft.getInstance().font,
-                self.getMessage(), self.getX() + self.getWidth() / 2,
-                self.getY() + (self.getHeight() - 8) / 2, color);
+        // Dark letters on a light face are read best without a shadow.
+        boolean dark = (color >> 16 & 255) + (color >> 8 & 255) + (color & 255) < 300;
+        var font = Minecraft.getInstance().font;
+        context.text(font, self.getMessage(), self.getX() + (self.getWidth() - font.width(self.getMessage())) / 2,
+                self.getY() + (self.getHeight() - 8) / 2, color, !dark);
         ci.cancel();
     }
 }

@@ -2,8 +2,6 @@ package dev.ut.road;
 
 import dev.ut.block.UtBlocks;
 import dev.ut.infra.InfraManager;
-import dev.ut.infra.RouteNetwork;
-import dev.ut.infra.Station;
 import dev.ut.vehicle.TeleportRescue;
 import dev.ut.vehicle.TpModeSettings;
 import dev.ut.vehicle.VehicleDefinition;
@@ -688,16 +686,10 @@ public class RoadDriveManager {
             }
         }
         out.sort(Comparator.comparingDouble(d -> d.target().distanceToSqr(v.position)));
-        if (InfraManager.INSTANCE.anchorSet()) {
-            Set<String> stationSeen = new HashSet<>();
-            for (RouteNetwork route : InfraManager.INSTANCE.routes()) {
-                for (Station st : route.stops()) {
-                    if (!stationSeen.add(st.name())) continue;
-                    Vec3 w = InfraManager.INSTANCE.toWorld(st.position());
-                    out.add(new Destination("駅: " + st.name()
-                            + String.format(" (%.0f, %.0f, %.0f)", w.x, w.y, w.z), w, false, true));
-                }
-            }
+        for (Map.Entry<String, Vec3> station : InfraManager.INSTANCE.stationPlaces().entrySet()) {
+            Vec3 w = station.getValue();
+            out.add(new Destination("駅: " + station.getKey()
+                    + String.format(" (%.0f, %.0f, %.0f)", w.x, w.y, w.z), w, false, true));
         }
         addStructureDestinations(world, v, out);
         lastDestinations.put(lastPlayerKey(v), out);

@@ -51,6 +51,10 @@ jobs:
         run: |
           javac -d /tmp/ut java/src/main/java/dev/ut/infra/ObstacleStopLogic.java java/tests/ObstacleStopTest.java
           java -cp /tmp/ut ObstacleStopTest
+      - name: Track through the clicked points
+        run: |
+          javac -d /tmp/ut java/src/main/java/dev/ut/infra/TrackCurve.java java/tests/TrackCurveTest.java
+          java -cp /tmp/ut TrackCurveTest
       - name: Bedrock
         run: node bedrock/tests/logic-test.mjs
       - name: Rust

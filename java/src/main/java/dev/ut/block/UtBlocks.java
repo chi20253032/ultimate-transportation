@@ -64,6 +64,8 @@ public final class UtBlocks {
     public static Block PARKING_BLOCK;
     public static Block CHARGER_BLOCK;
     public static Item VEHICLE_KEY;
+    /** Lays rail lines (see TrackTool). */
+    public static Item TRACK_TOOL;
 
     /** Creative-mode item group holding every UT block and item (item 14). */
     public static CreativeModeTab ITEM_GROUP;
@@ -79,6 +81,9 @@ public final class UtBlocks {
         ResourceKey<Item> keyKey = ResourceKey.create(Registries.ITEM, KEY_ID);
         VEHICLE_KEY = Registry.register(BuiltInRegistries.ITEM, KEY_ID,
                 new Item(new Item.Properties().setId(keyKey).stacksTo(1)));
+        Identifier toolId = UltimateTransportation.id("track_tool");
+        TRACK_TOOL = Registry.register(BuiltInRegistries.ITEM, toolId, new dev.ut.infra.TrackTool(
+                new Item.Properties().setId(ResourceKey.create(Registries.ITEM, toolId)).stacksTo(1)));
         // Item 14: until now the blocks and the key existed but appeared
         // in no creative tab, so they could only be obtained via /give.
         // They now live in a dedicated UT creative tab.
@@ -96,6 +101,7 @@ public final class UtBlocks {
                             // so pre-merge worlds lose nothing.
                             entries.accept(CHARGER_BLOCK);
                             entries.accept(VEHICLE_KEY);
+                            entries.accept(TRACK_TOOL);
                             // Improvement session 2, team C: the smartphone
                             // joins the same tab. The lambda runs lazily
                             // (when the creative inventory is built), after
