@@ -36,7 +36,13 @@ public record VehicleSyncPayload(List<Entry> vehicles) implements CustomPacketPa
                         float yaw, float pitch, double speed, boolean doorsOpen, boolean lightsOn,
                         double energy, boolean locked,
                         boolean autopilot, List<String> riders, List<Integer> riderSeats,
-                        List<String> standing) {
+                        List<String> standing, int paint, String sign) {
+        /** The same vehicle at another speed, for drawing what moves with it. */
+        public Entry withSpeed(double other) {
+            return new Entry(uuid, definitionId, x, y, z, yaw, pitch, other, doorsOpen, lightsOn, energy, locked,
+                    autopilot, riders, riderSeats, standing, paint, sign);
+        }
+
         // Hand-written codec (the field count outgrew the tuple helpers);
         // encode/decode orders must stay identical.
         //
@@ -69,6 +75,8 @@ public record VehicleSyncPayload(List<Entry> vehicles) implements CustomPacketPa
                     }
                     buf.writeVarInt(e.standing().size());
                     for (String s : e.standing()) buf.writeUUID(UUID.fromString(s));
+                    buf.writeInt(e.paint());
+                    buf.writeUtf(e.sign());
                 },
                 buf -> {
                     UUID uuid = buf.readUUID();
@@ -95,7 +103,7 @@ public record VehicleSyncPayload(List<Entry> vehicles) implements CustomPacketPa
                     List<String> standing = new ArrayList<>(tn);
                     for (int i = 0; i < tn; i++) standing.add(buf.readUUID().toString());
                     return new Entry(uuid, defId, x, y, z, yaw, pitch, speed, doors, lights,
-                            energy, locked, autopilot, riders, riderSeats, standing);
+                            energy, locked, autopilot, riders, riderSeats, standing, buf.readInt(), buf.readUtf());
                 });
     }
 

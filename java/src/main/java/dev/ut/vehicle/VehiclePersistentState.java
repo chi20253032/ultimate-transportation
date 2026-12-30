@@ -41,6 +41,7 @@ public class VehiclePersistentState extends SavedData {
         for (int i = 0; i < list.size(); i++) {
             VehicleManager.INSTANCE.restore(VehicleState.fromNbt(list.getCompoundOrEmpty(i)));
         }
+        RideMemory.load(nbt.getListOrEmpty("rides"));
         return state;
     }
 
@@ -51,6 +52,7 @@ public class VehiclePersistentState extends SavedData {
             list.add(v.toNbt());
         }
         nbt.put("vehicles", list);
+        nbt.put("rides", RideMemory.save());
         return nbt;
     }
 

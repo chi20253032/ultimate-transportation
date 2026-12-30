@@ -28,7 +28,8 @@ public final class LineCommands {
 
     static {
         TRAINS.put("commuter", List.of("ut:commuter_train_front", "ut:commuter_train_car", "ut:commuter_train_front"));
-        TRAINS.put("shinkansen", List.of("ut:shinkansen_front", "ut:shinkansen_front", "ut:shinkansen_front"));
+        TRAINS.put("shinkansen", List.of("ut:shinkansen_front", "ut:shinkansen_car", "ut:shinkansen_front"));
+        TRAINS.put("express", List.of("ut:express_front", "ut:express_car", "ut:express_front"));
         TRAINS.put("maglev", List.of("ut:maglev_shinkansen"));
         TRAINS.put("tram", List.of("ut:tram"));
     }

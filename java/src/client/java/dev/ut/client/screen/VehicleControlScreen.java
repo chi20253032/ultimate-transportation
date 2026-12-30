@@ -65,8 +65,20 @@ public class VehicleControlScreen extends Screen {
                 .bounds(cx - 160, y + 26, 150, 20).build());
         lightButton = addRenderableWidget(Button.builder(Component.literal("ライト"), b -> send(false, true))
                 .bounds(cx + 10, y + 26, 150, 20).build());
+        VehicleSyncPayload.Entry e = stateSupplier.get();
+        addRenderableWidget(Button.builder(Component.literal("塗装を変える ▶"), b -> nextPaint(stateSupplier.get())).bounds(cx - 160, y + 52, 100, 20).build());
+        if (e != null && dev.ut.vehicle.Looks.hasSigns(e.definitionId())) {
+            net.minecraft.client.gui.components.EditBox words = new net.minecraft.client.gui.components.EditBox(
+                    font, cx - 50, y + 52, 118, 20, Component.literal("行先表示"));
+            words.setMaxLength(dev.ut.vehicle.Looks.LONGEST_SIGN);
+            words.setValue(e.sign());
+            addRenderableWidget(words);
+            addRenderableWidget(Button.builder(Component.literal("行先を出す"), b ->
+                    command("sign " + (words.getValue().isBlank() ? "自動" : words.getValue())))
+                    .bounds(cx + 72, y + 52, 88, 20).build());
+        }
         addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
-                .bounds(cx - 50, y + 56, 100, 20).build());
+                .bounds(cx - 50, y + 80, 100, 20).build());
     }
 
     /**
@@ -94,9 +106,23 @@ public class VehicleControlScreen extends Screen {
         }
     }
 
+    private static void command(String words) {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        if (player != null) player.connection.sendCommand("ut " + words);
+    }
+
+    /** Gives the vehicle the next colour of the list; after the last one its original paint. */
+    public static void nextPaint(VehicleSyncPayload.Entry e) {
+        java.util.List<String> paints = new java.util.ArrayList<>(dev.ut.vehicle.Looks.PAINTS.keySet());
+        paints.add("元");
+        int at = paints.size() - 1;
+        for (int i = 0; e != null && i < at; i++) if (dev.ut.vehicle.Looks.PAINTS.get(paints.get(i)) == e.paint()) at = i;
+        command("paint " + paints.get((at + 1) % paints.size()));
+    }
+
     private void send(boolean toggleDoors, boolean toggleLights) {
         ClientPlayNetworking.send(new VehicleInputPayload(
-                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f));
+                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f, 0f));
         if (brake > 0) brake = 0; // one-shot brake pulse; holding is via repeated input
     }
 

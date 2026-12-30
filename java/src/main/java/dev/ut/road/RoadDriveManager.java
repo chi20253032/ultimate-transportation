@@ -350,6 +350,17 @@ public class RoadDriveManager {
         return drives.containsKey(vehicleUuid);
     }
 
+    /** Where a car that drives itself is going, or null. */
+    public Destination destinationOf(UUID vehicleUuid) {
+        Drive d = drives.get(vehicleUuid);
+        return d == null ? null : d.dest;
+    }
+
+    public String goalOf(UUID vehicleUuid) {
+        Drive d = drives.get(vehicleUuid);
+        return d == null ? null : d.label;
+    }
+
     public void cancel(UUID vehicleUuid, boolean stopVehicle) {
         Drive d = drives.remove(vehicleUuid);
         if (d != null && stopVehicle) {

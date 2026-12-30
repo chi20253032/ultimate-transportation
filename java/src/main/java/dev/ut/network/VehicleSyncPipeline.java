@@ -49,7 +49,7 @@ public final class VehicleSyncPipeline {
                          boolean doorsOpen, boolean lightsOn,
                          double energy, boolean locked, boolean autopilot,
                          List<UUID> riderIds, List<Integer> riderSeats,
-                         List<UUID> standingIds) {
+                         List<UUID> standingIds, int paint, String sign) {
     }
 
     /**
@@ -59,7 +59,7 @@ public final class VehicleSyncPipeline {
     public static List<Sample> capture(Collection<VehicleState> states) {
         List<Sample> out = new ArrayList<>(states.size());
         for (VehicleState v : states) {
-            boolean autopilot = InfraManager.INSTANCE.isAutopilot(v.uuid)
+            boolean autopilot = InfraManager.INSTANCE.isAutopilot(VehicleManager.INSTANCE.consistHead(v).uuid)
                     || RoadDriveManager.INSTANCE.isDriving(v.uuid);
             List<UUID> riderIds = new ArrayList<>(v.riders.size());
             List<Integer> riderSeats = new ArrayList<>(v.riders.size());
@@ -72,7 +72,8 @@ public final class VehicleSyncPipeline {
                     v.position.x, v.position.y, v.position.z,
                     v.yaw, v.pitch, v.speed, v.doorsOpen, v.lightsOn,
                     v.energy, v.locked, autopilot,
-                    List.copyOf(riderIds), List.copyOf(riderSeats), List.copyOf(standing)));
+                    List.copyOf(riderIds), List.copyOf(riderSeats), List.copyOf(standing), v.paint,
+                    dev.ut.vehicle.Looks.sign(v)));
         }
         return out;
     }
@@ -86,7 +87,7 @@ public final class VehicleSyncPipeline {
         return new VehicleSyncPayload.Entry(s.uuid(), s.definitionId(),
                 s.x(), s.y(), s.z(), s.yaw(), s.pitch(), s.speed(),
                 s.doorsOpen(), s.lightsOn(), s.energy(), s.locked(), s.autopilot(),
-                riders, s.riderSeats(), standing);
+                riders, s.riderSeats(), standing, s.paint(), s.sign());
     }
 
     /** Build a payload from samples sequentially (pure, any thread). */

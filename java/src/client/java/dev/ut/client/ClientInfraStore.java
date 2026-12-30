@@ -12,6 +12,9 @@ public final class ClientInfraStore {
     private volatile List<InfraSyncPayload.BoardEntry> boards = List.of();
     private volatile List<InfraSyncPayload.PlatformDoorEntry> platformDoors = List.of();
 
+    private volatile List<InfraSyncPayload.CrossingEntry> crossings = List.of();
+    private volatile List<InfraSyncPayload.LightEntry> lights = List.of();
+
     private ClientInfraStore() {
     }
 
@@ -19,6 +22,8 @@ public final class ClientInfraStore {
         this.signals = payload.signals();
         this.boards = payload.boards();
         this.platformDoors = payload.platformDoors();
+        this.crossings = payload.crossings();
+        this.lights = payload.lights();
     }
 
     /** Forget everything (item 1: no stale infra across worlds). */
@@ -26,6 +31,8 @@ public final class ClientInfraStore {
         this.signals = List.of();
         this.boards = List.of();
         this.platformDoors = List.of();
+        this.crossings = List.of();
+        this.lights = List.of();
     }
 
     public List<InfraSyncPayload.SignalEntry> signals() {
@@ -34,6 +41,14 @@ public final class ClientInfraStore {
 
     public List<InfraSyncPayload.BoardEntry> boards() {
         return boards;
+    }
+
+    public List<InfraSyncPayload.CrossingEntry> crossings() {
+        return crossings;
+    }
+
+    public List<InfraSyncPayload.LightEntry> lights() {
+        return lights;
     }
 
     public List<InfraSyncPayload.PlatformDoorEntry> platformDoors() {

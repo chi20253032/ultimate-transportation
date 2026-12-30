@@ -95,6 +95,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
         VehicleRenderer.register();
         InfraRenderer.register();
         dev.ut.client.render.TrackRenderer.register();
+        dev.ut.client.render.RoadsideRenderer.register();
         VehicleSoundManager.register();
         // Improvement session 2, team C: smartphone screen + item use.
         // Registered before the right-click boarding callback below,
@@ -387,7 +388,13 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 // left. Left must decrease the yaw, right increase it.
                 if (client.options.keyLeft.isDown()) steer = -2.0f;
                 if (client.options.keyRight.isDown()) steer = 2.0f;
-                boolean active = throttle != 0 || brake != 0 || steer != 0;
+                // A helicopter climbs with the jump key and comes down with the sprint key.
+                float lift = 0;
+                if ("ut:helicopter".equals(current.definitionId())) {
+                    if (client.options.keyJump.isDown()) lift = 1;
+                    else if (client.options.keySprint.isDown()) lift = -1;
+                }
+                boolean active = throttle != 0 || brake != 0 || steer != 0 || lift != 0;
                 // Send one final all-zero payload when the keys are
                 // released; otherwise the server keeps the last nonzero
                 // throttle latched and the vehicle accelerates forever.
@@ -395,7 +402,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 if (active || inputActive || pendingDoors || pendingLights) {
                     ClientPlayNetworking.send(new VehicleInputPayload(
                             current.uuid().toString(), throttle, brake,
-                            pendingDoors, pendingLights, steer));
+                            pendingDoors, pendingLights, steer, lift));
                     pendingDoors = false;
                     pendingLights = false;
                 }

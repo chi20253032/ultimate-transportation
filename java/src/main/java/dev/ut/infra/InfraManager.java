@@ -340,6 +340,17 @@ public final class InfraManager {
         return linesVersion;
     }
 
+    /** Where a train that runs by itself is going: the last stop ahead of it. Null for any other. */
+    public String goalOf(UUID head) {
+        LineOps line = lineOfAutopilot(head);
+        if (line == null) return null;
+        Auto a = line.autopilots.get(head);
+        int last = line.route.stops().size() - 1, dir = a.dir;
+        // Standing at the end of the line it already shows where it goes next.
+        if (a.dwelling && (a.targetStop + dir < 0 || a.targetStop + dir > last)) dir = -dir;
+        return line.route.stop(dir > 0 ? last : 0).name();
+    }
+
     // -- What the roadside asks -------------------------------------------
 
     void changed() {

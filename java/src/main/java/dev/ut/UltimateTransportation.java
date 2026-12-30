@@ -219,6 +219,7 @@ public class UltimateTransportation implements ModInitializer {
             if (payload.toggleDoors()) ridden.doorsOpen = !ridden.doorsOpen;
             if (payload.toggleLights()) ridden.lightsOn = !ridden.lightsOn;
             v.yaw += payload.steerYawDelta();
+            v.lift = payload.lift();
         });
 
         // One-shot vehicle actions (improvement session): right-click
@@ -367,13 +368,20 @@ public class UltimateTransportation implements ModInitializer {
         // vehicle does not keep the driver's last throttle (the same
         // unmanned-acceleration bug as /ut leave, via the other exit).
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT
-                .register((handler, server) ->
-                        VehicleManager.INSTANCE.disembark(handler.getPlayer()));
+                .register((handler, server) -> {
+                    dev.ut.vehicle.RideMemory.leave(handler.getPlayer());
+                    VehicleManager.INSTANCE.disembark(handler.getPlayer());
+                });
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                server.execute(() -> dev.ut.vehicle.RideMemory.join(server, handler.getPlayer())));
 
         CommandRegistrationCallback.EVENT.register(UtCommands::register);
         // Session 4 (team T): /ut tpmode — autopilot teleport mode.
         CommandRegistrationCallback.EVENT.register(TpModeCommand::register);
-        CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> dev.ut.command.LineCommands.register(dispatcher));
+        CommandRegistrationCallback.EVENT.register((dispatcher, context, environment) -> {
+            dev.ut.command.LineCommands.register(dispatcher);
+            dev.ut.command.LookCommands.register(dispatcher);
+        });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             // Worlds saved before 26.4 keep their vehicles and lines in another place.

@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
  * whose shapes are worked out once, and only pieces in view are drawn.
  */
 public final class TrackRenderer {
-    private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("ultimate_transportation", "textures/entity/track.png");
+    static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("ultimate_transportation", "textures/entity/track.png");
     /** Points in a piece; they are about 2 m apart. */
     private static final int PIECE = 12;
     private static final double GAUGE = 0.72;

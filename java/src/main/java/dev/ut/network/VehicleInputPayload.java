@@ -9,7 +9,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /** Client -> server driving input for the vehicle the player is riding. */
 public record VehicleInputPayload(String vehicleUuid, double throttle, double brake,
-                                  boolean toggleDoors, boolean toggleLights, float steerYawDelta)
+                                  boolean toggleDoors, boolean toggleLights, float steerYawDelta, float lift)
         implements CustomPacketPayload {
     public static final Type<VehicleInputPayload> ID = new Type<>(UltimateTransportation.id("vehicle_input"));
 
@@ -20,6 +20,7 @@ public record VehicleInputPayload(String vehicleUuid, double throttle, double br
             ByteBufCodecs.BOOL, VehicleInputPayload::toggleDoors,
             ByteBufCodecs.BOOL, VehicleInputPayload::toggleLights,
             ByteBufCodecs.FLOAT, VehicleInputPayload::steerYawDelta,
+            ByteBufCodecs.FLOAT, VehicleInputPayload::lift,
             VehicleInputPayload::new);
 
     public UUID vehicleUuidParsed() {

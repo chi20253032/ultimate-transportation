@@ -86,6 +86,7 @@ public class WebControlScreen extends WebScreen {
             }
             case "doors" -> send(true, false);
             case "lights" -> send(false, true);
+            case "paint" -> dev.ut.client.screen.VehicleControlScreen.nextPaint(ClientVehicleStore.INSTANCE.get(vehicleUuid));
             default -> {
             }
         }
@@ -93,7 +94,7 @@ public class WebControlScreen extends WebScreen {
 
     private void send(boolean toggleDoors, boolean toggleLights) {
         ClientPlayNetworking.send(new VehicleInputPayload(
-                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f));
+                vehicleUuid.toString(), throttle, brake, toggleDoors, toggleLights, 0f, 0f));
         if (brake > 0) brake = 0; // one-shot brake pulse, as in the vanilla screen
     }
 }

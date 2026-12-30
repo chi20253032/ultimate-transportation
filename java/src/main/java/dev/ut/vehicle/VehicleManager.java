@@ -107,6 +107,7 @@ public class VehicleManager {
         failedRecoveries.clear();
         manualUnstickFailures.clear();
         persistentState = null;
+        RideMemory.clear();
         // Session 3 (Team U): the next world's first snapshot must be
         // delivered even if it equals the previous world's last one,
         // and a worker build captured from the old world is dropped
@@ -122,6 +123,11 @@ public class VehicleManager {
     public void bindPersistence(MinecraftServer server) {
         resetState();
         this.persistentState = VehiclePersistentState.get(server);
+    }
+
+    /** Something about a vehicle changed that has to be saved. */
+    public void markDirty() {
+        dirty();
     }
 
     private void dirty() {
@@ -272,6 +278,7 @@ public class VehicleManager {
                 VehicleState head = consistHead(v);
                 head.throttle = 0;
                 head.brake = 1.0;
+                head.lift = 0;
             }
         }
     }
@@ -967,9 +974,13 @@ public class VehicleManager {
         switch (def.category()) {
             case "air" -> {
                 double groundY = world.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                if ("ut:helicopter".equals(def.id())) {
+                    HelicopterModel.step(v, def, v.riders.containsValue(0), groundY, dt);
+                } else {
                 // No dedicated elevator channel in the Java input payload:
                 // the driver's throttle doubles as elevator (see FlightModel).
                 FlightModel.fromDefinition(def).step(v, v.throttle, groundY, dt);
+                }
                 // Session 3 (Team V): body collision for aircraft. The
                 // flight model owns only the vertical channel, so
                 // without this the plane flew straight through

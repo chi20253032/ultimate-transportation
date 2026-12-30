@@ -43,6 +43,12 @@ public class VehicleState {
     public int consistIndex;
     public String routeId;  // nullable
     public double energy = 1.0;
+    /** Paint as RGB, or -1 for the colour it came in. */
+    public int paint = -1;
+    /** Words for the destination signs; empty: they show by themselves where it is going. */
+    public String sign = "";
+    /** The pilot's up (1) and down (-1) of a helicopter. Not saved. */
+    public double lift;
     /** player uuid -> seat index */
     public final Map<UUID, Integer> riders = new HashMap<>();
 
@@ -147,6 +153,8 @@ public class VehicleState {
         nbt.putBoolean("lightsOn", lightsOn);
         nbt.putBoolean("locked", locked);
         nbt.putDouble("energy", energy);
+        if (paint >= 0) nbt.putInt("paint", paint);
+        if (!sign.isEmpty()) nbt.putString("sign", sign);
         nbt.putBoolean("airborne", airborne);
         nbt.putDouble("verticalSpeed", verticalSpeed);
         if (consistId != null) nbt.store("consistId", UUIDUtil.CODEC, consistId);
@@ -167,6 +175,8 @@ public class VehicleState {
         s.lightsOn = nbt.getBooleanOr("lightsOn", false);
         s.locked = nbt.getBooleanOr("locked", false);
         s.energy = nbt.getDoubleOr("energy", 0.0);
+        s.paint = nbt.getIntOr("paint", -1);
+        s.sign = nbt.getStringOr("sign", "");
         s.airborne = nbt.getBooleanOr("airborne", false);
         s.verticalSpeed = nbt.getDoubleOr("verticalSpeed", 0.0);
         nbt.read("consistId", UUIDUtil.CODEC).ifPresent(id -> s.consistId = id);
