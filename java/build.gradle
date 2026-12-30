@@ -30,6 +30,10 @@ loom {
             sourceSet sourceSets.client
         }
     }
+    // Two games on one server need two names.
+    runs.configureEach {
+        if (System.getenv('UT_ROLE') != null) programArgs('--username', System.getenv('UT_ROLE') == 'host' ? 'Host' : 'Guest')
+    }
 }
 
 // The game itself is started and looked at: gradle runClientGameTest
