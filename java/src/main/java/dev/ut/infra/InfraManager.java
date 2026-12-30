@@ -1298,7 +1298,7 @@ public final class InfraManager {
 
     /** Service-clock seconds: one game day (24000 ticks) maps to 86400 s. */
     private double serviceNowS(MinecraftServer server) {
-        return server.overworld().getDayTime() * 3.6;
+        return server.overworld().getOverworldClockTime() * 3.6;
     }
 
     /** Live status line for one stop on one line, from actual vehicle state. */

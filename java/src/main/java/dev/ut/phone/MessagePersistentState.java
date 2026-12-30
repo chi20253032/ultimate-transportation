@@ -2,6 +2,7 @@ package dev.ut.phone;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -16,7 +17,8 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * decoding restores into it.
  */
 public class MessagePersistentState extends SavedData {
-    public static final String KEY = "ultimate_transportation_messages";
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "messages");
 
     private static final Codec<MessagePersistentState> CODEC = CompoundTag.CODEC.xmap(
             MessagePersistentState::createFromNbt,

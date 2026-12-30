@@ -366,7 +366,7 @@ public class RoadDriveManager {
 
     private void notify(MinecraftServer server, Drive d, String msg) {
         ServerPlayer p = server.getPlayerList().getPlayer(d.driverUuid);
-        if (p != null) p.displayClientMessage(Component.literal(msg), false);
+        if (p != null) p.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -2168,8 +2168,8 @@ public class RoadDriveManager {
         // real terrain.
         int unloaded = countUnloadedCorridor(world, v.position, dest);
         if (unloaded > 0) {
-            driver.displayClientMessage(Component.literal(
-                    "経路周辺のチャンクを読み込んでいます…（約" + unloaded + " チャンク）"), false);
+            driver.sendSystemMessage(Component.literal(
+                    "経路周辺のチャンクを読み込んでいます…（約" + unloaded + " チャンク）"));
         }
         ensureCorridorLoaded(world, v.position, dest, v.uuid);
         // Session 3 (item 1): progressive search expansion at drive

@@ -41,7 +41,7 @@ public final class VehicleChestService {
 
     /** Payload type + receiver registration (called from the mod init). */
     public static void register() {
-        PayloadTypeRegistry.playC2S().register(OpenVehicleChestPayload.ID, OpenVehicleChestPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(OpenVehicleChestPayload.ID, OpenVehicleChestPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(OpenVehicleChestPayload.ID, (payload, context) ->
                 open(context.player(), payload.vehicleUuid()));
     }
@@ -86,7 +86,7 @@ public final class VehicleChestService {
         if (v == null) return;
         String refusal = accessRefusal(player, v);
         if (refusal != null) {
-            player.displayClientMessage(Component.literal(refusal), true);
+            player.sendOverlayMessage(Component.literal(refusal));
             return;
         }
         VehicleChestStore.notePosition(v.uuid, v.position);

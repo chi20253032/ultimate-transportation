@@ -327,7 +327,7 @@ public class TaxiService {
                 s.strangerNotified = true;
                 String msg = "別のプレイヤーがタクシーに乗車したため、空き次第あなたの場所へ向かいます。";
                 NotifyLog.push(s.callerUuid, msg);
-                if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+                if (caller != null) caller.sendSystemMessage(Component.literal(msg));
             }
             s.progressSinceMs = System.currentTimeMillis();
             return;
@@ -346,13 +346,13 @@ public class TaxiService {
             }
             String msg = "タクシーが到着しました。乗車してください（鍵は不要です）。";
             NotifyLog.push(s.callerUuid, msg);
-            if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+            if (caller != null) caller.sendSystemMessage(Component.literal(msg));
         } else {
             removeSession(s);
             if (taxi != null) taxi.doorsOpen = false;
             String msg = "タクシーが到着できませんでした: " + message;
             NotifyLog.push(s.callerUuid, msg);
-            if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+            if (caller != null) caller.sendSystemMessage(Component.literal(msg));
         }
     }
 
@@ -379,7 +379,7 @@ public class TaxiService {
         NotifyLog.push(s.callerUuid, msg);
         ServerPlayer caller =
                 server.getPlayerList().getPlayer(s.callerUuid);
-        if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -569,7 +569,7 @@ public class TaxiService {
         s.progressSinceMs = now;
         String msg = "呼び出し地点が変わったため、タクシーはあなたの現在地へ移動します。";
         NotifyLog.push(s.callerUuid, msg);
-        caller.displayClientMessage(Component.literal(msg), false);
+        caller.sendSystemMessage(Component.literal(msg));
         return true;
     }
 
@@ -595,7 +595,7 @@ public class TaxiService {
         s.chosen = null;
         NotifyLog.push(s.callerUuid, message);
         ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
-        if (caller != null) caller.displayClientMessage(Component.literal(message), false);
+        if (caller != null) caller.sendSystemMessage(Component.literal(message));
     }
 
     /**
@@ -694,7 +694,7 @@ public class TaxiService {
         taxi.doorsOpen = false;
         NotifyLog.push(s.callerUuid, msg);
         ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
-        if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     /** Give up returning: end the session, the taxi waits where it is. */
@@ -704,7 +704,7 @@ public class TaxiService {
         if (taxi != null) taxi.doorsOpen = false;
         NotifyLog.push(s.callerUuid, msg);
         ServerPlayer caller = server.getPlayerList().getPlayer(s.callerUuid);
-        if (caller != null) caller.displayClientMessage(Component.literal(msg), false);
+        if (caller != null) caller.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------

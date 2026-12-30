@@ -149,7 +149,7 @@ public final class NaviService {
             }
         }
         if (refusal != null) {
-            player.displayClientMessage(Component.literal(refusal), false);
+            player.sendSystemMessage(Component.literal(refusal));
             send(server, player, false, refusal);
             return;
         }
@@ -169,7 +169,7 @@ public final class NaviService {
             st.endState = "";
             st.manualStop = false;
         }
-        player.displayClientMessage(Component.literal(result), false);
+        player.sendSystemMessage(Component.literal(result));
         PhoneService.recordDriveStart(player, result);
         send(server, player, false, result);
     }
@@ -187,7 +187,7 @@ public final class NaviService {
         } else {
             msg = "自動運転中ではありません。";
         }
-        player.displayClientMessage(Component.literal(msg), false);
+        player.sendSystemMessage(Component.literal(msg));
         send(server, player, false, msg);
     }
 
@@ -207,7 +207,7 @@ public final class NaviService {
             favs.add(dest);
             msg = "お気に入りに追加しました: " + dest.label();
         }
-        player.displayClientMessage(Component.literal(msg), false);
+        player.sendSystemMessage(Component.literal(msg));
         send(server, player, true, msg);
     }
 

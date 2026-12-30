@@ -1,7 +1,7 @@
 package dev.ut.block;
 
 import dev.ut.UltimateTransportation;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.component.DataComponents;
@@ -84,7 +84,7 @@ public final class UtBlocks {
         // They now live in a dedicated UT creative tab.
         ITEM_GROUP = Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB,
                 UltimateTransportation.id("main"),
-                FabricItemGroup.builder()
+                FabricCreativeModeTab.builder()
                         .title(Component.translatable("itemGroup.ultimate_transportation.main"))
                         .icon(() -> new ItemStack(ROAD_BLOCK))
                         .displayItems((displayContext, entries) -> {

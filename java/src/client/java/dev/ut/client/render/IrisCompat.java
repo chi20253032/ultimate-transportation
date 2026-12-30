@@ -119,10 +119,10 @@ public final class IrisCompat {
                 try {
                     Minecraft client = Minecraft.getInstance();
                     if (client != null && client.player != null) {
-                        client.player.displayClientMessage(Component.literal(
+                        client.player.sendSystemMessage(Component.literal(
                                 "Irisのシェーダーパックを検出しました。競合回避のため "
                                         + "FSR / UTフレーム生成 / RTX は自動で停止します"
-                                        + "（設定値は保持され、パックを切ると戻ります）。"), false);
+                                        + "（設定値は保持され、パックを切ると戻ります）。"));
                     }
                 } catch (Throwable ignored) {
                     // Notification is best-effort; the log line above is the record.

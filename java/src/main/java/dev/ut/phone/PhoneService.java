@@ -176,7 +176,7 @@ public final class PhoneService {
                                     String uuidStr, String text) {
         UUID partner = parseUuid(uuidStr);
         if (partner == null || !MessageStore.isKnown(partner)) {
-            player.displayClientMessage(Component.literal("送信できません（相手が見つかりません）。"), false);
+            player.sendSystemMessage(Component.literal("送信できません（相手が見つかりません）。"));
             return;
         }
         ServerPlayer recipient = server.getPlayerList().getPlayer(partner);
@@ -187,7 +187,7 @@ public final class PhoneService {
                 player.getUUID(), player.getName().getString(),
                 partner, partnerName, text);
         if (stored == null) {
-            player.displayClientMessage(Component.literal("送信できません（メッセージが空です）。"), false);
+            player.sendSystemMessage(Component.literal("送信できません（メッセージが空です）。"));
             return;
         }
         // Sending implies the sender is looking at this conversation.
@@ -200,7 +200,7 @@ public final class PhoneService {
         String notice = player.getName().getString() + " さんからメッセージが届きました";
         NotifyLog.push(partner, notice);
         if (recipient != null) {
-            recipient.displayClientMessage(Component.literal("【スマホ】" + notice), false);
+            recipient.sendSystemMessage(Component.literal("【スマホ】" + notice));
             sendData(server, recipient);
         }
     }
@@ -233,7 +233,7 @@ public final class PhoneService {
             }
             case "call_taxi" -> {
                 String msg = TaxiService.INSTANCE.callTaxi(server, player);
-                player.displayClientMessage(Component.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "taxi_dest" -> {
                 // The target string carries the destination index.
@@ -244,18 +244,18 @@ public final class PhoneService {
                     index = -1;
                 }
                 String msg = TaxiService.INSTANCE.chooseDestination(player, index);
-                player.displayClientMessage(Component.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "taxi_coord" -> {
                 // X travels in the uuid field, Z in the text field
                 // (the phone payload's two free strings).
                 String msg = TaxiService.INSTANCE.setCoordinateDestination(
                         server, player, payload.vehicleUuid(), payload.text());
-                player.displayClientMessage(Component.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "cancel_taxi" -> {
                 String msg = TaxiService.INSTANCE.cancelTaxi(server, player);
-                player.displayClientMessage(Component.literal(msg), false);
+                player.sendSystemMessage(Component.literal(msg));
             }
             case "summon" -> summon(server, player, payload.vehicleUuid());
             case "toggle_lock" -> toggleLock(server, player, payload.vehicleUuid());
@@ -282,21 +282,21 @@ public final class PhoneService {
     private static void summon(MinecraftServer server, ServerPlayer player, String uuidStr) {
         VehicleState v = keyedRoadVehicle(player, uuidStr);
         if (v == null) {
-            player.displayClientMessage(Component.literal("呼び寄せできません（対象車両が見つからないか、鍵がありません）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（対象車両が見つからないか、鍵がありません）。"));
             return;
         }
         if (!v.riders.isEmpty()) {
-            player.displayClientMessage(Component.literal("呼び寄せできません（誰かが乗車中です）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（誰かが乗車中です）。"));
             return;
         }
         if (RoadDriveManager.INSTANCE.isDriving(v.uuid)
                 || RemoteDriveManager.INSTANCE.isActive(v.uuid)) {
-            player.displayClientMessage(Component.literal("その車両はすでに移動中です。"), false);
+            player.sendSystemMessage(Component.literal("その車両はすでに移動中です。"));
             return;
         }
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         if (def != null && "battery".equals(def.powerType()) && v.energy <= 0.0) {
-            player.displayClientMessage(Component.literal("呼び寄せできません（バッテリー切れです）。"), false);
+            player.sendSystemMessage(Component.literal("呼び寄せできません（バッテリー切れです）。"));
             return;
         }
         final VehicleState target = v;
@@ -311,31 +311,31 @@ public final class PhoneService {
                             : "車両の呼び寄せが終了しました: " + label + "（" + message + "）";
                     NotifyLog.push(player.getUUID(), msg);
                     if (owner != null) {
-                        owner.displayClientMessage(Component.literal(msg), false);
+                        owner.sendSystemMessage(Component.literal(msg));
                         sendData(server, owner);
                     }
                 });
         if ("出発しました".equals(result)) {
             String msg = "車両の呼び寄せを開始しました: " + label;
             NotifyLog.push(player.getUUID(), msg);
-            player.displayClientMessage(Component.literal(msg), false);
+            player.sendSystemMessage(Component.literal(msg));
         } else {
             String msg = "呼び寄せできません: " + label + " — " + result;
             NotifyLog.push(player.getUUID(), msg);
-            player.displayClientMessage(Component.literal(msg), false);
+            player.sendSystemMessage(Component.literal(msg));
         }
     }
 
     private static void toggleLock(MinecraftServer server, ServerPlayer player, String uuidStr) {
         VehicleState v = keyedRoadVehicle(player, uuidStr);
         if (v == null) {
-            player.displayClientMessage(Component.literal("操作できません（対象車両が見つからないか、鍵がありません）。"), false);
+            player.sendSystemMessage(Component.literal("操作できません（対象車両が見つからないか、鍵がありません）。"));
             return;
         }
         v.locked = !v.locked;
         String msg = (v.locked ? "施錠しました: " : "解錠しました: ") + shortName(v.definitionId);
         NotifyLog.push(player.getUUID(), msg);
-        player.displayClientMessage(Component.literal(msg), false);
+        player.sendSystemMessage(Component.literal(msg));
     }
 
     // ------------------------------------------------------------------
@@ -418,14 +418,14 @@ public final class PhoneService {
     private static void adminOp(MinecraftServer server, ServerPlayer player,
                                 String action, String uuidStr) {
         if (!isAdmin(player)) {
-            player.displayClientMessage(Component.literal("管理機能にはOP権限（権限レベル2以上）が必要です。"), false);
+            player.sendSystemMessage(Component.literal("管理機能にはOP権限（権限レベル2以上）が必要です。"));
             sendAdminData(server, player);
             return;
         }
         UUID uuid = parseUuid(uuidStr);
         VehicleState v = uuid != null ? VehicleManager.INSTANCE.get(uuid) : null;
         if (v == null) {
-            player.displayClientMessage(Component.literal("対象車両が見つかりません。"), false);
+            player.sendSystemMessage(Component.literal("対象車両が見つかりません。"));
             sendAdminData(server, player);
             return;
         }
@@ -457,7 +457,7 @@ public final class PhoneService {
         };
         if (!msg.isEmpty()) {
             NotifyLog.push(player.getUUID(), "【管理】" + msg);
-            player.displayClientMessage(Component.literal(msg), false);
+            player.sendSystemMessage(Component.literal(msg));
         }
         sendAdminData(server, player);
     }
@@ -584,7 +584,7 @@ public final class PhoneService {
                 for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                     if (UtBlocks.hasKey(p, v.uuid)) {
                         NotifyLog.push(p.getUUID(), msg);
-                        p.displayClientMessage(Component.literal(msg), false);
+                        p.sendSystemMessage(Component.literal(msg));
                     }
                 }
             }

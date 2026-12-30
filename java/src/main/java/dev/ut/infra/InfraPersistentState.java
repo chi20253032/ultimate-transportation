@@ -2,6 +2,7 @@ package dev.ut.infra;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -15,7 +16,8 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * which read/write the live manager state at save/load time.
  */
 public class InfraPersistentState extends SavedData {
-    public static final String KEY = "ultimate_transportation_infra";
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "infra");
 
     private static final Codec<InfraPersistentState> CODEC = CompoundTag.CODEC.xmap(
             InfraPersistentState::createFromNbt,

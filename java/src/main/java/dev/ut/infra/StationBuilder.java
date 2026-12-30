@@ -218,7 +218,7 @@ public final class StationBuilder {
         int bx0 = (int) Math.floor(minWx) - 1, bx1 = (int) Math.floor(maxWx) + 1;
         int bz0 = (int) Math.floor(minWz) - 1, bz1 = (int) Math.floor(maxWz) + 1;
 
-        BlockState surfaceEdge = Blocks.YELLOW_CONCRETE.defaultBlockState();
+        BlockState surfaceEdge = Blocks.CONCRETE.yellow().defaultBlockState();
         BlockState surfaceMain = Blocks.STONE_BRICKS.defaultBlockState();
         BlockState roofSlab = Blocks.STONE_BRICK_SLAB.defaultBlockState()
                 .setValue(SlabBlock.TYPE, SlabType.BOTTOM);

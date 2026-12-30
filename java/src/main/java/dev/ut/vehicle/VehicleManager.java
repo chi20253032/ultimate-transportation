@@ -580,8 +580,8 @@ public class VehicleManager {
                 parkAssists.remove(vehicleUuid);
                 v.throttle = 0;
                 v.brake = 1.0;
-                if (player != null) player.displayClientMessage(Component.literal(
-                        "駐車アシスト: 時間切れのため解除しました。"), false);
+                if (player != null) player.sendSystemMessage(Component.literal(
+                        "駐車アシスト: 時間切れのため解除しました。"));
                 continue;
             }
             if (dist <= 0.30) {
@@ -593,9 +593,9 @@ public class VehicleManager {
                 v.throttle = 0;
                 v.brake = 1.0;
                 parkAssists.remove(vehicleUuid);
-                if (player != null) player.displayClientMessage(Component.literal(pa.chargerSpot
+                if (player != null) player.sendSystemMessage(Component.literal(pa.chargerSpot
                         ? "駐車アシスト: 駐車ブロックに停車しました。停車中に充電されます。"
-                        : "駐車アシスト: 駐車ブロックに停車しました。"), false);
+                        : "駐車アシスト: 駐車ブロックに停車しました。"));
                 continue;
             }
             // Blocked: the assist is applying throttle but the vehicle
@@ -606,8 +606,8 @@ public class VehicleManager {
                     parkAssists.remove(vehicleUuid);
                     v.throttle = 0;
                     v.brake = 1.0;
-                    if (player != null) player.displayClientMessage(Component.literal(
-                            "駐車アシスト: 障害物のため駐車ブロックに近づけませんでした。"), false);
+                    if (player != null) player.sendSystemMessage(Component.literal(
+                            "駐車アシスト: 障害物のため駐車ブロックに近づけませんでした。"));
                     continue;
                 }
             } else {
@@ -1949,11 +1949,11 @@ public class VehicleManager {
     private void notifyAboard(MinecraftServer server, VehicleState v, String message) {
         for (UUID rider : v.riders.keySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(rider);
-            if (p != null) p.displayClientMessage(Component.literal(message), true);
+            if (p != null) p.sendOverlayMessage(Component.literal(message));
         }
         for (UUID stander : standingAboard(v.uuid)) {
             ServerPlayer p = server.getPlayerList().getPlayer(stander);
-            if (p != null) p.displayClientMessage(Component.literal(message), true);
+            if (p != null) p.sendOverlayMessage(Component.literal(message));
         }
     }
 

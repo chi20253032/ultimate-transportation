@@ -192,7 +192,7 @@ public final class UtWebBackend implements WebBackend {
             if (client == null) return;
             client.execute(() -> {
                 if (client.player != null) {
-                    client.player.displayClientMessage(Component.literal(message), false);
+                    client.player.sendSystemMessage(Component.literal(message));
                 }
             });
         } catch (Throwable ignored) {

@@ -2,6 +2,7 @@ package dev.ut.storage;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -17,7 +18,8 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * store, which owns the registry lookup).
  */
 public class VehicleChestPersistentState extends SavedData {
-    public static final String KEY = "ultimate_transportation_vehicle_chests";
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "vehicle_chests");
 
     private static final Codec<VehicleChestPersistentState> CODEC = CompoundTag.CODEC.xmap(
             VehicleChestPersistentState::createFromNbt,

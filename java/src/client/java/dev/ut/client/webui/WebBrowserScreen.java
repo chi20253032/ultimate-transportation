@@ -142,8 +142,8 @@ public class WebBrowserScreen extends Screen {
                 // No dead end: the phone's text browser takes over.
                 failed = true;
                 if (minecraft != null && minecraft.player != null) {
-                    minecraft.player.displayClientMessage(Component.literal(
-                            "Webブラウザを開けないため、テキストブラウザで開きます。"), false);
+                    minecraft.player.sendSystemMessage(Component.literal(
+                            "Webブラウザを開けないため、テキストブラウザで開きます。"));
                 }
                 dev.ut.client.phone.PhoneClient.openTextBrowser(initialUrl);
                 return;

@@ -87,8 +87,8 @@ public final class SnsService {
         Long last = LAST_POST_AT.get(me);
         if (last != null && now - last < POST_INTERVAL_MS) {
             long waitSec = (POST_INTERVAL_MS - (now - last) + 999) / 1000;
-            player.displayClientMessage(Component.literal(
-                    "投稿が速すぎます。あと " + waitSec + " 秒待ってください。"), false);
+            player.sendSystemMessage(Component.literal(
+                    "投稿が速すぎます。あと " + waitSec + " 秒待ってください。"));
             return;
         }
         // Keep the shared name directory current, like messaging does.
@@ -96,7 +96,7 @@ public final class SnsService {
         SnsStore.StoredPost stored = SnsStore.post(
                 me, player.getName().getString(), text);
         if (stored == null) {
-            player.displayClientMessage(Component.literal("投稿できません（本文が空です）。"), false);
+            player.sendSystemMessage(Component.literal("投稿できません（本文が空です）。"));
             return;
         }
         LAST_POST_AT.put(me, now);
@@ -117,7 +117,7 @@ public final class SnsService {
         if (!SnsStore.delete(id, player.getUUID())) {
             // Either the post is already gone, or it is not theirs.
             if (SnsStore.byId(id) != null) {
-                player.displayClientMessage(Component.literal("自分の投稿だけ削除できます。"), false);
+                player.sendSystemMessage(Component.literal("自分の投稿だけ削除できます。"));
             }
             return;
         }

@@ -2,6 +2,7 @@ package dev.ut.vehicle;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
@@ -18,7 +19,8 @@ import net.minecraft.world.level.saveddata.SavedDataType;
  * {@link CompoundTag#CODEC}.
  */
 public class VehiclePersistentState extends SavedData {
-    public static final String KEY = "ultimate_transportation_vehicles";
+    public static final Identifier KEY =
+            Identifier.fromNamespaceAndPath("ultimate_transportation", "vehicles");
 
     private static final Codec<VehiclePersistentState> CODEC = CompoundTag.CODEC.xmap(
             VehiclePersistentState::createFromNbt,
