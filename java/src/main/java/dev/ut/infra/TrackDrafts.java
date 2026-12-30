@@ -30,8 +30,14 @@ public final class TrackDrafts {
     private static final int MOST_LINES = 60;
 
     /** A line in the making; {@code id} is the finished line it changes, or empty for a new one. */
-    public record Draft(String id, List<Node> nodes) {
+    public record Draft(String id, List<Node> nodes, InfraManager.Fork fork) {
+        Draft(String id, List<Node> nodes) {
+            this(id, nodes, null);
+        }
     }
+
+    /** How much track (m) a branch shares with the line it leaves, so that it swings out like at a switch. */
+    private static final double SHARED = 18;
 
     private final Map<UUID, Draft> drafts = new HashMap<>();
     private int version;
@@ -92,6 +98,12 @@ public final class TrackDrafts {
                 } else if (!line.ring() && spot.at().distanceTo(line.nodes().getFirst().at()) < 4) {
                     set(who, new Draft(line.id(), line.nodes().reversed()));
                     say(player, "「" + line.name() + "」の始まりから続けます。");
+                } else if (infra.forkNear(spot.at()) != null) {
+                    InfraManager.Fork fork = infra.forkNear(spot.at());
+                    OwnLine from = infra.ownLine(fork.lineId());
+                    Node first = from.nodes().stream().filter(n -> n.station().equals(fork.station())).findFirst().orElseThrow();
+                    set(who, new Draft("", List.of(first), fork));
+                    say(player, "「" + from.name() + "」の" + fork.station() + "から支線を始めます。次の場所（" + (int) STATION_GAP + " m より先）を右クリック。");
                 } else if (station) {
                     say(player, addStation(player.level(), line, spot.at()));
                 } else {
@@ -107,9 +119,18 @@ public final class TrackDrafts {
             say(player, "1番駅を置きました。次の場所を右クリック。しゃがんで右クリックすると駅になります。");
             return;
         }
+        if (draft.fork() != null && draft.nodes().size() == 1) {
+            Vec3 lead = infra.leadFrom(draft.fork(), at, SHARED), from = draft.nodes().getFirst().at();
+            if (lead == null || Math.hypot(at.x - from.x, at.z - from.z) < STATION_GAP || Math.hypot(at.x - lead.x, at.z - lead.z) > FARTHEST) {
+                say(player, "支線は、駅から " + (int) STATION_GAP + " m より先、線路ののびている向きへ始めてください。");
+                return;
+            }
+            tryNode(player, draft, with(draft.nodes(), new Node(lead, "")), new Node(at, station ? stationName(draft.nodes()) : ""));
+            return;
+        }
         Node first = draft.nodes().getFirst(), last = draft.nodes().getLast();
         double gap = Math.hypot(at.x - last.at().x, at.z - last.at().z);
-        if (draft.nodes().size() > 1 && Math.hypot(at.x - first.at().x, at.z - first.at().z) < NEAREST) {
+        if (draft.fork() == null && draft.nodes().size() > 1 && Math.hypot(at.x - first.at().x, at.z - first.at().z) < NEAREST) {
             // Back at the beginning: the line becomes a ring.
             if (draft.nodes().size() < 3) {
                 say(player, "輪にするには、もう1か所まわり道をしてから始まりの駅を右クリックしてください。");
@@ -154,7 +175,7 @@ public final class TrackDrafts {
             say(player, "1本の線路は " + Math.round(LONGEST / 1000) + " km までです。");
             return;
         }
-        set(player.getUUID(), new Draft(draft.id(), nodes));
+        set(player.getUUID(), new Draft(draft.id(), nodes, draft.fork()));
         StringBuilder sb = new StringBuilder(node.isStation() ? node.station() + "を置きました。" : nodes.size() + "点め。");
         sb.append("全長 ").append(Math.round(length)).append(" m");
         if (curve.steepest() > 0.08) sb.append("（急な坂 ").append(Math.round(curve.steepest() * 100)).append("%）");
@@ -206,8 +227,10 @@ public final class TrackDrafts {
                 set(who, null);
                 say(player, "線路づくりをやめました。");
             } else {
-                set(who, new Draft(draft.id(), draft.nodes().subList(0, draft.nodes().size() - 1)));
-                say(player, "ひとつ戻しました（残り" + (draft.nodes().size() - 1) + "点）。");
+                // The shared piece at the beginning of a branch goes with the first point behind it.
+                int left = draft.fork() != null && draft.nodes().size() == 3 ? 1 : draft.nodes().size() - 1;
+                set(who, new Draft(draft.id(), draft.nodes().subList(0, left), draft.fork()));
+                say(player, "ひとつ戻しました（残り" + left + "点）。");
             }
             return;
         }
@@ -323,6 +346,8 @@ public final class TrackDrafts {
             if (!world.isLoaded(pos)) continue;
             BlockState state = world.getBlockState(pos);
             if (state.isAir() || state.getDestroySpeed(world, pos) < 0) continue;
+            // A chest and the like is in the way, but what is in it is not to be lost: that one is left to the player.
+            if (dig && state.hasBlockEntity()) continue;
             boolean wet = !state.getFluidState().isEmpty();
             if (wet || !state.getCollisionShape(world, pos).isEmpty()) hit.add(pos);
         }

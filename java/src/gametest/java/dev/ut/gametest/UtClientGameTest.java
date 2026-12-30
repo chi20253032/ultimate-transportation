@@ -32,6 +32,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             run(world, "gamerule minecraft:advance_time false");
             ownLine(context, world);
             ringLine(context, world);
+            branchLine(context, world);
             road(context, world);
             everyVehicle(context, world);
             many(context, world);
@@ -193,6 +194,91 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "ut line clear 1");
         run(world, "ut line remove 1");
         context.waitTicks(5);
+    }
+
+    private static void clicks(TestSingleplayerContext world, double[]... clicks) {
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            for (double[] c : clicks) dev.ut.infra.TrackDrafts.INSTANCE.click(player, new Vec3(c[0] + 0.5, c[1], c[2] + 0.5), c[3] > 0);
+        });
+    }
+
+    /** A branch leaves a line at its middle station; a train on each, and both keep running through the shared one. */
+    private static void branchLine(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 100 -30 190 facing 120 -60 240");
+        context.waitTicks(20);
+        clicks(world, new double[]{0, -60, 220, 1}, new double[]{100, -60, 220, 1}, new double[]{200, -60, 220, 1});
+        run(world, "ut line finish");
+        clicks(world, new double[]{100, -60, 220, 0}, new double[]{160, -60, 256, 0}, new double[]{170, -60, 330, 1});
+        run(world, "ut line finish");
+        String made = world.getServer().computeOnServer(server -> {
+            var infra = dev.ut.infra.InfraManager.INSTANCE;
+            var lines = infra.ownLines();
+            return lines.size() + " " + lines.getLast().nodes().size() + " " + infra.routes().getLast().stop(0).id().equals(infra.routes().get(2).stop(1).id());
+        });
+        check(made.equals("2 4 true"), "the branch begins at the station of the first line: " + made);
+        run(world, "ut line train 1 commuter 2");
+        run(world, "ut line train 2 tram");
+        context.waitTicks(30);
+        run(world, "tp @s 96 -48 204 facing 132 -60 232");
+        context.waitTicks(10);
+        context.takeScreenshot("branch");
+        java.util.Set<String> stops = new java.util.TreeSet<>();
+        double closest = 1e9;
+        for (int i = 0; i < 800 && stops.size() < 5 || i < 300; i++) {
+            context.waitTicks(5);
+            Object[] now = world.getServer().computeOnServer(server -> {
+                var infra = dev.ut.infra.InfraManager.INSTANCE;
+                StringBuilder at = new StringBuilder();
+                var a = infra.trainHeads("own:1").getFirst();
+                var b = infra.trainHeads("own:2").getFirst();
+                for (var head : List.of(a, b)) if (head.doorsOpen && head.speed == 0) {
+                    String line = head == a ? "路線1 " : "路線2 ";
+                    for (var s : infra.stationPlaces().entrySet()) if (s.getKey().startsWith(line) && s.getValue().distanceTo(head.position) < 25) at.append(s.getKey()).append(',');
+                }
+                double near = 1e9;
+                for (var p : VehicleManager.INSTANCE.trainOf(a)) for (var q : VehicleManager.INSTANCE.trainOf(b)) near = Math.min(near, p.position.distanceTo(q.position));
+                return new Object[]{at.toString(), near};
+            });
+            for (String s : ((String) now[0]).split(",")) if (!s.isEmpty()) stops.add(s);
+            closest = Math.min(closest, (double) now[1]);
+        }
+        System.out.println("UTTEST branch: " + stops + ", never closer than " + closest);
+        check(stops.size() == 5, "both trains call at all their stations: " + stops);
+        check(closest > 12, "they never meet in the shared station: " + closest);
+        // The branch goes; the station it shared stays as it is.
+        String before = stationBlocks(world);
+        run(world, "ut line clear 2");
+        run(world, "ut line remove 2");
+        context.waitTicks(3);
+        check(!before.equals("0") && before.equals(stationBlocks(world)), "the shared station still stands: " + before + ", now " + stationBlocks(world));
+        // A new name is no reason for a train to stop, and a crossing stays where it is when the line gets longer.
+        double[] moving = world.getServer().computeOnServer(server -> {
+            var infra = dev.ut.infra.InfraManager.INSTANCE;
+            dev.ut.infra.Roadside.INSTANCE.clickCrossing(new Vec3(40.5, -60, 220.5), false);
+            var own = infra.ownLines().getFirst();
+            infra.tick(server);
+            double was = dev.ut.infra.Roadside.INSTANCE.crossingEntries().getFirst().x();
+            var longer = new java.util.ArrayList<>(own.nodes().reversed());
+            longer.add(new dev.ut.infra.OwnLine.Node(new Vec3(-80.5, -60, 220.5), "先の駅"));
+            infra.putLine(own.withNodes(longer));
+            infra.tick(server);
+            return new double[]{was, dev.ut.infra.Roadside.INSTANCE.crossingEntries().getFirst().x()};
+        });
+        check(Math.abs(moving[0] - moving[1]) < 0.5, "the crossing stays: " + moving[0] + " " + moving[1]);
+        world.getServer().runOnServer(server -> dev.ut.infra.Roadside.INSTANCE.clickCrossing(new Vec3(40.5, -60, 220.5), true));
+        run(world, "ut line clear 1");
+        run(world, "ut line remove 1");
+        context.waitTicks(5);
+    }
+
+    /** How many blocks stand around the middle station of the first line. */
+    private static String stationBlocks(TestSingleplayerContext world) {
+        return world.getServer().computeOnServer(server -> {
+            int n = 0;
+            for (var pos : net.minecraft.core.BlockPos.betweenClosed(80, -60, 205, 120, -54, 235)) if (!server.overworld().getBlockState(pos).isAir()) n++;
+            return "" + n;
+        });
     }
 
     private static boolean lamps(TestSingleplayerContext world) {

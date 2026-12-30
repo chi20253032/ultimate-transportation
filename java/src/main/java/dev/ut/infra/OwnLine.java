@@ -40,6 +40,15 @@ public record OwnLine(String id, String name, int color, List<Node> nodes, boole
         return new OwnLine(id, name, color, nodes, ring);
     }
 
+    /** Whether the track and its stations lie where the other line's do, whatever they are called. */
+    public boolean sameTrack(OwnLine o) {
+        if (ring != o.ring || nodes.size() != o.nodes.size()) return false;
+        for (int i = 0; i < nodes.size(); i++) {
+            if (!nodes.get(i).at().equals(o.nodes.get(i).at()) || nodes.get(i).isStation() != o.nodes.get(i).isStation()) return false;
+        }
+        return true;
+    }
+
     public OwnLine closed() {
         return new OwnLine(id, name, color, nodes, true);
     }
@@ -61,13 +70,20 @@ public record OwnLine(String id, String name, int color, List<Node> nodes, boole
 
     /** Stations by the key commands and saved data use: the line's id and the number of the station's point. */
     public RouteNetwork route() {
+        return route(at -> null);
+    }
+
+    /** @param shared the key of the station another line already has at a place, or null: branches share it */
+    public RouteNetwork route(java.util.function.Function<Vec3, String> shared) {
         TrackCurve.Curve curve = curve();
         Vec3[] points = curve.points().stream().map(p -> new Vec3(p.x(), p.y(), p.z())).toArray(Vec3[]::new);
         List<RouteNetwork.StopSpec> stops = new ArrayList<>();
         double length = 0;
         for (int i = 1; i < points.length; i++) length += points[i].distanceTo(points[i - 1]);
         for (int i = 0; i < nodes.size(); i++) {
-            if (nodes.get(i).isStation()) stops.add(new RouteNetwork.StopSpec(id + "/" + i, nodes.get(i).station(), curve.nodeIndex()[i]));
+            if (!nodes.get(i).isStation()) continue;
+            String known = shared.apply(nodes.get(i).at());
+            stops.add(new RouteNetwork.StopSpec(known != null ? known : id + "/" + i, nodes.get(i).station(), curve.nodeIndex()[i]));
         }
         // The board's clock runs 72 times as fast as ours; a train covers about 9 m a second, stops included.
         double end = Math.max(60, length / 9.0 * 72.0);

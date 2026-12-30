@@ -77,6 +77,11 @@ public final class Roadside {
         return "「" + spot.lineName() + "」に踏切を作りました。";
     }
 
+    /** A line was laid anew: its crossings stay where they are in the world, at another place along it. */
+    void moved(String lineId, java.util.function.DoubleUnaryOperator place) {
+        crossings.replaceAll(c -> c.lineId().equals(lineId) ? new Crossing(lineId, place.applyAsDouble(c.arc())) : c);
+    }
+
     /** A click with the traffic light in hand. Its lamps face whoever puts it up. */
     public String clickLight(Vec3 at, float facing, boolean remove) {
         for (int i = 0; i < lights.size(); i++) {

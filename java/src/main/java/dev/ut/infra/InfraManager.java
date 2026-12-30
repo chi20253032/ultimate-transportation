@@ -448,8 +448,9 @@ public final class InfraManager {
 
     /** Adds the line, or replaces the one with its id. Trains keep running from where they are. */
     public void putLine(OwnLine own) {
-        LineOps next = new LineOps(own.route(), own.id().replace(':', '-'), own);
-        LineOps before = linesByRouteId.put(own.id(), next);
+        LineOps before = linesByRouteId.get(own.id());
+        LineOps next = new LineOps(own.route(at -> stationAt(at, own.id())), own.id().replace(':', '-'), own);
+        linesByRouteId.put(own.id(), next);
         if (before == null) {
             lines.add(next);
         } else {
@@ -458,15 +459,85 @@ public final class InfraManager {
             for (Station s : next.route.stops()) stations.add(builtKey(next.route, s));
             builtStations.removeIf(k -> k.startsWith(own.id() + "@") && !stations.contains(k));
             next.pendingAutos.putAll(before.pendingAutos);
+            boolean same = before.own.sameTrack(own);
+            if (!same) Roadside.INSTANCE.moved(own.id(), arc -> next.route.arcOf(next.toLocal(before.toWorld(before.route.positionAt(arc)))));
             for (Map.Entry<UUID, Auto> e : before.autopilots.entrySet()) {
                 VehicleState v = VehicleManager.INSTANCE.get(e.getKey());
                 if (v == null) continue;
-                Auto a = newAuto(next, v);
-                next.autopilots.put(e.getKey(), a);
+                // A new name or color is no reason to stop.
+                next.autopilots.put(e.getKey(), same ? e.getValue() : newAuto(next, v));
             }
         }
+        shareStations(next);
         linesVersion++;
         dirty();
+    }
+
+    /** The key of the station that another line, laid earlier, has at a place in the world; null without one. */
+    private String stationAt(Vec3 at, String except) {
+        for (LineOps line : lines) {
+            if (line.route.id().equals(except)) return null;
+            if (line.own == null) continue;
+            for (Station s : line.route.stops()) if (s.position().distanceTo(at) < 1.5) return s.id();
+        }
+        return null;
+    }
+
+    /** A line changed or went: branches that begin at its stations have to call them by their new keys. */
+    private void shareStations(LineOps changed) {
+        for (int i = 0; i < lines.size(); i++) {
+            LineOps line = lines.get(i);
+            if (line == changed || line.own == null) continue;
+            RouteNetwork route = line.own.route(at -> stationAt(at, line.own.id()));
+            boolean same = true;
+            for (int k = 0; k < route.stops().size(); k++) same &= route.stop(k).id().equals(line.route.stop(k).id());
+            if (same) continue;
+            LineOps next = new LineOps(route, line.own.id().replace(':', '-'), line.own);
+            for (int k = 0; k < route.stops().size(); k++) {
+                if (builtStations.remove(builtKey(line.route, line.route.stop(k)))) builtStations.add(builtKey(route, route.stop(k)));
+            }
+            next.autopilots.putAll(line.autopilots);
+            next.pendingAutos.putAll(line.pendingAutos);
+            linesByRouteId.put(line.own.id(), next);
+            lines.set(i, next);
+        }
+    }
+
+    /** Puts up again what other lines' stations lost when one at the same place was taken away. */
+    private void mendStations(ServerLevel world, LineOps gone) {
+        for (LineOps line : lines) {
+            if (line == gone || line.own == null) continue;
+            for (Station s : line.route.stops()) {
+                if (isStationBuilt(line.route, s) && gone.route.stops().stream().anyMatch(o -> o.position().distanceTo(s.position()) < 30)) {
+                    StationBuilder.build(world, line.anchor(), line.route, s);
+                }
+            }
+        }
+    }
+
+    /** Where a branch leaves a line: a station in the middle of it, or null when none is near. */
+    record Fork(String lineId, String station, double arc) {
+    }
+
+    Fork forkNear(Vec3 world) {
+        for (LineOps line : lines) {
+            if (line.own == null) continue;
+            for (Station s : line.route.stops()) {
+                if (Math.hypot(s.position().x - world.x, s.position().z - world.z) < 5 && Math.abs(s.position().y - world.y) < 4) return new Fork(line.route.id(), s.name(), s.arcM());
+            }
+        }
+        return null;
+    }
+
+    /** The place on a line some way from another towards a place in the world: the piece of track a branch shares. */
+    Vec3 leadFrom(Fork fork, Vec3 towards, double metres) {
+        LineOps line = linesByRouteId.get(fork.lineId());
+        if (line == null) return null;
+        Vec3 at = line.route.positionAt(fork.arc()), way = line.route.directionAt(fork.arc());
+        int dir = (towards.x - at.x) * way.x + (towards.z - at.z) * way.z >= 0 ? 1 : -1;
+        double arc = fork.arc() + dir * metres;
+        if (!line.route.ring() && (arc < 0 || arc > line.route.length())) return null;
+        return line.toWorld(line.route.positionAt(arc));
     }
 
     /** Takes the line away, with the station blocks that were built for it. Its trains stop where they are. */
@@ -483,6 +554,8 @@ public final class InfraManager {
         builtStations.removeIf(k -> k.startsWith(id + "@"));
         linesByRouteId.remove(id);
         lines.remove(line);
+        mendStations(world, line);
+        shareStations(null);
         linesVersion++;
         dirty();
         return true;
@@ -515,6 +588,7 @@ public final class InfraManager {
             removed += StationBuilder.clear(world, line.anchor(), line.route, stop);
             builtStations.remove(builtKey(line.route, stop));
         }
+        mendStations(world, line);
         dirty();
         return removed;
     }
@@ -2016,7 +2090,12 @@ public final class InfraManager {
             doorOpen[li] = new boolean[line.route.stops().size()];
             for (int i = 0; i < doorOpen[li].length; i++) {
                 if (isStationBuilt(line.route, line.route.stop(i))) {
-                    doorOpen[li][i] = platformDoorOpen(line, i);
+                    doorOpen[li][i] = false;
+                    // At a shared station the doors open for the trains of all its lines.
+                    for (LineOps other : lines) {
+                        int k = other.route.stopIndexOf(line.route.stop(i).id());
+                        if (k >= 0) doorOpen[li][i] |= platformDoorOpen(other, k);
+                    }
                 }
             }
         }
@@ -2101,6 +2180,13 @@ public final class InfraManager {
             for (int i = 0; i < line.route.stops().size(); i++) {
                 Station stop = line.route.stop(i);
                 if (!isStationBuilt(line.route, stop)) continue;
+                // A shared station has one row of doors: that of the line that was there first.
+                boolean has = false;
+                for (int k = 0; k < li && !has; k++) {
+                    int other = line.own == null ? -1 : lines.get(k).route.stopIndexOf(stop.id());
+                    has = other >= 0 && isStationBuilt(lines.get(k).route, lines.get(k).route.stop(other));
+                }
+                if (has) continue;
                 for (double off : StationBuilder.DOOR_OFFSETS) {
                     StationBuilder.DoorSpot spot =
                             StationBuilder.doorSpot(line.anchor(), line.route, stop, stop.arcM() + off);

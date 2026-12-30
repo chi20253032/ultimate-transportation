@@ -84,7 +84,7 @@ public final class LineCommands {
                 .then(Commands.literal("unbuild").then(line().executes(ctx -> on(ctx, own ->
                         "駅のブロックを " + InfraManager.INSTANCE.clearStations(ctx.getSource().getLevel(), own.id()) + " 個片づけました。"))))
                 .then(Commands.literal("dig").then(line().executes(ctx -> on(ctx, own ->
-                        "線路の上のブロックを " + TrackDrafts.INSTANCE.inTheWay(ctx.getSource().getLevel(), own, true) + " 個取りのぞきました（読み込まれている範囲）。"))))
+                        dig(ctx.getSource().getLevel(), own)))))
                 .then(Commands.literal("train").then(line().then(Commands.argument("kind", StringArgument.word())
                         .suggests(UtCommands.live(builder -> TRAINS.keySet().forEach(builder::suggest)))
                         .executes(ctx -> on(ctx, own -> start(ctx, own, 1)))
@@ -94,6 +94,12 @@ public final class LineCommands {
                     TrainsGone gone = clearTrains(own);
                     return "電車を " + gone.gone + " 本片づけました。" + (gone.kept > 0 ? "人が乗っている " + gone.kept + " 本は残しました。" : "");
                 }))))));
+    }
+
+    private static String dig(net.minecraft.server.level.ServerLevel world, OwnLine own) {
+        int dug = TrackDrafts.INSTANCE.inTheWay(world, own, true), left = TrackDrafts.INSTANCE.inTheWay(world, own, false);
+        return "線路の上のブロックを " + dug + " 個取りのぞきました（読み込まれている範囲）。"
+                + (left > 0 ? "チェストなど、中に物が入るブロックが " + left + " 個残っています。手で片づけてください。" : "");
     }
 
     private interface Work {
