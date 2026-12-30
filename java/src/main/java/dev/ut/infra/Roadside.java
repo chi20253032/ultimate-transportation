@@ -131,7 +131,7 @@ public final class Roadside {
             double dx = p.at.x - v.position.x, dz = p.at.z - v.position.z, along = dx * fx + dz * fz;
             if (along < half - 1 || along > 60 || Math.abs(dx * fz - dz * fx) > 5) continue;
             double track = Math.toRadians(p.yaw), across = Math.abs(fx * Math.cos(track) + fz * Math.sin(track));
-            double gap = along - half - 3.6 / Math.max(0.35, across);
+            double gap = along - half - 4.8 / Math.max(0.35, across);
             // Already between the barriers: drive on.
             if (gap < -2.2) continue;
             free = Math.min(free, Math.max(0, gap));
