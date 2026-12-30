@@ -2273,14 +2273,14 @@ public class VehicleManager {
         // snapshot at 10 Hz forever. Delivery is tracked per network
         // handler, so a re-login (new handler) always receives a fresh
         // copy even when nothing moved.
-        boolean unchanged = payload.equals(lastVehiclePayload);
+        VehicleSyncPayload changes = lastVehiclePayload == null ? null : payload.since(lastVehiclePayload);
+        boolean unchanged = changes != null && changes.vehicles().isEmpty() && changes.gone().isEmpty();
         Set<UUID> online = new java.util.HashSet<>();
         for (ServerPlayer player : lastServerPlayers()) {
             online.add(player.getUUID());
-            if (unchanged && vehicleDelivered.get(player.getUUID()) == player.connection) {
-                continue;
-            }
-            ServerPlayNetworking.send(player, payload);
+            boolean hasTheLast = vehicleDelivered.get(player.getUUID()) == player.connection;
+            if (unchanged && hasTheLast) continue;
+            ServerPlayNetworking.send(player, changes != null && hasTheLast ? changes : payload);
             vehicleDelivered.put(player.getUUID(), player.connection);
         }
         vehicleDelivered.keySet().retainAll(online);

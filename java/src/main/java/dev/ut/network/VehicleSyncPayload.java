@@ -16,8 +16,24 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.phys.Vec3;
 
-/** Server -> client full snapshot of all vehicles (pure data, no entities). */
-public record VehicleSyncPayload(List<Entry> vehicles) implements CustomPacketPayload {
+/**
+ * Server -> client: the vehicles (pure data, no entities). Either all of them, or, for somebody who has the ones
+ * before, only those that changed and the ones that are gone: a parked fleet costs nothing while one car drives.
+ */
+public record VehicleSyncPayload(boolean full, List<Entry> vehicles, List<UUID> gone) implements CustomPacketPayload {
+    public VehicleSyncPayload(List<Entry> vehicles) {
+        this(true, vehicles, List.of());
+    }
+
+    /** What to tell somebody who already has {@code before}, a full snapshot. This one has to be full as well. */
+    public VehicleSyncPayload since(VehicleSyncPayload before) {
+        Map<UUID, Entry> had = new java.util.HashMap<>(before.vehicles.size() * 2);
+        for (Entry e : before.vehicles) had.put(e.uuid(), e);
+        List<Entry> changed = new ArrayList<>();
+        for (Entry e : vehicles) if (!e.equals(had.remove(e.uuid()))) changed.add(e);
+        return new VehicleSyncPayload(false, changed, List.copyOf(had.keySet()));
+    }
+
     public static final Type<VehicleSyncPayload> ID = new Type<>(UltimateTransportation.id("vehicle_sync"));
 
     /**
@@ -108,7 +124,9 @@ public record VehicleSyncPayload(List<Entry> vehicles) implements CustomPacketPa
     }
 
     public static final StreamCodec<RegistryFriendlyByteBuf, VehicleSyncPayload> CODEC = StreamCodec.composite(
+            ByteBufCodecs.BOOL, VehicleSyncPayload::full,
             Entry.CODEC.apply(ByteBufCodecs.list()), VehicleSyncPayload::vehicles,
+            net.minecraft.core.UUIDUtil.STREAM_CODEC.apply(ByteBufCodecs.list()), VehicleSyncPayload::gone,
             VehicleSyncPayload::new);
 
     /**

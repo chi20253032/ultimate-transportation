@@ -138,7 +138,9 @@ public final class VehicleRenderer {
             lastCleanupNanos = now;
         }
 
+        frames++;
         for (VehicleSyncPayload.Entry raw : ClientVehicleStore.INSTANCE.all()) {
+            long began = System.nanoTime();
             VehicleDefinition def = DEFS.get(raw.definitionId());
             if (def == null) continue;
             if (seen != null) seen.add(raw.uuid());
@@ -202,7 +204,11 @@ public final class VehicleRenderer {
                     // The ready-made shape: worked out once for every state a vehicle can be in, then only copied.
                     Mesh mesh = Mesh.of(def, e, lod, doorOpen, prop);
                     context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityCutoutCull(TrackRenderer.TEXTURE),
-                            (entry, buffer) -> Mesh.draw(buffer, entry, mesh.solid, light));
+                            (entry, buffer) -> {
+                                long from = System.nanoTime();
+                                Mesh.draw(buffer, entry, mesh.solid, light);
+                                spent += System.nanoTime() - from;
+                            });
                     if (mesh.glass.length > 0) {
                         context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityTranslucentCull(TrackRenderer.TEXTURE),
                                 (entry, buffer) -> Mesh.draw(buffer, entry, mesh.glass, light));
@@ -217,6 +223,7 @@ public final class VehicleRenderer {
                     }
                 } else context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.entityTranslucentCull(VehicleAtlases.atlasId(def.id())),
                         (entry, buffer) -> {
+                            long from = System.nanoTime();
                             CUR_TEX = tex;
                             CUR_LIGHT = light;
                             CUR_LIT = e.lightsOn();
@@ -241,15 +248,28 @@ public final class VehicleRenderer {
                             drawVehicle(buffer, entry, def, e, lod, doorOpen, prop);
                             paintWith(def, -1);
                             CUR_SIGN = false;
+                            spent += System.nanoTime() - from;
                         });
                 if (dist < 72 && !e.sign().isEmpty()) DestinationSigns.draw(context, matrices, def, e.sign());
             }
             matrices.popPose();
+            spent += System.nanoTime() - began;
         }
         if (seen != null) {
             DOOR_ANIM.keySet().retainAll(seen);
             PROP_ANIM.keySet().retainAll(seen);
         }
+    }
+
+    private static long spent;
+    private static int frames;
+
+    /** Milliseconds per frame that drawing the vehicles took on the processor since the last call. */
+    public static double takeCost() {
+        double cost = frames == 0 ? 0 : spent / 1e6 / frames;
+        spent = 0;
+        frames = 0;
+        return cost;
     }
 
     private static void drawVehicle(VertexConsumer buffer, PoseStack.Pose entry,

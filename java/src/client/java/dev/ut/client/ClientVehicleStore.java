@@ -97,7 +97,9 @@ public class ClientVehicleStore {
 
     public void apply(VehicleSyncPayload payload) {
         long now = System.nanoTime();
-        Map<UUID, VehicleSyncPayload.Entry> next = new HashMap<>();
+        // What did not change is still there, and counts as seen again now, so that it does not run on.
+        Map<UUID, VehicleSyncPayload.Entry> next = payload.full() ? new HashMap<>() : new HashMap<>(vehicles);
+        payload.gone().forEach(next::remove);
         for (VehicleSyncPayload.Entry e : payload.vehicles()) {
             next.put(e.uuid(), e);
         }

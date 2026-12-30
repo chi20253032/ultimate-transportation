@@ -28,6 +28,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ownLine(context, world);
             road(context, world);
             everyVehicle(context, world);
+            many(context, world);
             screens(context, world);
         }
     }
@@ -261,6 +262,41 @@ public final class UtClientGameTest implements FabricClientGameTest {
             context.waitTicks(12);
             context.takeScreenshot("vehicle_" + ids.get(i).replace(':', '_'));
         }
+    }
+
+    /** 200 vehicles around the player, every second one on the move: what that costs the server and the drawing. */
+    private static void many(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 0 -45 1000 0 25");
+        context.waitTicks(60);
+        double before = tickMs(context, world);
+        world.getServer().runOnServer(server -> {
+            for (var v : List.copyOf(VehicleManager.INSTANCE.all())) VehicleManager.INSTANCE.remove(v.uuid);
+            List<String> ids = VehicleDefinition.builtins().stream().map(VehicleDefinition::id).toList();
+            for (int i = 0; i < 200; i++) {
+                var v = VehicleManager.INSTANCE.spawn(ids.get(i % ids.size()), new Vec3((i % 20 - 10) * 12, -60, 1020 + i / 20 * 34), 0);
+                if (i % 2 == 0) v.throttle = 0.15;
+            }
+        });
+        context.waitTicks(20);
+        double with = tickMs(context, world);
+        context.runOnClient(client -> dev.ut.client.render.VehicleRenderer.takeCost());
+        context.waitTicks(40);
+        double plain = context.computeOnClient(client -> dev.ut.client.render.VehicleRenderer.takeCost());
+        context.takeScreenshot("many_vehicles");
+        context.runOnClient(client -> dev.ut.client.render.GfxSettings.setEnhanced(true));
+        context.waitTicks(10);
+        context.runOnClient(client -> dev.ut.client.render.VehicleRenderer.takeCost());
+        context.waitTicks(40);
+        double rich = context.computeOnClient(client -> dev.ut.client.render.VehicleRenderer.takeCost());
+        context.takeScreenshot("many_vehicles_enhanced");
+        context.runOnClient(client -> dev.ut.client.render.GfxSettings.setEnhanced(false));
+        System.out.printf("UTTEST 200 vehicles: a server tick %.2f ms instead of %.2f; drawing %.2f ms a frame, enhanced %.2f ms%n", with, before, plain, rich);
+        check(with < 25, "the server keeps up with 200 vehicles");
+    }
+
+    private static double tickMs(ClientGameTestContext context, TestSingleplayerContext world) {
+        context.waitTicks(100);
+        return world.getServer().computeOnServer(server -> server.getAverageTickTimeNanos() / 1e6);
     }
 
     private static void screens(ClientGameTestContext context, TestSingleplayerContext world) {
