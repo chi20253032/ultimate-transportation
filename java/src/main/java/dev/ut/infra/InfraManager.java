@@ -110,6 +110,8 @@ public final class InfraManager {
         double delayS;
         /** True while a departure from a station is being held. */
         boolean departHeld;
+        /** Whether the passengers have been told that the next stop is near. */
+        boolean announced;
         /**
          * Non-null while stopped by a non-train obstacle (vehicle,
          * player or solid block ahead; improvement 2026-12-15 item
@@ -1215,6 +1217,8 @@ public final class InfraManager {
                         a.dir = depDir;
                         a.targetStop = next;
                         a.dwelling = false;
+                        a.announced = false;
+                        announce(server, cars, "次は、" + route.stop(next).name() + "です。");
                         a.conflictTicks = 0;
                         a.departHeld = false;
                     }
@@ -1227,6 +1231,11 @@ public final class InfraManager {
                 if (cars.size() == 1) a.facing = a.dir;
                 double targetArc = haltArc(line, a.targetStop, a.facing, tail);
                 double remaining = route.ahead(a.arc, targetArc, a.dir);
+                if (!a.announced && !a.retreating && remaining < Math.max(40, a.speed * 6) && remaining > 1) {
+                    a.announced = true;
+                    boolean end = !route.ring() && (a.targetStop == 0 || a.targetStop == route.stops().size() - 1);
+                    announce(server, cars, "まもなく、" + (end ? "終点、" : "") + route.stop(a.targetStop).name() + "です。");
+                }
                 // On a ring, a hand's breadth past the stop is not a whole round before it.
                 if (route.ring() && remaining > route.length() - 2) remaining = 0;
                 double cruise = bendLimit(line, a.arc, a.dir, cruiseOf(line, def));
@@ -1298,6 +1307,11 @@ public final class InfraManager {
     }
 
     /** The speed for {@code remaining} metres to a stop: a firm but even braking curve, and a gentle last metre. */
+    /** Said to everybody aboard the train. */
+    private static void announce(MinecraftServer server, List<VehicleState> cars, String words) {
+        for (VehicleState car : cars) VehicleManager.INSTANCE.notifyAboard(server, car, words);
+    }
+
     private static double approach(double remaining, double cruise) {
         if (remaining <= 0.5) return 0;
         double gentle = Math.max(1.0, remaining * 0.4);

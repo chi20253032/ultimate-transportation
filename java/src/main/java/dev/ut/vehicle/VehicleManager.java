@@ -2120,7 +2120,7 @@ public class VehicleManager {
         return true;
     }
 
-    private void notifyAboard(MinecraftServer server, VehicleState v, String message) {
+    public void notifyAboard(MinecraftServer server, VehicleState v, String message) {
         for (UUID rider : v.riders.keySet()) {
             ServerPlayer p = server.getPlayerList().getPlayer(rider);
             if (p != null) p.sendOverlayMessage(Component.literal(message));
