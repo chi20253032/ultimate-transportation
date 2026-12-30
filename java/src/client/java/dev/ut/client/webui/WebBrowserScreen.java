@@ -120,7 +120,7 @@ public class WebBrowserScreen extends Screen {
                                         ? handle.getUrl() : initialUrl))
                 .bounds(this.width / 2 - 70, BROWSER_Y + browserHeight() / 2 + 18,
                         140, 20).build());
-        textButton.visible = false;
+        textButton.setVisible(false);
         historyButtons.clear();
         for (int i = 0; i < HISTORY_ROWS; i++) {
             final int row = i;
@@ -128,7 +128,7 @@ public class WebBrowserScreen extends Screen {
                             btn -> pickHistory(row))
                     .bounds(MARGIN + 74, BAR_Y + 22 + i * 22,
                             Math.min(460, this.width - MARGIN * 2 - 74), 20).build());
-            b.visible = false;
+            b.setVisible(false);
             historyButtons.add(b);
         }
 
@@ -188,7 +188,7 @@ public class WebBrowserScreen extends Screen {
         for (int i = 0; i < historyButtons.size(); i++) {
             Button b = historyButtons.get(i);
             int index = sessionHistory.size() - 1 - i;
-            b.visible = historyOpen && index >= 0;
+            b.setVisible(historyOpen && index >= 0);
             if (index >= 0) {
                 b.setMessage(Component.literal(this.font.plainSubstrByWidth(
                         sessionHistory.get(index), 440)));
@@ -238,7 +238,7 @@ public class WebBrowserScreen extends Screen {
         if (textButton != null) {
             // Offer the text browser when the Chromium view has
             // produced nothing for ~5 s.
-            textButton.visible = handle != null && ticksOpen > 100 && !lastDrawReady;
+            textButton.setVisible(handle != null && ticksOpen > 100 && !lastDrawReady);
         }
     }
 
@@ -274,7 +274,7 @@ public class WebBrowserScreen extends Screen {
             context.fill(MARGIN + 70, BAR_Y + 20, MARGIN + 70 + panelW,
                     BAR_Y + 22 + HISTORY_ROWS * 22 + 2, 0xF01C2733);
             for (Button b : historyButtons) {
-                if (b.visible) b.extractRenderState(context);
+                if (b.isVisible()) b.extractRenderState(context);
             }
         }
     }

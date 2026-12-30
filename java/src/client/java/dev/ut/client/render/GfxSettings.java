@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
@@ -178,173 +179,173 @@ public final class GfxSettings {
                 new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
         enhanceKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.render_enhance",
-                InputConstants.Type.KEYSYM, InputConstants.KEY_F8, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_F8, category));
         rtKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.rtx_toggle",
-                InputConstants.Type.KEYSYM, InputConstants.KEY_F7, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_F7, category));
         // session4-fsr: F9 cycles the FSR 1 preset, F10 cycles UT
         // frame generation (the mod's own reprojection system).
         fsrKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.fsr_cycle",
-                InputConstants.Type.KEYSYM, InputConstants.KEY_F9, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_F9, category));
         fgKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.fg_cycle",
-                InputConstants.Type.KEYSYM, InputConstants.KEY_F10, category));
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_F10, category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (client.player == null) return;
-            if (enhanceKey.wasPressed()) {
+            if (enhanceKey.consumeClick()) {
                 setEnhanced(!enhanced);
-                client.player.sendMessage(Text.literal(
-                        "ラスタ描画強化: " + (enhanced ? "ON" : "OFF")), true);
+                client.player.sendOverlayMessage(Component.literal(
+                        "ラスタ描画強化: " + (enhanced ? "ON" : "OFF")));
             }
-            if (rtKey.wasPressed()) {
+            if (rtKey.consumeClick()) {
                 setRtRequested(!rtRequested);
-                client.player.sendMessage(Text.literal(
+                client.player.sendOverlayMessage(Component.literal(
                         "RTXレイトレーシング: " + (rtRequested
-                                ? "ON（対応GPUがある場合のみ有効）" : "OFF")), true);
+                                ? "ON（対応GPUがある場合のみ有効）" : "OFF")));
             }
-            if (fsrKey.wasPressed()) {
+            if (fsrKey.consumeClick()) {
                 setFsrPreset((fsrPreset + 1) % 5);
-                client.player.sendMessage(Text.literal(
-                        "FSR 1 アップスケーリング: " + fsrPresetName()), true);
+                client.player.sendOverlayMessage(Component.literal(
+                        "FSR 1 アップスケーリング: " + fsrPresetName()));
             }
-            if (fgKey.wasPressed()) {
+            if (fgKey.consumeClick()) {
                 setFgMode((fgMode + 1) % 3);
-                client.player.sendMessage(Text.literal(
-                        "UTフレーム生成（独自方式）: " + fgModeName()), true);
+                client.player.sendOverlayMessage(Component.literal(
+                        "UTフレーム生成（独自方式）: " + fgModeName()));
             }
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("utgfx")
                     .executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(statusLine()));
+                        ctx.getSource().sendFeedback(Component.literal(statusLine()));
                         return 1;
                     })
                     .then(ClientCommands.literal("on").executes(ctx -> {
                         setEnhanced(true);
-                        ctx.getSource().sendFeedback(Text.literal("ラスタ描画強化: ON"));
+                        ctx.getSource().sendFeedback(Component.literal("ラスタ描画強化: ON"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("off").executes(ctx -> {
                         setEnhanced(false);
-                        ctx.getSource().sendFeedback(Text.literal("ラスタ描画強化: OFF"));
+                        ctx.getSource().sendFeedback(Component.literal("ラスタ描画強化: OFF"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("shadows")
                             .then(ClientCommands.argument("v", com.mojang.brigadier.arguments.BoolArgumentType.bool())
                                     .executes(ctx -> {
                                         setShadows(com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "v"));
-                                        ctx.getSource().sendFeedback(Text.literal("接触シャドウ: " + shadows));
+                                        ctx.getSource().sendFeedback(Component.literal("接触シャドウ: " + shadows));
                                         return 1;
                                     })))
                     .then(ClientCommands.literal("pools")
                             .then(ClientCommands.argument("v", com.mojang.brigadier.arguments.BoolArgumentType.bool())
                                     .executes(ctx -> {
                                         setPools(com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "v"));
-                                        ctx.getSource().sendFeedback(Text.literal("ヘッドライト光だまり: " + pools));
+                                        ctx.getSource().sendFeedback(Component.literal("ヘッドライト光だまり: " + pools));
                                         return 1;
                                     })))
                     .then(ClientCommands.literal("glass")
                             .then(ClientCommands.argument("v", com.mojang.brigadier.arguments.BoolArgumentType.bool())
                                     .executes(ctx -> {
                                         setGlass(com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "v"));
-                                        ctx.getSource().sendFeedback(Text.literal("ガラス表現: " + glass));
+                                        ctx.getSource().sendFeedback(Component.literal("ガラス表現: " + glass));
                                         return 1;
                                     })))
                     .then(ClientCommands.literal("quality")
                             .then(ClientCommands.literal("high").executes(ctx -> {
                                 setQuality(0);
-                                ctx.getSource().sendFeedback(Text.literal("描画品質: high"));
+                                ctx.getSource().sendFeedback(Component.literal("描画品質: high"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("balanced").executes(ctx -> {
                                 setQuality(1);
-                                ctx.getSource().sendFeedback(Text.literal("描画品質: balanced"));
+                                ctx.getSource().sendFeedback(Component.literal("描画品質: balanced"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("performance").executes(ctx -> {
                                 setQuality(2);
-                                ctx.getSource().sendFeedback(Text.literal("描画品質: performance"));
+                                ctx.getSource().sendFeedback(Component.literal("描画品質: performance"));
                                 return 1;
                             })))
                     // session4-fsr
                     .then(ClientCommands.literal("fsr")
                             .executes(ctx -> {
-                                ctx.getSource().sendFeedback(Text.literal(
+                                ctx.getSource().sendFeedback(Component.literal(
                                         "FSR 1: " + fsrPresetName() + " / 状態: "
                                                 + FsrRuntime.describe()));
                                 return 1;
                             })
                             .then(ClientCommands.literal("off").executes(ctx -> {
                                 setFsrPreset(0);
-                                ctx.getSource().sendFeedback(Text.literal("FSR 1: OFF（ネイティブ解像度）"));
+                                ctx.getSource().sendFeedback(Component.literal("FSR 1: OFF（ネイティブ解像度）"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("ultra").executes(ctx -> {
                                 setFsrPreset(1);
-                                ctx.getSource().sendFeedback(Text.literal("FSR 1: Ultra Quality (77%)"));
+                                ctx.getSource().sendFeedback(Component.literal("FSR 1: Ultra Quality (77%)"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("quality").executes(ctx -> {
                                 setFsrPreset(2);
-                                ctx.getSource().sendFeedback(Text.literal("FSR 1: Quality (67%)"));
+                                ctx.getSource().sendFeedback(Component.literal("FSR 1: Quality (67%)"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("balanced").executes(ctx -> {
                                 setFsrPreset(3);
-                                ctx.getSource().sendFeedback(Text.literal("FSR 1: Balanced (59%)"));
+                                ctx.getSource().sendFeedback(Component.literal("FSR 1: Balanced (59%)"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("performance").executes(ctx -> {
                                 setFsrPreset(4);
-                                ctx.getSource().sendFeedback(Text.literal("FSR 1: Performance (50%)"));
+                                ctx.getSource().sendFeedback(Component.literal("FSR 1: Performance (50%)"));
                                 return 1;
                             })))
                     .then(ClientCommands.literal("fg")
                             .executes(ctx -> {
-                                ctx.getSource().sendFeedback(Text.literal(
+                                ctx.getSource().sendFeedback(Component.literal(
                                         "UTフレーム生成（独自方式・FSRではありません）: " + fgModeName()
                                                 + " / 状態: " + FgRuntime.describe()));
                                 return 1;
                             })
                             .then(ClientCommands.literal("off").executes(ctx -> {
                                 setFgMode(0);
-                                ctx.getSource().sendFeedback(Text.literal("UTフレーム生成: OFF"));
+                                ctx.getSource().sendFeedback(Component.literal("UTフレーム生成: OFF"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("quality").executes(ctx -> {
                                 setFgMode(1);
-                                ctx.getSource().sendFeedback(Text.literal("UTフレーム生成: ON（高品質）"));
+                                ctx.getSource().sendFeedback(Component.literal("UTフレーム生成: ON（高品質）"));
                                 return 1;
                             }))
                             .then(ClientCommands.literal("performance").executes(ctx -> {
                                 setFgMode(2);
-                                ctx.getSource().sendFeedback(Text.literal("UTフレーム生成: ON（パフォーマンス）"));
+                                ctx.getSource().sendFeedback(Component.literal("UTフレーム生成: ON（パフォーマンス）"));
                                 return 1;
                             }))));
             dispatcher.register(ClientCommands.literal("utrt")
                     .executes(ctx -> {
                         for (String line : RtBridge.reportLines()) {
-                            ctx.getSource().sendFeedback(Text.literal(line));
+                            ctx.getSource().sendFeedback(Component.literal(line));
                         }
                         return 1;
                     })
                     .then(ClientCommands.literal("on").executes(ctx -> {
                         setRtRequested(true);
-                        ctx.getSource().sendFeedback(Text.literal(
+                        ctx.getSource().sendFeedback(Component.literal(
                                 "RTXレイトレーシング: ON（対応GPU検出時のみ描画が切り替わります）"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("off").executes(ctx -> {
                         setRtRequested(false);
-                        ctx.getSource().sendFeedback(Text.literal("RTXレイトレーシング: OFF"));
+                        ctx.getSource().sendFeedback(Component.literal("RTXレイトレーシング: OFF"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("scale")
                             .then(ClientCommands.argument("v", FloatArgumentType.floatArg(0.25f, 1.0f))
                                     .executes(ctx -> {
                                         setRtScale(FloatArgumentType.getFloat(ctx, "v"));
-                                        ctx.getSource().sendFeedback(Text.literal("RT解像度スケール: " + rtScale));
+                                        ctx.getSource().sendFeedback(Component.literal("RT解像度スケール: " + rtScale));
                                         return 1;
                                     }))));
         });

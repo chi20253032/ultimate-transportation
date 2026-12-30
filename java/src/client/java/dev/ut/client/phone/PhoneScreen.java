@@ -256,7 +256,7 @@ public class PhoneScreen extends Screen {
             Button lock = addRenderableWidget(Button.builder(
                             Component.literal(e.locked() ? "解錠" : "施錠"),
                             b -> send("toggle_lock", e.uuid()))
-                    .dimensions(x0 + 268, ry, 32, 18).build());
+                    .bounds(x0 + 268, ry, 32, 18).build());
             lockButtons.add(lock);
             Button chest = addRenderableWidget(Button.builder(Component.literal("収納"),
                             b -> send("open_chest", e.uuid()))
@@ -470,44 +470,44 @@ public class PhoneScreen extends Screen {
 
     private void applyTabVisibility() {
         if (callTaxiButton == null) return;
-        callTaxiButton.visible = tab == 0;
-        cancelTaxiButton.visible = tab == 0;
-        for (Button b : destButtons) b.visible = tab == 0;
+        callTaxiButton.setVisible(tab == 0);
+        cancelTaxiButton.setVisible(tab == 0);
+        for (Button b : destButtons) b.setVisible(tab == 0);
         if (destPrevButton != null) {
-            destPrevButton.visible = tab == 0;
-            destNextButton.visible = tab == 0;
+            destPrevButton.setVisible(tab == 0);
+            destNextButton.setVisible(tab == 0);
         }
         if (coordXField != null) {
-            coordXField.visible = tab == 0;
-            coordZField.visible = tab == 0;
-            coordSetButton.visible = tab == 0;
+            coordXField.setVisible(tab == 0);
+            coordZField.setVisible(tab == 0);
+            coordSetButton.setVisible(tab == 0);
         }
-        for (Button b : summonButtons) b.visible = tab == 1;
-        for (Button b : lockButtons) b.visible = tab == 1;
-        for (Button b : chestButtons) b.visible = tab == 1;
-        for (Button b : openThreadButtons) b.visible = tab == 3 && !threadOpen();
-        backButton.visible = tab == 3 && threadOpen();
-        messageField.visible = tab == 3 && threadOpen();
-        sendButton.visible = tab == 3 && threadOpen();
+        for (Button b : summonButtons) b.setVisible(tab == 1);
+        for (Button b : lockButtons) b.setVisible(tab == 1);
+        for (Button b : chestButtons) b.setVisible(tab == 1);
+        for (Button b : openThreadButtons) b.setVisible(tab == 3 && !threadOpen());
+        backButton.setVisible(tab == 3 && threadOpen());
+        messageField.setVisible(tab == 3 && threadOpen());
+        sendButton.setVisible(tab == 3 && threadOpen());
         if (browserUrlField != null) {
-            browserUrlField.visible = tab == 4;
-            browserOpenButton.visible = tab == 4;
-            browserBackButton.visible = tab == 4;
-            browserForwardButton.visible = tab == 4;
-            browserReloadButton.visible = tab == 4;
+            browserUrlField.setVisible(tab == 4);
+            browserOpenButton.setVisible(tab == 4);
+            browserBackButton.setVisible(tab == 4);
+            browserForwardButton.setVisible(tab == 4);
+            browserReloadButton.setVisible(tab == 4);
         }
         if (adminRefreshButton != null) {
-            adminRefreshButton.visible = tab == 5;
+            adminRefreshButton.setVisible(tab == 5);
         }
         // session5-sns: SNS widget visibility (row buttons are
         // refined per page in tick()).
         if (snsField != null) {
-            snsField.visible = tab == 6;
-            snsPostButton.visible = tab == 6;
-            snsPrevButton.visible = tab == 6;
-            snsNextButton.visible = tab == 6;
-            for (Button b : snsLikeButtons) b.visible = tab == 6;
-            for (Button b : snsDeleteButtons) b.visible = tab == 6;
+            snsField.setVisible(tab == 6);
+            snsPostButton.setVisible(tab == 6);
+            snsPrevButton.setVisible(tab == 6);
+            snsNextButton.setVisible(tab == 6);
+            for (Button b : snsLikeButtons) b.setVisible(tab == 6);
+            for (Button b : snsDeleteButtons) b.setVisible(tab == 6);
         }
         int unread = 0;
         for (PhoneChatDataPayload.ThreadEntry t : chat.threads()) unread += t.unread();
@@ -554,7 +554,7 @@ public class PhoneScreen extends Screen {
             int index = PhoneClient.taxiDestPage * MAX_DEST_ROWS + r;
             PhoneDataPayload.TaxiDestEntry e = index < data.taxiDestinations().size()
                     ? data.taxiDestinations().get(index) : null;
-            b.visible = tab == 0 && e != null;
+            b.setVisible(tab == 0 && e != null);
             if (e != null) {
                 // The row button carries the whole destination line.
                 String label = (e.chosen() ? "✓ " : (index + 1) + ". ")
@@ -565,9 +565,9 @@ public class PhoneScreen extends Screen {
             }
         }
         if (destPrevButton != null) {
-            destPrevButton.visible = tab == 0 && pages > 1;
+            destPrevButton.setVisible(tab == 0 && pages > 1);
             destPrevButton.active = PhoneClient.taxiDestPage > 0;
-            destNextButton.visible = tab == 0 && pages > 1;
+            destNextButton.setVisible(tab == 0 && pages > 1);
             destNextButton.active = PhoneClient.taxiDestPage < pages - 1;
         }
         if (tab == 4 && browserBackButton != null) {
@@ -587,17 +587,17 @@ public class PhoneScreen extends Screen {
             for (int r = 0; r < SNS_ROWS; r++) {
                 PhoneDataPayload.SnsPostEntry e = snsRowPost(r);
                 Button like = snsLikeButtons.get(r);
-                like.visible = tab == 6 && e != null;
+                like.setVisible(tab == 6 && e != null);
                 if (e != null) {
                     like.setMessage(Component.literal(
                             (e.liked() ? "♥ " : "♡ ") + e.likes()));
                 }
                 Button delete = snsDeleteButtons.get(r);
-                delete.visible = tab == 6 && e != null && e.mine();
+                delete.setVisible(tab == 6 && e != null && e.mine());
             }
-            snsPrevButton.visible = tab == 6 && snsPageCount > 1;
+            snsPrevButton.setVisible(tab == 6 && snsPageCount > 1);
             snsPrevButton.active = snsPage > 0;
-            snsNextButton.visible = tab == 6 && snsPageCount > 1;
+            snsNextButton.setVisible(tab == 6 && snsPageCount > 1);
             snsNextButton.active = snsPage < snsPageCount - 1;
         }
         if (tab == 5) {

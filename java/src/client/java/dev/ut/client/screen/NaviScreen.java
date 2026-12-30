@@ -140,8 +140,8 @@ public class NaviScreen extends Screen {
         }
         for (int row = 0; row < MAX_DEST_BUTTONS; row++) {
             boolean shown = row < viewIndices.size();
-            starButtons[row].visible = shown;
-            goButtons[row].visible = shown;
+            starButtons[row].setVisible(shown);
+            goButtons[row].setVisible(shown);
             if (shown && p != null) {
                 NaviDataPayload.Dest d = p.destinations().get(viewIndices.get(row));
                 starButtons[row].setMessage(Component.literal(d.favorite() ? "★" : "☆"));

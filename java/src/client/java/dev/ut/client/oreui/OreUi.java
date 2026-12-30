@@ -3,6 +3,7 @@ package dev.ut.client.oreui;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -79,7 +80,7 @@ public final class OreUi {
 
     public static boolean enabled() {
         if (!loaded) load();
-        return enabled;
+        return enabled && !dev.ut.client.ForeignOreUi.present();
     }
 
     public static void setEnabled(boolean on) {
@@ -130,20 +131,20 @@ public final class OreUi {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
                 dispatcher.register(ClientCommands.literal("utoreui")
                         .executes(ctx -> {
-                            ctx.getSource().sendFeedback(Text.literal(
+                            ctx.getSource().sendFeedback(Component.literal(
                                     "OreUI は現在 " + (enabled() ? "ON" : "OFF")
                                             + " です。（/utoreui on | off）"));
                             return 1;
                         })
                         .then(ClientCommands.literal("on").executes(ctx -> {
                             setEnabled(true);
-                            ctx.getSource().sendFeedback(Text.literal(
+                            ctx.getSource().sendFeedback(Component.literal(
                                     "OreUI を ON にしました。開いている画面は開き直すと反映されます。"));
                             return 1;
                         }))
                         .then(ClientCommands.literal("off").executes(ctx -> {
                             setEnabled(false);
-                            ctx.getSource().sendFeedback(Text.literal("OreUI を OFF にしました。"));
+                            ctx.getSource().sendFeedback(Component.literal("OreUI を OFF にしました。"));
                             return 1;
                         }))));
     }
@@ -155,11 +156,11 @@ public final class OreUi {
 
     /**
      * Save-and-exit to the title screen, exactly like the vanilla game
-     * menu: {@code MinecraftClient.disconnect(Text)} itself branches
+     * menu: {@code Minecraft.disconnect(Text)} itself branches
      * between the single-player saving flow and the multiplayer
      * progress flow and lands on the title / server-list / Realms
      * screen that matches where the player came from (verified against
-     * the 1.21.11 GameMenuScreen / MinecraftClient bytecode).
+     * the 1.21.11 GameMenuScreen / Minecraft bytecode).
      */
     public static void exitToTitle(Minecraft client) {
         client.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);

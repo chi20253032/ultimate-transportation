@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
  *
  * The problem: this mod has three features that manage or replace
  * the framebuffer behind the world pass —
- *   1. FSR 1 upscaling (redirects {@code MinecraftClient.getFramebuffer()}
+ *   1. FSR 1 upscaling (redirects {@code Minecraft.getFramebuffer()}
  *      during renderWorld and upscales into the main target),
  *   2. UT frame generation (captures the world colour/depth and can
  *      cancel the world render to present a reprojected frame),

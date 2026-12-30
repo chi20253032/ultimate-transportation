@@ -71,7 +71,7 @@ public abstract class WebScreen extends Screen {
         fallbackButton = addRenderableWidget(Button.builder(
                         Component.literal("従来の画面で開く"), b -> openFallback())
                 .bounds(this.width - 132, this.height - 18, 128, 16).build());
-        fallbackButton.visible = false;
+        fallbackButton.setVisible(false);
         if (handle == null) {
             WebBackend backend = WebUi.backend();
             WebBrowserHandle created = null;
@@ -150,7 +150,7 @@ public abstract class WebScreen extends Screen {
         ticksSinceOpen++;
         pushData(false);
         if (fallbackButton != null) {
-            fallbackButton.visible = handle != null && !textureReady && ticksSinceOpen > 40;
+            fallbackButton.setVisible(handle != null && !textureReady && ticksSinceOpen > 40);
         }
     }
 

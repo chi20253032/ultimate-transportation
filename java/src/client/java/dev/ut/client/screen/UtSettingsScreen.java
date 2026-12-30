@@ -191,7 +191,8 @@ public class UtSettingsScreen extends Screen {
         rtBtn.setMessage(Component.literal("RTX要求: " + onOff(GfxSettings.rtRequestedRaw())));
         rtScaleBtn.setMessage(Component.literal("RTスケール: "
                 + Float.toString(GfxSettings.rtScale())));
-        oreBtn.setMessage(Component.literal("OreUI: " + onOff(OreUi.enabled())));
+        oreBtn.setMessage(Component.literal(dev.ut.client.ForeignOreUi.present() ? "OreUI: 別のMODを使用中" : "OreUI: " + onOff(OreUi.enabled())));
+        oreBtn.active = !dev.ut.client.ForeignOreUi.present();
         Minecraft client = Minecraft.getInstance();
         boolean inWorld = client != null && client.player != null;
         tpBtn.active = inWorld;

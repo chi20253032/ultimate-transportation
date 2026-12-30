@@ -12,6 +12,7 @@ import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallba
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.network.chat.Component;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
@@ -57,12 +58,12 @@ public class WebUiClient implements ClientModInitializer {
         KeyMapping.Category category =
                 new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
         KeyMapping naviKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-                "key.ultimate_transportation.navi", InputConstants.Type.KEYSYM, InputConstants.KEY_N,
+                "key.ultimate_transportation.navi", InputConstants.Type.KEYBOARD, InputConstants.KEY_N,
                 category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (naviKey.wasPressed()) {
-                if (client.player == null || client.currentScreen != null) continue;
-                String me = client.player.getUuid().toString();
+            while (naviKey.consumeClick()) {
+                if (client.player == null || client.gui.screen() != null) continue;
+                String me = client.player.getUUID().toString();
                 boolean aboardRoad = false;
                 for (VehicleSyncPayload.Entry entry : ClientVehicleStore.INSTANCE.all()) {
                     if (entry.riders().contains(me)
@@ -74,8 +75,8 @@ public class WebUiClient implements ClientModInitializer {
                 if (aboardRoad) {
                     client.gui.setScreen(WebScreens.navi());
                 } else {
-                    client.player.sendMessage(Text.literal(
-                            "カーナビは道路車両に乗車中のみ開けます。"), true);
+                    client.player.sendOverlayMessage(Component.literal(
+                            "カーナビは道路車両に乗車中のみ開けます。"));
                 }
             }
         });
@@ -93,29 +94,29 @@ public class WebUiClient implements ClientModInitializer {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             dispatcher.register(ClientCommands.literal("utweb")
                     .executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     })
                     .then(ClientCommands.literal("status").executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     }))
                     .then(ClientCommands.literal("builtin").executes(ctx -> {
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.activateBuiltin()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.activateBuiltin()));
                         return 1;
                     }))
                     .then(ClientCommands.literal("vanilla").executes(ctx -> {
                         WebUi.setForceVanilla(true);
-                        ctx.getSource().sendFeedback(Text.literal(
+                        ctx.getSource().sendFeedback(Component.literal(
                                 "Web UI を無効化しました（すべての画面が従来の画面で開きます）。"
                                         + "戻すには /utweb auto"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("auto").executes(ctx -> {
                         WebUi.setForceVanilla(false);
-                        ctx.getSource().sendFeedback(Text.literal(
+                        ctx.getSource().sendFeedback(Component.literal(
                                 "Web UI のバックエンド選択を自動に戻しました。"));
-                        ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
+                        ctx.getSource().sendFeedback(Component.literal(WebUi.statusText()));
                         return 1;
                     })));
         });

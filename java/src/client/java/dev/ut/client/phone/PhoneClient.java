@@ -8,6 +8,7 @@ import dev.ut.phone.PhoneDataPayload;
 import dev.ut.phone.PhoneItems;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.ItemStack;
@@ -100,7 +101,7 @@ public final class PhoneClient {
             // A chat-only refresh (e.g. an incoming message while the
             // phone is open) updates the open screen in place; it must
             // never open a closed phone by itself.
-            Screen current = context.client().currentScreen;
+            Screen current = context.client().gui.screen();
             if (current instanceof WebPhoneScreen ws && lastData != null) {
                 // The web page updates in place (no reload), so drafts
                 // and scroll positions survive a refresh.
@@ -117,7 +118,7 @@ public final class PhoneClient {
 
         ClientPlayNetworking.registerGlobalReceiver(PhoneDataPayload.ID, (payload, context) -> {
             lastData = payload;
-            Screen current = context.client().currentScreen;
+            Screen current = context.client().gui.screen();
             if (current instanceof WebPhoneScreen ws) {
                 openRequested = false;
                 ws.updateData(payload, lastChat);

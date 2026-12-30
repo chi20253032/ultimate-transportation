@@ -39,13 +39,13 @@ public final class UtSettingsAccess {
         registered = true;
         settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.settings",
-                InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(),
+                InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(),
                 new KeyMapping.Category(
                         Identifier.fromNamespaceAndPath("ultimate_transportation", "category"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (settingsKey == null) return;
-            while (settingsKey.wasPressed()) {
-                if (client.currentScreen == null) {
+            while (settingsKey.consumeClick()) {
+                if (client.gui.screen() == null) {
                     client.gui.setScreen(new UtSettingsScreen(null));
                 }
             }
@@ -53,7 +53,7 @@ public final class UtSettingsAccess {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("utsettings")
                         .executes(ctx -> {
-                            MinecraftClient client = MinecraftClient.getInstance();
+                            Minecraft client = Minecraft.getInstance();
                             client.execute(() ->
                                     client.gui.setScreen(new UtSettingsScreen(null)));
                             return 1;

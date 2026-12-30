@@ -23,7 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * see the shader assets for the license text and port notes).
  *
  * How it integrates (all seams verified against the 1.21.11 client):
- *  - {@code MinecraftClient.getFramebuffer()} is redirected to a
+ *  - {@code Minecraft.getFramebuffer()} is redirected to a
  *    scaled {@link TextureTarget} only between
  *    {@code GameRenderer.renderWorld} HEAD and RETURN — exactly the
  *    window in which the world (terrain, entities, weather, hand,

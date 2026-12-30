@@ -78,7 +78,7 @@ public class OreTitleScreen extends Screen {
         OreUi.drawMenuBackground(context, this.width, this.height);
         // The vanilla logo + edition badge, drawn by the vanilla
         // LogoDrawer exactly like the vanilla title screen does.
-        this.logoDrawer.renderLogo(context, this.width, 1.0F, 30);
+        this.logoDrawer.extractRenderState(context, this.width, 1.0F, 30);
         super.extractRenderState(context);
         context.text(this.font,
                 "Minecraft " + SharedConstants.getCurrentVersion().name(),

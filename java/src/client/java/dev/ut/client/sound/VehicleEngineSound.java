@@ -4,6 +4,8 @@ import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.sounds.AbstractSoundInstance;
+import net.minecraft.client.resources.sounds.TickableSoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
@@ -28,9 +30,9 @@ public class VehicleEngineSound extends AbstractSoundInstance implements Tickabl
         this.vehicleUuid = vehicleUuid;
         this.category = category;
         this.maxSpeed = maxSpeed;
-        this.repeat = true;
-        this.repeatDelay = 0;
-        this.attenuationType = AttenuationType.NONE;
+        this.looping = true;
+        this.delay = 0;
+        this.attenuation = Attenuation.NONE;
         this.volume = 0.0f;
         this.pitch = 1.0f;
     }
@@ -69,7 +71,7 @@ public class VehicleEngineSound extends AbstractSoundInstance implements Tickabl
     }
 
     @Override
-    public boolean isDone() {
+    public boolean isStopped() {
         return done;
     }
 }

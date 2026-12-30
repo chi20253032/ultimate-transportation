@@ -26,7 +26,7 @@ public final class LiveTexture implements AutoCloseable {
     }
 
     public void upload() {
-        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture.texture(), image);
+        image.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(), texture.texture());
     }
 
     @Override
