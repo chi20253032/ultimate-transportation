@@ -56,6 +56,13 @@ public final class PhoneService {
     // Data for the phone screen
     // ------------------------------------------------------------------
 
+    /** Said behind the name of a vehicle that is in another world. */
+    private static String elsewhere(ServerPlayer player, VehicleState v) {
+        if (v.world == player.level().dimension()) return "";
+        return v.world == net.minecraft.world.level.Level.NETHER ? "（ネザー）" : v.world == net.minecraft.world.level.Level.END ? "（エンド）"
+                : v.world == net.minecraft.world.level.Level.OVERWORLD ? "（地上）" : "（別の世界）";
+    }
+
     public static PhoneDataPayload buildData(MinecraftServer server, ServerPlayer player) {
         List<PhoneDataPayload.VehicleEntry> vehicles = new ArrayList<>();
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
@@ -68,7 +75,7 @@ public final class PhoneService {
                     || RemoteDriveManager.INSTANCE.isActive(v.uuid)
                     || !v.riders.isEmpty();
             vehicles.add(new PhoneDataPayload.VehicleEntry(
-                    v.uuid.toString(), shortName(v.definitionId), dist,
+                    v.uuid.toString(), shortName(v.definitionId) + elsewhere(player, v), dist,
                     (int) Math.round(v.energy * 100.0), v.locked, busy));
         }
         vehicles.sort(Comparator.comparingInt(PhoneDataPayload.VehicleEntry::distance));
@@ -283,6 +290,10 @@ public final class PhoneService {
         VehicleState v = keyedRoadVehicle(player, uuidStr);
         if (v == null) {
             player.sendSystemMessage(Component.literal("呼び寄せできません（対象車両が見つからないか、鍵がありません）。"));
+            return;
+        }
+        if (v.world != player.level().dimension()) {
+            player.sendSystemMessage(Component.literal("呼び寄せできません（車両は別の世界にあります）。"));
             return;
         }
         if (!v.riders.isEmpty()) {

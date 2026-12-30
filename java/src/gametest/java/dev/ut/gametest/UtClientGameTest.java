@@ -4,6 +4,7 @@ import dev.ut.client.ClientVehicleStore;
 import dev.ut.client.oreui.OreUi;
 import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
+import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -33,6 +34,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ownLine(context, world);
             ringLine(context, world);
             branchLine(context, world);
+            otherWorlds(context, world);
             road(context, world);
             everyVehicle(context, world);
             many(context, world);
@@ -278,6 +280,69 @@ public final class UtClientGameTest implements FabricClientGameTest {
             int n = 0;
             for (var pos : net.minecraft.core.BlockPos.betweenClosed(80, -60, 205, 120, -54, 235)) if (!server.overworld().getBlockState(pos).isAir()) n++;
             return "" + n;
+        });
+    }
+
+    /** An aircraft under a roof stays there; a car comes along into the Nether and back, and each world shows its own vehicles only. */
+    private static void otherWorlds(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 300 -57 312 facing 300 -58 300");
+        context.waitTicks(20);
+        run(world, "fill 290 -52 290 310 -52 308 stone");
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.spawn("ut:helicopter", new Vec3(300.5, -60, 299.5), 0));
+        context.waitTicks(20);
+        double y = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().iterator().next().position.y);
+        context.takeScreenshot("hangar");
+        check(Math.abs(y + 60) < 0.1, "the helicopter stands in its hangar, not at " + y);
+        world.getServer().runOnServer(server -> {
+            var nether = server.getLevel(net.minecraft.world.level.Level.NETHER);
+            for (var pos : net.minecraft.core.BlockPos.betweenClosed(276, 79, 276, 324, 92, 324)) {
+                nether.setBlock(pos, (pos.getY() == 79 ? net.minecraft.world.level.block.Blocks.BLACKSTONE : net.minecraft.world.level.block.Blocks.AIR).defaultBlockState(), 2);
+            }
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            VehicleState car = VehicleManager.INSTANCE.spawn("ut:city_car", new Vec3(320.5, -60, 300.5), 0);
+            VehicleManager.INSTANCE.board(player, car, 0);
+        });
+        context.waitTicks(5);
+        run(world, "execute in minecraft:the_nether run tp @s 300.5 80 300.5 0 0");
+        context.waitTicks(60);
+        check(whereabouts(world).equals("minecraft:the_nether aboard near"), "the car comes along into the Nether: " + whereabouts(world));
+        int seen = context.computeOnClient(client -> dev.ut.client.ClientVehicleStore.INSTANCE.all().size());
+        check(seen == 1, "in the Nether only the car is to be seen: " + seen);
+        double[] drive = new double[2];
+        for (int i = 0; i < 2; i++) {
+            final int at = i;
+            drive[i] = world.getServer().computeOnServer(server -> {
+                VehicleState car = VehicleManager.INSTANCE.vehicleOf(world.getConnection().getServerPlayer().getUUID());
+                car.brake = 0;
+                car.throttle = at == 0 ? 0.6 : 0;
+                return car.position.z;
+            });
+            context.waitTicks(at == 0 ? 40 : 1);
+        }
+        context.takeScreenshot("nether_car");
+        check(drive[1] - drive[0] > 2, "it drives there: " + drive[0] + " " + drive[1]);
+        run(world, "execute in minecraft:overworld run tp @s 340 -60 300 0 0");
+        context.waitTicks(40);
+        check(whereabouts(world).equals("minecraft:overworld aboard near"), "and back again: " + whereabouts(world));
+        seen = context.computeOnClient(client -> dev.ut.client.ClientVehicleStore.INSTANCE.all().size());
+        check(seen == 2, "back home both are there: " + seen);
+        // Whoever dies at the wheel does not wake up in it.
+        run(world, "gamerule immediate_respawn true");
+        run(world, "kill @s");
+        context.waitTicks(40);
+        String after = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.vehicleOf(world.getConnection().getServerPlayer().getUUID()) == null ? "out" : "in");
+        check(after.equals("out"), "a driver who died is no longer aboard");
+        world.getServer().runOnServer(server -> List.copyOf(VehicleManager.INSTANCE.all()).forEach(v -> VehicleManager.INSTANCE.remove(v.uuid)));
+        run(world, "fill 290 -52 290 310 -52 308 air");
+        context.waitTicks(5);
+    }
+
+    private static String whereabouts(TestSingleplayerContext world) {
+        return world.getServer().computeOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            VehicleState car = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
+            if (car == null) return "nowhere";
+            return car.world.identifier() + (car.world == player.level().dimension() ? " aboard" : " elsewhere") + (player.position().distanceTo(car.position) < 5 ? " near" : " far");
         });
     }
 

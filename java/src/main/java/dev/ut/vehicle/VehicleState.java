@@ -5,6 +5,10 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -53,6 +57,10 @@ public class VehicleState {
     public double lift;
     /** player uuid -> seat index */
     public final Map<UUID, Integer> riders = new HashMap<>();
+    /** The world it is in: the overworld, the Nether, the End or one of a data pack. */
+    public ResourceKey<Level> world = Level.OVERWORLD;
+    /** Where it last stood on the ground, for when it falls out of the world. Not saved. */
+    Vec3 ground;
 
     public VehicleState(UUID uuid, String definitionId, Vec3 position, float yaw) {
         this.uuid = uuid;
@@ -155,6 +163,7 @@ public class VehicleState {
         nbt.putBoolean("lightsOn", lightsOn);
         nbt.putBoolean("locked", locked);
         nbt.putDouble("energy", energy);
+        if (world != Level.OVERWORLD) nbt.putString("world", world.identifier().toString());
         if (paint >= 0) nbt.putInt("paint", paint);
         if (!sign.isEmpty()) nbt.putString("sign", sign);
         nbt.putBoolean("airborne", airborne);
@@ -177,6 +186,8 @@ public class VehicleState {
         s.lightsOn = nbt.getBooleanOr("lightsOn", false);
         s.locked = nbt.getBooleanOr("locked", false);
         s.energy = nbt.getDoubleOr("energy", 0.0);
+        Identifier world = Identifier.tryParse(nbt.getStringOr("world", "minecraft:overworld"));
+        if (world != null) s.world = ResourceKey.create(Registries.DIMENSION, world);
         s.paint = nbt.getIntOr("paint", -1);
         s.sign = nbt.getStringOr("sign", "");
         s.airborne = nbt.getBooleanOr("airborne", false);

@@ -47,7 +47,7 @@ public final class RideMemory {
         if (ride == null) return;
         VehicleManager.INSTANCE.markDirty();
         VehicleState v = VehicleManager.INSTANCE.get(ride.vehicle);
-        if (v == null || v.position.distanceTo(player.position()) > NEAR || v.riders.containsValue(ride.seat)) return;
+        if (v == null || v.world != player.level().dimension() || v.position.distanceTo(player.position()) > NEAR || v.riders.containsValue(ride.seat)) return;
         if (VehicleManager.INSTANCE.board(player, v, ride.seat) != null) return;
         if (ride.goal == null || ride.seat != 0) return;
         player.sendSystemMessage(Component.literal("前回の続きを走ります。" + RoadDriveManager.INSTANCE.startDrive(server, player, v, ride.goal)));

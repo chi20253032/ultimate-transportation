@@ -18,6 +18,10 @@ public final class TrackTool extends Item {
     @Override
     public InteractionResult useOn(UseOnContext context) {
         if (context.getPlayer() instanceof ServerPlayer player) {
+            if (context.getLevel().dimension() != Level.OVERWORLD) {
+                player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("線路・踏切・信号機は、地上の世界で使えます。"));
+                return InteractionResult.SUCCESS;
+            }
             Vec3 hit = context.getClickLocation();
             // Half metres are fine enough, and make straight lines easy.
             Vec3 at = new Vec3(Math.floor(hit.x) + 0.5, Math.round(hit.y * 2) / 2.0, Math.floor(hit.z) + 0.5);

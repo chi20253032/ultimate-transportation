@@ -45,7 +45,10 @@ public final class VehicleChestStore {
     /** Restored-from-disk storages not opened since (raw NBT). */
     private static final Map<UUID, CompoundTag> PENDING = new HashMap<>();
     /** Last known position per stored vehicle (runtime only). */
-    private static final Map<UUID, Vec3> LAST_POS = new HashMap<>();
+    private record Place(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> world, Vec3 at) {
+    }
+
+    private static final Map<UUID, Place> LAST_POS = new HashMap<>();
 
     private static VehicleChestPersistentState state;
     private static HolderLookup.Provider lookup;
@@ -103,8 +106,8 @@ public final class VehicleChestStore {
     }
 
     /** Remember where a stored vehicle currently is (drop anchor). */
-    public static void notePosition(UUID vehicleUuid, Vec3 position) {
-        LAST_POS.put(vehicleUuid, position);
+    public static void notePosition(dev.ut.vehicle.VehicleState v) {
+        LAST_POS.put(v.uuid, new Place(v.world, v.position));
     }
 
     /**
@@ -123,14 +126,16 @@ public final class VehicleChestStore {
             LOADED.remove(vehicleUuid);
         }
         PENDING.remove(vehicleUuid);
-        Vec3 pos = LAST_POS.remove(vehicleUuid);
+        Place place = LAST_POS.remove(vehicleUuid);
+        Vec3 pos = place == null ? null : place.at;
+        var level = place == null ? null : server.getLevel(place.world);
         int dropped = 0;
         if (stacks != null) {
             for (int i = 0; i < stacks.size(); i++) {
                 ItemStack stack = stacks.get(i);
                 if (stack.isEmpty()) continue;
                 if (pos != null) {
-                    Containers.dropItemStack(server.overworld(),
+                    Containers.dropItemStack(level != null ? level : server.overworld(),
                             pos.x, pos.y + 1.0, pos.z, stack.copy());
                     dropped++;
                 }

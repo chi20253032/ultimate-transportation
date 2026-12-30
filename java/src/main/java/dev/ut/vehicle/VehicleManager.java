@@ -10,6 +10,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -112,7 +114,7 @@ public class VehicleManager {
         // delivered even if it equals the previous world's last one,
         // and a worker build captured from the old world is dropped
         // (its immutable samples are simply never delivered).
-        lastVehiclePayload = null;
+        lastPayloads.clear();
         vehicleDelivered.clear();
         pendingSyncBuild = null;
         pendingSyncSeq = 0;
@@ -148,6 +150,25 @@ public class VehicleManager {
 
     public VehicleState get(UUID uuid) {
         return vehicles.get(uuid);
+    }
+
+    /** The vehicles of one world. */
+    public List<VehicleState> in(Level level) {
+        List<VehicleState> out = new ArrayList<>();
+        for (VehicleState v : vehicles.values()) if (v.world == level.dimension()) out.add(v);
+        return out;
+    }
+
+    /** The world a vehicle is in. */
+    public static ServerLevel levelOf(MinecraftServer server, VehicleState v) {
+        ServerLevel level = server.getLevel(v.world);
+        return level != null ? level : server.overworld();
+    }
+
+    public VehicleState spawn(String definitionId, Level level, Vec3 pos, float yaw) {
+        VehicleState v = spawn(definitionId, pos, yaw);
+        if (v != null) v.world = level.dimension();
+        return v;
     }
 
     public VehicleState spawn(String definitionId, Vec3 pos, float yaw) {
@@ -220,7 +241,11 @@ public class VehicleManager {
             return "施錠されています。対応する車両キーが必要です。";
         }
         // Sitting down anywhere ends a standing session elsewhere.
-        standing.remove(player.getUUID());
+        if (player.level().dimension() != vehicle.world) return "その車両は別の世界にあります。";
+        for (Map.Entry<UUID, Integer> e : vehicle.riders.entrySet()) {
+            if (e.getValue() == seatIndex && !e.getKey().equals(player.getUUID())) return "その席にはもう人が乗っています。";
+        }
+        disembark(player);
         vehicle.riders.put(player.getUUID(), seatIndex);
         return null;
     }
@@ -537,8 +562,7 @@ public class VehicleManager {
         if ("battery".equals(def.powerType()) && v.energy <= 0.0) {
             return "バッテリー切れのため駐車アシストを開始できません。";
         }
-        ServerLevel world = server.overworld();
-        if (world == null) return "駐車アシストを開始できません。";
+        ServerLevel world = levelOf(server, v);
         int cx = (int) Math.floor(v.position.x);
         int cy = (int) Math.floor(v.position.y);
         int cz = (int) Math.floor(v.position.z);
@@ -576,9 +600,9 @@ public class VehicleManager {
     /** One tick of every running parking assist; runs before integration. */
     /** Whoever drives into the night or a tunnel has the lamps on, and off again in daylight or when nobody is left. */
     private void switchLamps(MinecraftServer server) {
-        var level = server.overworld();
         for (VehicleState head : vehicles.values()) {
             if (consistHead(head) != head) continue;
+            ServerLevel level = levelOf(server, head);
             List<VehicleState> cars = trainOf(head);
             boolean dark = false;
             if (cars.stream().anyMatch(car -> !car.riders.isEmpty()) || InfraManager.INSTANCE.isAutopilot(head.uuid) || dev.ut.road.RoadDriveManager.INSTANCE.isDriving(head.uuid)) {
@@ -686,6 +710,7 @@ public class VehicleManager {
         double dt = 1.0 / 20.0;
         // 0a) Parking assist writes its creep inputs before integration,
         //     like the autopilots do in their own tick hooks.
+        lookAfterThoseAboard(server);
         tickParkAssists(server);
         // 0) Release a brake hold left on a stopped, driverless vehicle
         //    (e.g. the driver disembarked mid-stop) so it cannot lock the
@@ -981,7 +1006,7 @@ public class VehicleManager {
      */
     private void applyVerticalModel(MinecraftServer server, VehicleState v,
                                     VehicleDefinition def, double dt, Vec3 prevPos) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, v);
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
@@ -993,7 +1018,8 @@ public class VehicleManager {
         if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) return;
         switch (def.category()) {
             case "air" -> {
-                double groundY = world.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+                double groundY = groundBelow(world, bx, bz, v.position.y + 1.2);
+                if (!v.airborne && groundY > world.getMinY() - 1) v.ground = v.position;
                 if ("ut:helicopter".equals(def.id())) {
                     HelicopterModel.step(v, def, v.riders.containsValue(0), groundY, dt);
                 } else {
@@ -1041,6 +1067,97 @@ public class VehicleManager {
             }
             default -> {
             }
+        }
+        backFromTheVoid(server, world, v);
+    }
+
+    /** The top of what lies under a point: not the roof of a hangar, nor the ceiling of the Nether. */
+    private static double groundBelow(ServerLevel world, int x, int z, double y) {
+        int top = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+        if (top <= y) return top > world.getMinY() ? top : world.getMinY() - 64.0;
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int at = (int) Math.floor(y); at >= world.getMinY(); at--) {
+            BlockState state = world.getBlockState(pos.set(x, at, z));
+            if (!state.getFluidState().isEmpty()) return at + 1.0;
+            var shape = state.getCollisionShape(world, pos);
+            if (!shape.isEmpty() && at + shape.max(Direction.Axis.Y) <= y) return at + shape.max(Direction.Axis.Y);
+        }
+        return world.getMinY() - 64.0;
+    }
+
+    /** What falls out of the world, as over the void of the End, is back where it last stood on the ground. */
+    private void backFromTheVoid(MinecraftServer server, ServerLevel world, VehicleState v) {
+        if (v.position.y > world.getMinY() - 12 || v.ground == null) return;
+        v.position = v.ground;
+        v.speed = 0;
+        v.throttle = 0;
+        v.brake = 1;
+        v.verticalSpeed = 0;
+        v.airborne = false;
+        dirty();
+        notifyAboard(server, v, "奈落に落ちたので、最後に地面にいた所へ戻しました。");
+    }
+
+    /**
+     * The driver has gone into another world, through a portal or by a command: the vehicle comes along, and with it
+     * everybody aboard. Trains stay on their tracks, and so does whatever finds no room on the other side.
+     */
+    private boolean follow(MinecraftServer server, VehicleState v, VehicleDefinition def, ServerPlayer driver) {
+        if ("rail".equals(def.category()) || v.consistId != null || dev.ut.phone.TaxiService.TAXI_DEF.equals(v.definitionId)) return false;
+        ServerLevel to = (ServerLevel) driver.level();
+        Vec3 from = v.position, at = driver.position();
+        ResourceKey<Level> was = v.world;
+        v.world = to.dimension();
+        v.position = at;
+        Vec3 spot = null;
+        for (double r = def.length() / 2 + 2; r <= def.length() / 2 + 14 && spot == null; r += 1.5) {
+            for (int k = 0; k < 12 && spot == null; k++) {
+                double angle = k * Math.PI / 6;
+                spot = landingAt(to, v, def, at.x + Math.cos(angle) * r, at.z + Math.sin(angle) * r);
+            }
+        }
+        if (spot == null) {
+            v.world = was;
+            v.position = from;
+            return false;
+        }
+        RoadDriveManager.INSTANCE.cancel(v.uuid, true);
+        parkAssists.remove(v.uuid);
+        v.position = spot;
+        v.ground = spot;
+        v.speed = 0;
+        v.throttle = 0;
+        v.brake = 1;
+        v.verticalSpeed = 0;
+        v.airborne = false;
+        List<UUID> aboard = new ArrayList<>(v.riders.keySet());
+        aboard.addAll(standingAboard(v.uuid));
+        for (UUID uuid : aboard) {
+            ServerPlayer other = server.getPlayerList().getPlayer(uuid);
+            if (other != null && other.level() != to) other.teleportTo(to, spot.x, spot.y, spot.z, Set.of(), other.getYRot(), other.getXRot(), true);
+            StandState st = standing.get(uuid);
+            if (st != null) st.lastVehiclePos = spot;
+        }
+        dirty();
+        return true;
+    }
+
+    /** Whoever died or went to another world is no longer aboard, unless the vehicle came along. */
+    private void lookAfterThoseAboard(MinecraftServer server) {
+        for (VehicleState v : vehicles.values()) {
+            if (v.riders.isEmpty()) continue;
+            VehicleDefinition def = definitions.get(v.definitionId);
+            for (Map.Entry<UUID, Integer> e : List.copyOf(v.riders.entrySet())) {
+                ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+                if (player == null || !player.isDeadOrDying() && player.level().dimension() == v.world) continue;
+                if (def != null && e.getValue() == 0 && !player.isDeadOrDying() && follow(server, v, def, player)) break;
+                disembark(player);
+            }
+        }
+        for (Map.Entry<UUID, StandState> e : List.copyOf(standing.entrySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
+            VehicleState host = vehicles.get(e.getValue().vehicleUuid);
+            if (player != null && host != null && (player.isDeadOrDying() || player.level().dimension() != host.world)) standing.remove(e.getKey());
         }
     }
 
@@ -1178,7 +1295,7 @@ public class VehicleManager {
      */
     private void applyRoadPhysics(MinecraftServer server, VehicleState v,
                                   VehicleDefinition def, Vec3 prevPos) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, v);
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
@@ -1270,8 +1387,10 @@ public class VehicleManager {
             // until a surface comes into range again.
             v.position = new Vec3(v.position.x, y - ROAD_FALL_RATE * dt, v.position.z);
             v.pitch += (0f - v.pitch) * (float) Math.min(1.0, dt * 4.0);
+            backFromTheVoid(server, world, v);
             return;
         }
+        if (fOk && rOk && cOk && Math.abs(gC.y() - y) < 0.6) v.ground = v.position;
         double targetY;
         float targetPitch;
         if (fOk && rOk) {
@@ -1416,7 +1535,7 @@ public class VehicleManager {
      */
     private VehicleState vehicleHitAt(VehicleState v, VehicleDefinition def, Vec3 pos) {
         for (VehicleState u : vehicles.values()) {
-            if (u == v) continue;
+            if (u == v || u.world != v.world) continue;
             if (v.consistId != null && v.consistId.equals(u.consistId)) continue;
             if (!boxesOverlapAt(pos, v.yaw, def, u)) continue;
             VehicleDefinition uDef = definitions.get(u.definitionId);
@@ -1529,7 +1648,7 @@ public class VehicleManager {
                                     VehicleDefinition def, Vec3 prevPos) {
         if (v.speed == 0.0) return;
         if (InfraManager.INSTANCE.isAutopilot(v.uuid)) return;
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, v);
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
@@ -1611,12 +1730,11 @@ public class VehicleManager {
     private final Map<UUID, Integer> manualUnstickFailures = new HashMap<>();
 
     private void tickStuckRecovery(MinecraftServer server) {
-        ServerLevel world = server.overworld();
-        if (world == null) return;
         for (VehicleState v : vehicles.values()) {
             if (v.consistId != null && v.consistIndex > 0) continue; // followers retrace the head
             VehicleDefinition def = definitions.get(v.definitionId);
             if (def == null) continue;
+            ServerLevel world = levelOf(server, v);
             int bx = (int) Math.floor(v.position.x);
             int bz = (int) Math.floor(v.position.z);
             if (world.getChunk(bx >> 4, bz >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false) == null) continue;
@@ -1683,7 +1801,7 @@ public class VehicleManager {
     /** A vehicle {@code v} is wedged into (SAT penetration beyond {@link #DEEP_OVERLAP}), or null. */
     private VehicleState deepOverlapPartner(VehicleState v, VehicleDefinition def) {
         for (VehicleState u : vehicles.values()) {
-            if (u == v) continue;
+            if (u == v || u.world != v.world) continue;
             if (v.consistId != null && v.consistId.equals(u.consistId)) continue;
             VehicleDefinition uDef = definitions.get(u.definitionId);
             if (uDef != null) {
@@ -1837,7 +1955,7 @@ public class VehicleManager {
             failedRecoveries.remove(target.uuid);
             return;
         }
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, target);
         if (world == null) return;
         if (!tryTeleportRescue(server, world, target, def,
                 "通常の復旧では抜け出せなかったため、安全な場所へテレポートしました。")) {
@@ -1979,7 +2097,7 @@ public class VehicleManager {
                                  String message) {
         VehicleDefinition def = definitions.get(v.definitionId);
         if (def == null) return false;
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, v);
         if (world == null) return false;
         if (!teleportSpotFree(world, v, def, landing)) return false;
         v.position = landing;
@@ -2189,7 +2307,7 @@ public class VehicleManager {
      */
     private void tryCharge(MinecraftServer server, VehicleState v, double dt) {
         if (v.energy >= 1.0) return;
-        ServerLevel world = server.overworld();
+        ServerLevel world = levelOf(server, v);
         if (world == null) return;
         int bx = (int) Math.floor(v.position.x);
         int bz = (int) Math.floor(v.position.z);
@@ -2288,30 +2406,39 @@ public class VehicleManager {
 
     /** Send a built snapshot to every player who needs it (main thread). */
     private void deliverSnapshot(VehicleSyncPayload payload) {
-        // An unchanged snapshot is not re-sent to a player session that
-        // already received it — an idle world used to re-send the full
-        // snapshot at 10 Hz forever. Delivery is tracked per network
-        // handler, so a re-login (new handler) always receives a fresh
-        // copy even when nothing moved.
-        VehicleSyncPayload changes = lastVehiclePayload == null ? null : payload.since(lastVehiclePayload);
-        boolean unchanged = changes != null && changes.vehicles().isEmpty() && changes.gone().isEmpty();
+        // Everybody is told of the vehicles in their own world only.
+        Map<ResourceKey<Level>, List<ServerPlayer>> worlds = new HashMap<>();
         Set<UUID> online = new java.util.HashSet<>();
         for (ServerPlayer player : lastServerPlayers()) {
             online.add(player.getUUID());
-            boolean hasTheLast = vehicleDelivered.get(player.getUUID()) == player.connection;
-            if (unchanged && hasTheLast) continue;
-            ServerPlayNetworking.send(player, changes != null && hasTheLast ? changes : payload);
-            vehicleDelivered.put(player.getUUID(), player.connection);
+            worlds.computeIfAbsent(player.level().dimension(), k -> new ArrayList<>()).add(player);
         }
+        lastPayloads.keySet().retainAll(worlds.keySet());
+        worlds.forEach((world, players) -> {
+            VehicleSyncPayload here = new VehicleSyncPayload(payload.vehicles().stream().filter(e -> {
+                VehicleState v = vehicles.get(e.uuid());
+                return v != null && v.world == world;
+            }).toList());
+            VehicleSyncPayload before = lastPayloads.put(world, here);
+            VehicleSyncPayload changes = before == null ? null : here.since(before);
+            boolean unchanged = changes != null && changes.vehicles().isEmpty() && changes.gone().isEmpty();
+            for (ServerPlayer player : players) {
+                Delivered now = new Delivered(player.connection, world);
+                boolean hasTheLast = now.equals(vehicleDelivered.get(player.getUUID()));
+                if (unchanged && hasTheLast) continue;
+                ServerPlayNetworking.send(player, changes != null && hasTheLast ? changes : here);
+                vehicleDelivered.put(player.getUUID(), now);
+            }
+        });
         vehicleDelivered.keySet().retainAll(online);
-        lastVehiclePayload = payload;
     }
 
-    /** Last snapshot delivered by {@link #deliverSnapshot} (Team U skip). */
-    private VehicleSyncPayload lastVehiclePayload;
-    /** Player UUID -> network handler that received the last snapshot. */
-    private final Map<UUID, net.minecraft.server.network.ServerGamePacketListenerImpl> vehicleDelivered =
-            new HashMap<>();
+    /** What a player was told last: over which connection, and about which world. */
+    private record Delivered(net.minecraft.server.network.ServerGamePacketListenerImpl over, ResourceKey<Level> world) {
+    }
+
+    private final Map<ResourceKey<Level>, VehicleSyncPayload> lastPayloads = new HashMap<>();
+    private final Map<UUID, Delivered> vehicleDelivered = new HashMap<>();
 
     // The manager keeps the player list via a lightweight hook set in tick().
     private List<ServerPlayer> currentPlayers = List.of();

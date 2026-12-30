@@ -13,6 +13,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -740,6 +741,7 @@ public final class InfraManager {
      */
     public boolean guide(VehicleState head, MinecraftServer server) {
         if (isAutopilot(head.uuid)) return true;
+        if (head.world != Level.OVERWORLD) return false;
         LineOps line = null;
         double off = Double.POSITIVE_INFINITY;
         for (LineOps l : lines) {
@@ -886,6 +888,7 @@ public final class InfraManager {
     private boolean platformDoorOpen(LineOps line, int stopIndex) {
         Station stop = line.route.stop(stopIndex);
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
+            if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
@@ -966,6 +969,7 @@ public final class InfraManager {
     private LineOps assignedLine(VehicleState v) {
         LineOps own = lineOfAutopilot(v.uuid);
         if (own != null) return own;
+        if (v.world != Level.OVERWORLD) return null;
         if (v.consistIndex > 0) {
             // The cars of a train belong where their first car belongs.
             VehicleState head = VehicleManager.INSTANCE.consistHead(v);
@@ -1340,6 +1344,7 @@ public final class InfraManager {
         Map<UUID, Double> arcByVehicle = new HashMap<>();
         Set<UUID> foreignKeys = new HashSet<>();
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
+            if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             Vec3 local = line.toLocal(v.position);
@@ -1405,6 +1410,7 @@ public final class InfraManager {
     private List<Boolean> occupancyExcluding(LineOps line, UUID excludeKey) {
         List<Double> arcs = new ArrayList<>();
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
+            if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
@@ -1511,6 +1517,7 @@ public final class InfraManager {
         if (def != null) {
             double trainHalfWidth = def.width() / 2.0;
             for (VehicleState v : VehicleManager.INSTANCE.all()) {
+                if (v.world != Level.OVERWORLD) continue;
                 VehicleDefinition vd = VehicleManager.INSTANCE.definition(v.definitionId);
                 if (vd == null || "rail".equals(vd.category())) continue;
                 UUID key = v.consistId != null ? v.consistId : v.uuid;
@@ -1541,6 +1548,7 @@ public final class InfraManager {
             }
             for (ServerPlayer player
                     : server.getPlayerList().getPlayers()) {
+                if (player.level().dimension() != Level.OVERWORLD) continue;
                 Vec3 pos = player.position();
                 Vec3 local = line.toLocal(pos);
                 if (!line.route.near(local, trainHalfWidth)) continue;
@@ -1840,6 +1848,7 @@ public final class InfraManager {
     private List<Double> railArcs(LineOps line) {
         List<Double> arcs = new ArrayList<>();
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
+            if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
@@ -1871,6 +1880,7 @@ public final class InfraManager {
         boolean anyOnRoute = false;
         double nearestApproach = Double.MAX_VALUE;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
+            if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;

@@ -37,7 +37,7 @@ public final class RoadsideRenderer {
     /** The bell: two notes in turn, as long as a crossing near the player is closed. */
     private static void ring(Minecraft client) {
         ClientLevel level = client.level;
-        if (level == null || client.player == null || client.isPaused() || level.getGameTime() % 9 != 0) return;
+        if (level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD || client.player == null || client.isPaused() || level.getGameTime() % 9 != 0) return;
         InfraSyncPayload.CrossingEntry nearest = null;
         double best = 48;
         for (InfraSyncPayload.CrossingEntry c : ClientInfraStore.INSTANCE.crossings()) {
@@ -57,7 +57,7 @@ public final class RoadsideRenderer {
         var lights = ClientInfraStore.INSTANCE.lights();
         ClientLevel level = Minecraft.getInstance().level;
         PoseStack matrices = context.poseStack();
-        if (crossings.isEmpty() && lights.isEmpty() || level == null || matrices == null) return;
+        if (crossings.isEmpty() && lights.isEmpty() || level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD || matrices == null) return;
         Vec3 cam = context.levelState().cameraRenderState.pos;
         long now = System.nanoTime();
         float dt = lastNanos == 0 ? 0 : Math.min(0.1f, (now - lastNanos) / 1e9f);

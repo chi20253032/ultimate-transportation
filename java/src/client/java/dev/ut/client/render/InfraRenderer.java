@@ -55,6 +55,8 @@ public final class InfraRenderer {
         List<InfraSyncPayload.BoardEntry> boards = ClientInfraStore.INSTANCE.boards();
         List<InfraSyncPayload.PlatformDoorEntry> doors = ClientInfraStore.INSTANCE.platformDoors();
         if (signals.isEmpty() && boards.isEmpty() && doors.isEmpty()) return;
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        if (level == null || level.dimension() != net.minecraft.world.level.Level.OVERWORLD) return;
         PoseStack matrices = context.poseStack();
         if (matrices == null) return;
         Vec3 cam = context.levelState().cameraRenderState.pos;

@@ -1001,7 +1001,7 @@ public class TaxiService {
         VehicleState best = null;
         double bestDist = Double.MAX_VALUE;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
-            if (!isFreeTaxi(v)) continue;
+            if (!isFreeTaxi(v) || v.world != net.minecraft.world.level.Level.OVERWORLD) continue;
             double d = v.position.distanceToSqr(to);
             if (d < bestDist) {
                 bestDist = d;

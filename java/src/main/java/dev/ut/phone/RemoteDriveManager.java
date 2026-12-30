@@ -137,8 +137,9 @@ public class RemoteDriveManager {
      */
     public String start(MinecraftServer server, VehicleState v,
                         RoadDriveManager.Destination dest, UUID ownerUuid, Done done) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return "自動運転を開始できません（ワールドが見つかりません）";
+        if (world.dimensionType().hasCeiling()) return "ここでは自動運転を使えません（天井のある世界です）";
         if (drives.containsKey(v.uuid)) return "すでに移動中です";
         if (RoadDriveManager.INSTANCE.isDriving(v.uuid)) return "すでに自動運転中です";
         RoadDriveManager.PlanResult plan = plan(world, v, dest);
@@ -414,7 +415,7 @@ public class RemoteDriveManager {
      */
     private boolean tryTeleportHop(MinecraftServer server, Drive d, VehicleState v) {
         if (!TpModeSettings.isEnabled(d.ownerUuid)) return false;
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return false;
         Vec3 landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
         if (landing == null) return false;
@@ -432,7 +433,7 @@ public class RemoteDriveManager {
     }
 
     private boolean replan(MinecraftServer server, Drive d, VehicleState v) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return false;
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
         double[] fwd = forwardOf(v.yaw);

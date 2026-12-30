@@ -20,6 +20,10 @@ public final class RoadsideItem extends Item {
     @Override
     public InteractionResult useOn(UseOnContext context) {
         if (context.getPlayer() instanceof ServerPlayer player) {
+            if (context.getLevel().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+                player.sendOverlayMessage(Component.literal("線路・踏切・信号機は、地上の世界で使えます。"));
+                return InteractionResult.SUCCESS;
+            }
             Vec3 at = context.getClickLocation();
             boolean remove = player.isShiftKeyDown();
             if (!crossing && context.getClickedFace() == Direction.UP) {

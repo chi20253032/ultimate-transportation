@@ -61,7 +61,7 @@ public final class VehicleChestService {
         if (def == null) return "車両データが見つかりません。";
         if (!VehicleManager.INSTANCE.isAboard(player, v)) {
             double maxDist = def.length() / 2.0 + REACH_SLACK;
-            if (player.position().distanceTo(v.position) > maxDist) {
+            if (player.level().dimension() != v.world || player.position().distanceTo(v.position) > maxDist) {
                 return "車両が遠すぎて収納を開けません。";
             }
         }
@@ -89,7 +89,7 @@ public final class VehicleChestService {
             player.sendOverlayMessage(Component.literal(refusal));
             return;
         }
-        VehicleChestStore.notePosition(v.uuid, v.position);
+        VehicleChestStore.notePosition(v);
         NonNullList<ItemStack> stacks = VehicleChestStore.inventoryFor(v.uuid);
         VehicleChestInventory inventory = new VehicleChestInventory(v.uuid, stacks);
         player.openMenu(new SimpleMenuProvider(
@@ -111,7 +111,7 @@ public final class VehicleChestService {
         for (UUID uuid : VehicleChestStore.knownVehicles()) {
             VehicleState v = VehicleManager.INSTANCE.get(uuid);
             if (v != null) {
-                VehicleChestStore.notePosition(uuid, v.position);
+                VehicleChestStore.notePosition(v);
             } else {
                 VehicleChestStore.dropAndForget(server, uuid);
             }

@@ -51,7 +51,7 @@ public final class LookCommands {
         VehicleState v = VehicleManager.INSTANCE.vehicleAboard(player.getUUID());
         double nearest = 6;
         if (v == null) {
-            for (VehicleState u : VehicleManager.INSTANCE.all()) {
+            for (VehicleState u : VehicleManager.INSTANCE.in(player.level())) {
                 var def = VehicleManager.INSTANCE.definition(u.definitionId);
                 double d = u.position.distanceTo(player.position()) - (def == null ? 0 : def.length() / 2);
                 if (d < nearest) {

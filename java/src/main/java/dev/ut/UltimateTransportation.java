@@ -213,13 +213,13 @@ public class UltimateTransportation implements ModInitializer {
                 v.throttle = 0;
                 v.brake = 1.0;
             } else {
-                v.throttle = payload.throttle();
-                v.brake = payload.brake();
+                v.throttle = within(payload.throttle(), 1);
+                v.brake = Math.max(0, within(payload.brake(), 1));
             }
             if (payload.toggleDoors()) ridden.doorsOpen = !ridden.doorsOpen;
             if (payload.toggleLights()) ridden.lightsOn = !ridden.lightsOn;
-            v.yaw += payload.steerYawDelta();
-            v.lift = payload.lift();
+            v.yaw += (float) within(payload.steerYawDelta(), 45);
+            v.lift = within(payload.lift(), 1);
         });
 
         // One-shot vehicle actions (improvement session): right-click
@@ -243,7 +243,7 @@ public class UltimateTransportation implements ModInitializer {
                     // The click raycast reached ~6.5 m from the camera;
                     // allow slack for long vehicles (centre distance).
                     double maxDist = def.length() / 2.0 + 10.0;
-                    if (player.position().distanceTo(v.position) > maxDist) {
+                    if (v.world != player.level().dimension() || player.position().distanceTo(v.position) > maxDist) {
                         player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
                                 "車両が遠すぎて乗れません。"));
                         return;
@@ -280,7 +280,7 @@ public class UltimateTransportation implements ModInitializer {
                         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
                         if (def == null) return;
                         double maxDist = def.length() / 2.0 + 10.0;
-                        if (player.position().distanceTo(v.position) > maxDist) {
+                        if (v.world != player.level().dimension() || player.position().distanceTo(v.position) > maxDist) {
                             player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
                                     "車両が遠すぎます。"));
                             return;
@@ -414,6 +414,7 @@ public class UltimateTransportation implements ModInitializer {
             // Team C runtime state is per-world too (taxi sessions,
             // remote drives, phone notification history and watchers).
             RemoteDriveManager.INSTANCE.clear();
+            RoadDriveManager.INSTANCE.clear();
             TaxiService.INSTANCE.clear();
             PhoneService.clear();
             dev.ut.phone.NotifyLog.clear();
@@ -446,5 +447,10 @@ public class UltimateTransportation implements ModInitializer {
         });
 
         LOGGER.info("[UT] ULTIMATE TRANSPORTATION initialized (entity-free transport)");
+    }
+
+    /** What a player's game sends, held to what a pedal or a wheel can do. */
+    private static double within(double value, double most) {
+        return Double.isNaN(value) ? 0 : Math.max(-most, Math.min(most, value));
     }
 }

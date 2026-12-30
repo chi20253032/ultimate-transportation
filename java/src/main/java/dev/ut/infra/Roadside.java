@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -131,7 +132,8 @@ public final class Roadside {
         double rad = Math.toRadians(v.yaw), fx = -Math.sin(rad), fz = Math.cos(rad), half = def.length() / 2;
         double free = Double.POSITIVE_INFINITY;
         boolean held = false;
-        for (Placed p : placed) {
+        boolean here = v.world == Level.OVERWORLD;
+        if (here) for (Placed p : placed) {
             if (!p.closed || Math.abs(p.at.y - v.position.y) > 4) continue;
             double dx = p.at.x - v.position.x, dz = p.at.z - v.position.z, along = dx * fx + dz * fz;
             if (along < half - 1 || along > 60 || Math.abs(dx * fz - dz * fx) > 5) continue;
@@ -142,7 +144,7 @@ public final class Roadside {
             free = Math.min(free, Math.max(0, gap));
             held = true;
         }
-        for (int i = 0; i < lights.size() && i < shown.length; i++) {
+        if (here) for (int i = 0; i < lights.size() && i < shown.length; i++) {
             if (shown[i] == LightPhases.GREEN) continue;
             LightPhases.Light l = lights.get(i);
             double dx = l.x() - v.position.x, dz = l.z() - v.position.z, along = dx * fx + dz * fz;
@@ -160,7 +162,7 @@ public final class Roadside {
             if (uuid.equals(v.uuid)) continue;
             VehicleState u = VehicleManager.INSTANCE.get(uuid);
             VehicleDefinition ud = u == null ? null : VehicleManager.INSTANCE.definition(u.definitionId);
-            if (ud == null || Math.abs(Math.IEEEremainder(u.yaw - v.yaw, 360)) > 40 || Math.abs(u.position.y - v.position.y) > 4) continue;
+            if (ud == null || u.world != v.world || Math.abs(Math.IEEEremainder(u.yaw - v.yaw, 360)) > 40 || Math.abs(u.position.y - v.position.y) > 4) continue;
             double dx = u.position.x - v.position.x, dz = u.position.z - v.position.z, along = dx * fx + dz * fz;
             if (along < 1 || along > 60 || Math.abs(dx * fz - dz * fx) > 2.2) continue;
             free = Math.min(free, Math.max(0, along - half - ud.length() / 2 - 1.8));
@@ -168,7 +170,18 @@ public final class Roadside {
         }
         if (held && free < 40) waiting.add(v.uuid);
         else waiting.remove(v.uuid);
-        return !held ? Double.POSITIVE_INFINITY : free < 0.4 ? 0 : Math.sqrt(2 * brake * 0.8 * (free - 0.3));
+        double limit = !held ? Double.POSITIVE_INFINITY : free < 0.4 ? 0 : Math.sqrt(2 * brake * 0.8 * (free - 0.3));
+        // Behind a car that drives the same way: as fast as it does, at a distance that grows with the speed.
+        for (VehicleState u : VehicleManager.INSTANCE.all()) {
+            if (u == v || u.speed < 1 || u.world != v.world) continue;
+            double dx = u.position.x - v.position.x, dz = u.position.z - v.position.z, along = dx * fx + dz * fz;
+            if (along < 1 || along > 45 || Math.abs(dx * fz - dz * fx) > 2.2 || Math.abs(u.position.y - v.position.y) > 4) continue;
+            VehicleDefinition ud = VehicleManager.INSTANCE.definition(u.definitionId);
+            if (ud == null || Math.abs(Math.IEEEremainder(u.yaw - v.yaw, 360)) > 40) continue;
+            double gap = along - half - ud.length() / 2 - 2 - 0.7 * Math.abs(v.speed);
+            limit = Math.min(limit, gap > 0 ? Math.sqrt(u.speed * u.speed + 2 * brake * 0.7 * gap) : Math.max(1, u.speed + gap * 0.5));
+        }
+        return limit;
     }
 
     // -- For the players' screens and the save --------------------------------

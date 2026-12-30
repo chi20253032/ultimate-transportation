@@ -211,7 +211,7 @@ public final class UtCommands {
         String rawDefId = StringArgument.getString(ctx, "definition").trim();
         final String defId = rawDefId.contains(":") ? rawDefId : "ut:" + rawDefId;
         Vec3 pos = player.position().add(0, 0, 3);
-        VehicleState v = VehicleManager.INSTANCE.spawn(defId, pos, player.getYRot());
+        VehicleState v = VehicleManager.INSTANCE.spawn(defId, player.level(), pos, player.getYRot());
         if (v == null) {
             ctx.getSource().sendFailure(Component.literal("Unknown vehicle definition: " + defId));
             return 0;
@@ -300,7 +300,7 @@ public final class UtCommands {
         if (player == null) return 0;
         VehicleState best = null;
         double bestDist = 16.0;
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
+        for (VehicleState v : VehicleManager.INSTANCE.in(player.level())) {
             double d = v.position.distanceTo(player.position());
             if (d < bestDist) {
                 bestDist = d;
@@ -493,7 +493,7 @@ public final class UtCommands {
         ServerPlayer player = ctx.getSource().getPlayer();
         if (player == null) return 0;
         List<VehicleState> near = new ArrayList<>();
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
+        for (VehicleState v : VehicleManager.INSTANCE.in(player.level())) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def != null && def.couplable() && v.position.distanceTo(player.position()) < 40) {
                 near.add(v);
@@ -516,7 +516,7 @@ public final class UtCommands {
         if (player == null) return 0;
         VehicleState best = null;
         double bestDist = 12.0;
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
+        for (VehicleState v : VehicleManager.INSTANCE.in(player.level())) {
             double d = v.position.distanceTo(player.position());
             if (d < bestDist) {
                 bestDist = d;
@@ -538,9 +538,16 @@ public final class UtCommands {
         return 1;
     }
 
+    /** Lines, stations and signals are things of the overworld. */
+    private static boolean elsewhere(CommandContext<CommandSourceStack> ctx) {
+        if (ctx.getSource().getLevel().dimension() == net.minecraft.world.level.Level.OVERWORLD) return false;
+        ctx.getSource().sendFailure(Component.literal("線路と駅は、地上の世界で使えます。"));
+        return true;
+    }
+
     private static int infraAnchor(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player = ctx.getSource().getPlayer();
-        if (player == null) return 0;
+        if (player == null || elsewhere(ctx)) return 0;
         InfraManager.INSTANCE.setAnchor(player.position());
         ctx.getSource().sendSuccess(() -> Component.literal(String.format(
                 "Network anchored at (%.1f, %.1f, %.1f). %d signals and %d station boards are now rendered along %d lines (%.0f m total).",
@@ -559,6 +566,7 @@ public final class UtCommands {
 
     private static int infraBuild(CommandContext<CommandSourceStack> ctx) {
         String key = StringArgument.getString(ctx, "station").toLowerCase();
+        if (elsewhere(ctx)) return 0;
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.buildStation(world, key);
         if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
@@ -571,6 +579,7 @@ public final class UtCommands {
 
     private static int infraClear(CommandContext<CommandSourceStack> ctx) {
         String key = StringArgument.getString(ctx, "station").toLowerCase();
+        if (elsewhere(ctx)) return 0;
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.clearStation(world, key);
         if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
@@ -586,7 +595,7 @@ public final class UtCommands {
         if (player == null) return 0;
         VehicleState best = null;
         double bestDist = 25.0;
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
+        for (VehicleState v : VehicleManager.INSTANCE.in(player.level())) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             double d = v.position.distanceTo(player.position());
@@ -689,7 +698,7 @@ public final class UtCommands {
         if (driven != null) return driven;
         VehicleState best = null;
         double bestDist = range;
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
+        for (VehicleState v : VehicleManager.INSTANCE.in(player.level())) {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"road".equals(def.category())) continue;
             double d = v.position.distanceTo(player.position());

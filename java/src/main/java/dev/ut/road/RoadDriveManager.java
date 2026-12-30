@@ -346,6 +346,14 @@ public class RoadDriveManager {
     private RoadDriveManager() {
     }
 
+    /** Forgets everything of a world that is closed. */
+    public void clear() {
+        drives.clear();
+        lastDestinations.clear();
+        structureCache.clear();
+        chunkHolds.clear();
+    }
+
     public boolean isDriving(UUID vehicleUuid) {
         return drives.containsKey(vehicleUuid);
     }
@@ -697,7 +705,7 @@ public class RoadDriveManager {
             }
         }
         out.sort(Comparator.comparingDouble(d -> d.target().distanceToSqr(v.position)));
-        for (Map.Entry<String, Vec3> station : InfraManager.INSTANCE.stationPlaces().entrySet()) {
+        if (v.world == net.minecraft.world.level.Level.OVERWORLD) for (Map.Entry<String, Vec3> station : InfraManager.INSTANCE.stationPlaces().entrySet()) {
             Vec3 w = station.getValue();
             out.add(new Destination("駅: " + station.getKey()
                     + String.format(" (%.0f, %.0f, %.0f)", w.x, w.y, w.z), w, false, true));
@@ -711,17 +719,19 @@ public class RoadDriveManager {
      * Item 17: vanilla structures as destinations. Each supported type
      * is located once with the vanilla structure locator (the /locate
      * mechanism) and cached for the rest of the server run, hit or miss,
-     * because a locator sweep is far too expensive to repeat per menu
+     * for each part of each world, because a locator sweep is far too expensive to repeat per menu
      * open. The target is the located position; arrival is horizontal
      * (the vehicle stops next to the structure's centre coordinates).
      */
     private void addStructureDestinations(ServerLevel world, VehicleState v, List<Destination> out) {
         BlockPos origin = BlockPos.containing(v.position);
         for (String[] type : STRUCTURE_TYPES) {
-            Optional<Destination> cached = structureCache.get(type[0]);
+            // The nearest one of here: another world, or a place far away, has others.
+            String key = type[0] + " " + world.dimension().identifier() + " " + (origin.getX() >> 9) + " " + (origin.getZ() >> 9);
+            Optional<Destination> cached = structureCache.get(key);
             if (cached == null) {
                 cached = locateStructure(world, type[0], type[1], origin);
-                structureCache.put(type[0], cached);
+                structureCache.put(key, cached);
             }
             cached.ifPresent(out::add);
         }
@@ -999,7 +1009,7 @@ public class RoadDriveManager {
             // length — a route threading the discs would physically
             // clip the vehicle.
             for (VehicleState u : VehicleManager.INSTANCE.all()) {
-                if (u.uuid.equals(selfVehicle)) continue;
+                if (u.uuid.equals(selfVehicle) || u.world != world.dimension()) continue;
                 if (u.position.x < minX - 10 || u.position.x > maxX + 10
                         || u.position.z < minZ - 10 || u.position.z > maxZ + 10) continue;
                 VehicleDefinition def = VehicleManager.INSTANCE.definition(u.definitionId);
@@ -2160,7 +2170,7 @@ public class RoadDriveManager {
      */
     public String startDrive(MinecraftServer server, ServerPlayer driver,
                              VehicleState v, Destination dest) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) {
             return "自動運転を開始できません（ワールドが見つかりません）";
         }
@@ -2169,6 +2179,8 @@ public class RoadDriveManager {
         // synchronous and can take a moment for virgin terrain, so
         // say so first (status display), then load, then plan on the
         // real terrain.
+        // The planner looks at the ground from above, and there is a roof over the Nether.
+        if (world.dimensionType().hasCeiling()) return "ここでは自動運転を使えません（天井のある世界です）。手で運転してください。";
         int unloaded = countUnloadedCorridor(world, v.position, dest);
         if (unloaded > 0) {
             driver.sendSystemMessage(Component.literal(
@@ -2413,7 +2425,7 @@ public class RoadDriveManager {
      * of ending the drive where it stands.
      */
     private boolean retargetFallback(MinecraftServer server, Drive d, VehicleState v) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return false;
         // The fallback search plans around the destination too —
         // keep its corridor loaded (session 3 item 3).
@@ -2450,7 +2462,7 @@ public class RoadDriveManager {
      */
     private boolean tryTeleportHop(MinecraftServer server, Drive d, VehicleState v) {
         if (!TpModeSettings.isEnabled(d.driverUuid)) return false;
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return false;
         Vec3 landing = TeleportRescue.findDriveLanding(world, v, d.dest.target());
         if (landing == null) return false;
@@ -2479,7 +2491,7 @@ public class RoadDriveManager {
      * spot in front of the vehicle and replan around it.
      */
     private boolean tryReplan(MinecraftServer server, Drive d, VehicleState v, VehicleDefinition def) {
-        ServerLevel world = server.overworld();
+        ServerLevel world = VehicleManager.levelOf(server, v);
         if (world == null) return false;
         double[] fwd = forwardOf(v.yaw);
         double dist = def != null ? def.length() / 2.0 + 1.5 : 3.0;
@@ -2658,7 +2670,8 @@ public class RoadDriveManager {
     private boolean vehicleAheadClose(VehicleState v) {
         double[] f = forwardOf(v.yaw);
         for (VehicleState u : VehicleManager.INSTANCE.all()) {
-            if (u.uuid.equals(v.uuid)) continue;
+            // One that drives on ahead is followed instead (Roadside.limit).
+            if (u.uuid.equals(v.uuid) || u.world != v.world || u.speed > 1 && Math.abs(Math.IEEEremainder(u.yaw - v.yaw, 360)) < 40) continue;
             double dx = u.position.x - v.position.x;
             double dz = u.position.z - v.position.z;
             double along = dx * f[0] + dz * f[1];
