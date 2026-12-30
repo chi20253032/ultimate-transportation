@@ -4,7 +4,10 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.arguments.DoubleArgument;
 import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.ut.block.UtBlocks;
 import dev.ut.infra.InfraManager;
 import dev.ut.road.RoadDriveManager;
@@ -43,12 +46,11 @@ public final class UtCommands {
                         // definition id is the last argument, so taking
                         // the rest of the line is safe.
                         .then(Commands.argument("definition", StringArgument.greedyString())
-                                .suggests((ctx, builder) -> {
+                                .suggests(live(builder -> {
                                     for (VehicleDefinition d : VehicleManager.INSTANCE.definitions()) {
                                         builder.suggest(d.id());
                                     }
-                                    return builder.buildFuture();
-                                })
+                                }))
                                 .executes(UtCommands::spawn)))
                 .then(Commands.literal("list").executes(UtCommands::list))
                 .then(Commands.literal("remove")
@@ -63,20 +65,19 @@ public final class UtCommands {
                         .then(Commands.literal("confirm").executes(UtCommands::removeConfirm))
                         .then(Commands.literal("consist")
                                 .then(Commands.argument("uuid", StringArgument.string())
-                                        .suggests(UtCommands::suggestVehicleUuids)
+                                        .suggests(live(UtCommands::suggestVehicleUuids))
                                         .executes(UtCommands::removeConsist)))
                         .then(Commands.literal("type")
                                 .then(Commands.argument("definition", StringArgument.greedyString())
-                                        .suggests((ctx, builder) -> {
+                                        .suggests(live(builder -> {
                                             for (VehicleDefinition d : VehicleManager.INSTANCE.definitions()) {
                                                 builder.suggest(d.id());
                                             }
                                             builder.suggest("all");
-                                            return builder.buildFuture();
-                                        })
+                                        }))
                                         .executes(UtCommands::removeType)))
                         .then(Commands.argument("uuid", StringArgument.string())
-                                .suggests(UtCommands::suggestVehicleUuids)
+                                .suggests(live(UtCommands::suggestVehicleUuids))
                                 .executes(UtCommands::remove)))
                 .then(Commands.literal("admin")
                         .executes(UtCommands::adminStatus)
@@ -84,26 +85,25 @@ public final class UtCommands {
                         .then(Commands.literal("list")
                                 .executes(UtCommands::adminList)
                                 .then(Commands.argument("category", StringArgument.word())
-                                        .suggests((ctx, builder) -> {
+                                        .suggests(live(builder -> {
                                             builder.suggest("rail");
                                             builder.suggest("road");
                                             builder.suggest("air");
                                             builder.suggest("water");
-                                            return builder.buildFuture();
-                                        })
+                                        }))
                                         .executes(UtCommands::adminList)))
                         .then(Commands.literal("info")
                                 .then(Commands.argument("uuid", StringArgument.string())
-                                        .suggests(UtCommands::suggestVehicleUuids)
+                                        .suggests(live(UtCommands::suggestVehicleUuids))
                                         .executes(UtCommands::adminInfo)))
                         .then(Commands.literal("tp")
                                 .then(Commands.argument("uuid", StringArgument.string())
-                                        .suggests(UtCommands::suggestVehicleUuids)
+                                        .suggests(live(UtCommands::suggestVehicleUuids))
                                         .executes(UtCommands::adminTp)))
                         .then(Commands.literal("stopall").executes(UtCommands::adminStopAll))
                         .then(Commands.literal("remove")
                                 .then(Commands.argument("uuid", StringArgument.string())
-                                        .suggests(UtCommands::suggestVehicleUuids)
+                                        .suggests(live(UtCommands::suggestVehicleUuids))
                                         .executes(UtCommands::remove))))
                 .then(Commands.literal("couple").executes(UtCommands::coupleNearby))
                 .then(Commands.literal("board").executes(UtCommands::boardNearest))
@@ -137,24 +137,30 @@ public final class UtCommands {
                         .then(Commands.literal("auto").executes(UtCommands::infraAuto))
                         .then(Commands.literal("build")
                                 .then(Commands.argument("station", StringArgument.word())
-                                        .suggests((ctx, builder) -> {
+                                        .suggests(live(builder -> {
                                             for (String k : InfraManager.INSTANCE.stationKeys()) {
                                                 builder.suggest(k);
                                             }
                                             builder.suggest("all");
-                                            return builder.buildFuture();
-                                        })
+                                        }))
                                         .executes(UtCommands::infraBuild)))
                         .then(Commands.literal("clear")
                                 .then(Commands.argument("station", StringArgument.word())
-                                        .suggests((ctx, builder) -> {
+                                        .suggests(live(builder -> {
                                             for (String k : InfraManager.INSTANCE.stationKeys()) {
                                                 builder.suggest(k);
                                             }
                                             builder.suggest("all");
-                                            return builder.buildFuture();
-                                        })
+                                        }))
                                         .executes(UtCommands::infraClear)))));
+    }
+
+    /** Suggestions that only the server knows; the game asks it as the player types. */
+    static SuggestionProvider<CommandSourceStack> live(java.util.function.Consumer<SuggestionsBuilder> fill) {
+        return SuggestionProviders.serverOnly((server, ctx, builder) -> {
+            fill.accept(builder);
+            return builder.buildFuture();
+        });
     }
 
     private static int help(CommandContext<CommandSourceStack> ctx) {
@@ -252,13 +258,8 @@ public final class UtCommands {
     // (team N) shares exactly the same behaviour.
     // ------------------------------------------------------------------
 
-    private static java.util.concurrent.CompletableFuture<com.mojang.brigadier.suggestion.Suggestions> suggestVehicleUuids(
-            CommandContext<CommandSourceStack> ctx,
-            com.mojang.brigadier.suggestion.SuggestionsBuilder builder) {
-        for (VehicleState v : VehicleManager.INSTANCE.all()) {
-            builder.suggest(v.uuid.toString());
-        }
-        return builder.buildFuture();
+    private static void suggestVehicleUuids(SuggestionsBuilder builder) {
+        for (VehicleState v : VehicleManager.INSTANCE.all()) builder.suggest(v.uuid.toString());
     }
 
     /** Resolve a full UUID or unique prefix; sends the error itself. Null = failed. */
