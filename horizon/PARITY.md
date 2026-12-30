@@ -10,6 +10,16 @@ Last updated: session 5 (Team R). The entity-free principle holds
 throughout: vehicles are data (`VehicleState`); nothing in ut-core
 or the adapter spawns a game entity.
 
+## 2.1.0 (2026-12-31)
+
+| Java feature | Status | Rust home |
+|---|---|---|
+| Ring lines: a laid line that closes, with trains running round it | ported | `track::ring_curve` (checked against numbers of the Java `TrackCurve`), `network::RouteLine::into_ring`, `ring::RingService` |
+| Paint and words on the signs | ported | `vehicle::VehicleState::set_paint`, `set_sign` (data only; drawing them is the renderer's) |
+| Seats and drives after rejoining | ported | `rides::RideMemory` |
+| Lamps that switch themselves at night, lit cabins, beams | not ported | the platform knows the light at a place; drawing is the renderer's |
+| Fixed: place on a sloping line | — | `RouteLine::arc_of` measured level distances on a line whose arc counts the slope, and ignored the height where a track crosses itself |
+
 ## 2.0.0 (2026-12-30)
 
 | Java 2.0.0 feature | Status | Rust home |
@@ -19,7 +29,6 @@ or the adapter spawns a game entity.
 | Level crossings | ported | `roadside::TrainOnLine::closes`, `roadside::speed_to_stop_in` |
 | Helicopter | ported | `flight::step_helicopter`; rotor and skids in `ut-render` |
 | Panorama express, shinkansen car | ported | common definitions, colors in `ut-render` |
-| Paint, words on the signs, seats and drives after rejoining | not ported | they live in the Java save and screens |
 
 ## Ported (session 5)
 

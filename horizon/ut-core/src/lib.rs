@@ -16,6 +16,8 @@ pub mod navi;
 pub mod network;
 pub mod rescue;
 pub mod road;
+pub mod rides;
+pub mod ring;
 pub mod roadnav;
 pub mod roadside;
 pub mod route;

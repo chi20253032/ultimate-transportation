@@ -75,7 +75,19 @@ pub struct VehicleState {
     pub energy: f64,
     /// player id -> seat index
     pub riders: Vec<(String, usize)>,
+    /// The name of the paint a player chose (2.0.0), or none for the vehicle's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paint: Option<String>,
+    /// The words on the destination signs, up to [`SIGN_MAX`] letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign: Option<String>,
 }
+
+/// Paints a player can choose, by the Java edition's names; which color each is, the renderer knows.
+pub const PAINTS: [&str; 13] =
+    ["赤", "オレンジ", "黄", "黄緑", "緑", "水色", "青", "紫", "ピンク", "茶", "黒", "白", "金"];
+/// The most letters a destination sign shows.
+pub const SIGN_MAX: usize = 24;
 
 impl VehicleState {
     pub fn new(uuid: impl Into<String>, definition_id: impl Into<String>, position: Vec3, yaw: f64) -> Self {
@@ -96,7 +108,25 @@ impl VehicleState {
             route_id: None,
             energy: 1.0,
             riders: Vec::new(),
+            paint: None,
+            sign: None,
         }
+    }
+
+    /// Paints the vehicle; an unknown name is refused, `None` brings its own color back.
+    pub fn set_paint(&mut self, paint: Option<&str>) -> bool {
+        if paint.is_some_and(|p| !PAINTS.contains(&p)) {
+            return false;
+        }
+        self.paint = paint.map(str::to_owned);
+        true
+    }
+
+    /// Writes the destination signs: no control or color codes, cut to what fits; nothing left clears them.
+    pub fn set_sign(&mut self, words: &str) {
+        let clean: String = words.chars().filter(|c| !c.is_control() && *c != '§').collect();
+        let cut: String = clean.trim().chars().take(SIGN_MAX).collect();
+        self.sign = (!cut.is_empty()).then_some(cut);
     }
 
     /// Advance the physics one step. Movement is along the facing direction

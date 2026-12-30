@@ -26,6 +26,7 @@ pub struct RouteLine {
     cumulative: Vec<f64>,
     length: f64,
     stops: Vec<LineStop>,
+    ring: bool,
 }
 
 impl RouteLine {
@@ -63,7 +64,35 @@ impl RouteLine {
                 }
             })
             .collect();
-        Self { points, cumulative, length, stops }
+        Self { points, cumulative, length, stops, ring: false }
+    }
+
+    /// The same line closed to a ring: its last point is the first one again,
+    /// and arc lengths count round and round.
+    pub fn into_ring(mut self) -> Self {
+        self.ring = true;
+        self
+    }
+
+    pub fn is_ring(&self) -> bool {
+        self.ring
+    }
+
+    /// The place an arc length means: round a ring as often as need be, else
+    /// no further than the ends.
+    pub fn place(&self, s: f64) -> f64 {
+        if self.ring { s.rem_euclid(self.length) } else { s.clamp(0.0, self.length) }
+    }
+
+    /// How far `to` is from `from`; on a ring the shorter way, negative backwards.
+    pub fn apart(&self, from: f64, to: f64) -> f64 {
+        let d = to - from;
+        if self.ring { d - (d / self.length).round() * self.length } else { d }
+    }
+
+    /// How far it is forward from one place to another; on a ring never negative.
+    pub fn ahead(&self, from: f64, to: f64) -> f64 {
+        if self.ring { (to - from).rem_euclid(self.length) } else { to - from }
     }
 
     /// The built-in loop line, with the same geometry as the Java edition's
@@ -138,9 +167,9 @@ impl RouteLine {
         self.cumulative.len() - 2
     }
 
-    /// Position at arc length `s` (clamped to the route).
+    /// Position at arc length `s` (see [`Self::place`]).
     pub fn position_at(&self, s: f64) -> Vec3 {
-        let s = s.clamp(0.0, self.length);
+        let s = self.place(s);
         let seg = self.segment_at(s);
         let seg_len = self.cumulative[seg + 1] - self.cumulative[seg];
         let t = if seg_len <= 0.0 { 0.0 } else { (s - self.cumulative[seg]) / seg_len };
@@ -149,7 +178,7 @@ impl RouteLine {
 
     /// Unit direction of travel (xz) at arc length `s`, for +arc travel.
     pub fn direction_at(&self, s: f64) -> Vec3 {
-        let seg = self.segment_at(s.clamp(0.0, self.length));
+        let seg = self.segment_at(self.place(s));
         let d = self.points[seg + 1] - self.points[seg];
         let len = (d.x * d.x + d.z * d.z).sqrt();
         if len <= 0.0 {
@@ -170,7 +199,7 @@ impl RouteLine {
     }
 
     /// Arc length of the point on the route nearest to `local`
-    /// (projection onto each segment, xz plane — as in the Java edition).
+    /// (projection onto each segment, as in the Java edition).
     pub fn arc_of(&self, local: Vec3) -> f64 {
         let mut best = 0.0;
         let mut best_dist_sq = f64::MAX;
@@ -189,10 +218,12 @@ impl RouteLine {
             let pz = a.z + abz * t;
             let dx = local.x - px;
             let dz = local.z - pz;
-            let dist_sq = dx * dx + dz * dz;
+            // The height counts too: a track may cross over itself.
+            let dy = local.y - (a.y + (b.y - a.y) * t);
+            let dist_sq = dx * dx + dy * dy + dz * dz;
             if dist_sq < best_dist_sq {
                 best_dist_sq = dist_sq;
-                best = self.cumulative[i] + len_sq.sqrt() * t;
+                best = self.cumulative[i] + (self.cumulative[i + 1] - self.cumulative[i]) * t;
             }
         }
         best
