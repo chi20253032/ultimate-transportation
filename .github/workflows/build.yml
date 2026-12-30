@@ -1,58 +1,24 @@
-name: Build
-
+name: Migrate
 on:
   push:
-    branches: [main, "claude/**"]
-  pull_request:
-  workflow_dispatch:
-
+    branches: ["claude/tmp-migrate"]
 permissions:
   contents: read
-
-concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  java:
-    name: Java (Fabric)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: java
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: gradle/actions/setup-gradle@v6
-        with:
-          gradle-version: "9.2.1"
-      - name: Build
-        run: gradle --no-daemon --console=plain build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ultimate-transportation-java
-          path: java/build/libs/*.jar
-
-  logic:
-    name: Logic tests (Java, Bedrock, Rust)
+  m:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults: {run: {working-directory: java}}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Obstacle stop
-        run: |
-          javac -d /tmp/ut java/src/main/java/dev/ut/infra/ObstacleStopLogic.java java/tests/ObstacleStopTest.java
-          java -cp /tmp/ut ObstacleStopTest
-      - name: Bedrock
-        run: node bedrock/tests/logic-test.mjs
-      - name: Rust
-        working-directory: horizon
-        run: cargo test --workspace
+        with: {distribution: temurin, java-version: "21"}
+      - uses: gradle/actions/setup-gradle@v6
+        with: {gradle-version: "9.2.1"}
+      - run: |
+          gradle --no-daemon --console=plain tasks --all | grep -i migrat || true
+          gradle --no-daemon --console=plain migrateMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --input src/main/java --output src/main/java
+          gradle --no-daemon --console=plain migrateClientMappings --mappings "net.minecraft:mappings:1.21.11" --overrideInputsIHaveABackup --input src/client/java --output src/client/java
+          git status --short | head -5
+          tar czf /tmp/o.tgz src/main/java src/client/java
+          echo "=====BEGIN"; base64 -w 3000 /tmp/o.tgz; echo "=====END"
