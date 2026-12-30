@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "D": "minecraft:red_dye",
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "P": "minecraft:powered_rail",
+  "U": "minecraft:redstone_block"
+ },
+ "pattern": [
+  "IGI",
+  "DUD",
+  "PPP"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:panorama_express"
+ }
+}

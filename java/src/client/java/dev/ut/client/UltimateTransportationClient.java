@@ -484,6 +484,10 @@ public class UltimateTransportationClient implements ClientModInitializer {
         ClickTarget target = clickTarget(player);
         if (target == null) return false;
         VehicleSyncPayload.Entry e = target.entry();
+        if (player.isShiftKeyDown() && !target.aboard()) {
+            ClientPlayNetworking.send(new VehicleActionPayload(VehicleActionPayload.ACTION_PICK_UP, e.uuid().toString(), -1));
+            return true;
+        }
         if (target.aboard() || !e.doorsOpen()) {
             ClientPlayNetworking.send(new VehicleActionPayload(
                     VehicleActionPayload.ACTION_DOOR_CLICK, e.uuid().toString(), -1));

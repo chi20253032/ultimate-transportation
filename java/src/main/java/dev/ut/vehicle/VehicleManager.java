@@ -181,6 +181,18 @@ public class VehicleManager {
     }
 
     /** Restore from NBT (no dirty marking, no broadcast). */
+    /** Puts a vehicle where there is room for it, or nothing at all. */
+    public VehicleState place(String definitionId, Level level, Vec3 pos, float yaw) {
+        VehicleState v = spawn(definitionId, level, pos, yaw);
+        if (v == null) return null;
+        VehicleDefinition def = definitions.get(definitionId);
+        ServerLevel world = (ServerLevel) level;
+        double low = "water".equals(def.category()) ? 1.0 : 0.6;
+        if (countBoxPointsInBlocksAt(world, pos, yaw, def, low, Math.max(low + 0.2, def.height() - 0.2), 0.2) == 0 && firstVehicleHit(v, def) == null) return v;
+        vehicles.remove(v.uuid);
+        return null;
+    }
+
     public void restore(VehicleState state) {
         vehicles.put(state.uuid, state);
         if (state.consistId != null) {

@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "N": "minecraft:green_dye",
+  "P": "minecraft:powered_rail",
+  "U": "minecraft:redstone_block"
+ },
+ "pattern": [
+  "IGI",
+  "NUN",
+  "PPP"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:commuter_train"
+ }
+}

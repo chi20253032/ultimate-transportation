@@ -291,6 +291,18 @@ public class UltimateTransportation implements ModInitializer {
                         player.sendSystemMessage(net.minecraft.network.chat.Component.literal(msg));
                     }
                 }
+                case VehicleActionPayload.ACTION_PICK_UP -> {
+                    VehicleState v;
+                    try {
+                        v = VehicleManager.INSTANCE.get(java.util.UUID.fromString(payload.vehicleUuid()));
+                    } catch (IllegalArgumentException e) {
+                        return;
+                    }
+                    VehicleDefinition def = v == null ? null : VehicleManager.INSTANCE.definition(v.definitionId);
+                    if (def == null || v.world != player.level().dimension() || VehicleManager.INSTANCE.vehicleAboard(player.getUUID()) != null
+                            || player.position().distanceTo(v.position) > def.length() / 2.0 + 10.0) return;
+                    player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(dev.ut.vehicle.VehicleItem.pickUp(player, v)));
+                }
                 case VehicleActionPayload.ACTION_UNSTUCK -> {
                     // Session 3 (Team V): manual trigger for the stuck
                     // recovery (buried push-out / overlap separation).
@@ -373,7 +385,12 @@ public class UltimateTransportation implements ModInitializer {
                     VehicleManager.INSTANCE.disembark(handler.getPlayer());
                 });
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-                server.execute(() -> dev.ut.vehicle.RideMemory.join(server, handler.getPlayer())));
+                server.execute(() -> {
+                    dev.ut.vehicle.RideMemory.join(server, handler.getPlayer());
+                    // The recipe book knows from the start what there is to build.
+                    handler.getPlayer().awardRecipes(server.getRecipeManager().getRecipes().stream()
+                            .filter(r -> r.id().identifier().getNamespace().equals(MOD_ID)).toList());
+                }));
 
         CommandRegistrationCallback.EVENT.register(UtCommands::register);
         // Session 4 (team T): /ut tpmode — autopilot teleport mode.

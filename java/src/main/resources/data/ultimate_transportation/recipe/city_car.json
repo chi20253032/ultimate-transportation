@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "L": "minecraft:leather",
+  "U": "minecraft:redstone_block"
+ },
+ "pattern": [
+  "IGI",
+  "IUI",
+  "L L"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:city_car"
+ }
+}

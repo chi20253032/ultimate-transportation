@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "B": "minecraft:iron_block",
+  "G": "minecraft:glass",
+  "U": "minecraft:redstone_block",
+  "W": "minecraft:oak_planks"
+ },
+ "pattern": [
+  " G ",
+  "BUB",
+  "WWW"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:ferry"
+ }
+}

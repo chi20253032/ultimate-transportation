@@ -167,6 +167,7 @@ public final class UtCommands {
         ctx.getSource().sendSuccess(() -> Component.literal(String.join("\n",
                 "ULTIMATE TRANSPORTATION の使い方",
                 "【運転】W 加速、S ブレーキ、A / D ハンドル。G 操作画面、L 降りる、P 駐車アシスト、X 長押しで自動運転を止める",
+                "車両のアイテムを地面に右クリックすると置けます。車両を右クリックでドア、もう一度で乗車。しゃがんで2回右クリックで片づけ",
                 "/ut spawn <車両> — 3 m 先に車両を出す（途中まで打つと候補が出ます）",
                 "/ut board — 12 m 以内のいちばん近い車両に乗る ・ /ut leave — 降りる ・ /ut stand — 車内で立つ、座る",
                 "/ut stop — 運転中の車両をブレーキで止める",

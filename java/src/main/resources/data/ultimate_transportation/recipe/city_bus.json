@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "B": "minecraft:iron_block",
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "L": "minecraft:leather",
+  "U": "minecraft:redstone_block"
+ },
+ "pattern": [
+  "BGB",
+  "IUI",
+  "L L"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:city_bus"
+ }
+}

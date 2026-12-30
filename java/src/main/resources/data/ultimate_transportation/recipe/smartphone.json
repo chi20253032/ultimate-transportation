@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "C": "minecraft:copper_ingot",
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "R": "minecraft:redstone"
+ },
+ "pattern": [
+  "IGI",
+  "IRI",
+  "ICI"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:smartphone"
+ }
+}

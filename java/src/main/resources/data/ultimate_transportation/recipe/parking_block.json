@@ -1,0 +1,14 @@
+{
+ "type": "minecraft:crafting_shapeless",
+ "category": "misc",
+ "ingredients": [
+  "ultimate_transportation:road_block",
+  "minecraft:white_dye",
+  "minecraft:redstone",
+  "minecraft:copper_ingot"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:parking_block"
+ }
+}

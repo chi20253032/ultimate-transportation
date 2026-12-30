@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "I": "minecraft:iron_ingot",
+  "S": "minecraft:stick",
+  "T": "minecraft:redstone_torch",
+  "Y": "minecraft:yellow_dye"
+ },
+ "pattern": [
+  "TYT",
+  "ISI",
+  " S "
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:level_crossing"
+ }
+}

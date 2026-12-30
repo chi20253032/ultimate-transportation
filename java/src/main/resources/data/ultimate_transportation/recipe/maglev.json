@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "E": "minecraft:ender_pearl",
+  "G": "minecraft:glass",
+  "P": "minecraft:powered_rail",
+  "Q": "minecraft:quartz",
+  "U": "minecraft:redstone_block"
+ },
+ "pattern": [
+  "QGQ",
+  "EUE",
+  "PPP"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:maglev"
+ }
+}

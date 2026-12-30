@@ -1,0 +1,19 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "D": "minecraft:red_dye",
+  "I": "minecraft:iron_ingot",
+  "N": "minecraft:green_dye",
+  "Y": "minecraft:yellow_dye"
+ },
+ "pattern": [
+  "IDI",
+  "IYI",
+  "INI"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:traffic_light"
+ }
+}

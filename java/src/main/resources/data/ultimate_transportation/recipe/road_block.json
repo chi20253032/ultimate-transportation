@@ -1,0 +1,17 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "O": "minecraft:stone",
+  "V": "minecraft:black_dye"
+ },
+ "pattern": [
+  "OOO",
+  "OVO",
+  "OOO"
+ ],
+ "result": {
+  "count": 8,
+  "id": "ultimate_transportation:road_block"
+ }
+}

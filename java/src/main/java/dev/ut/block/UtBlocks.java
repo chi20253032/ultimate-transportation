@@ -91,6 +91,7 @@ public final class UtBlocks {
                 new Item.Properties().setId(ResourceKey.create(Registries.ITEM, crossingId)), true));
         TRAFFIC_LIGHT = Registry.register(BuiltInRegistries.ITEM, lightId, new dev.ut.infra.RoadsideItem(
                 new Item.Properties().setId(ResourceKey.create(Registries.ITEM, lightId)), false));
+        dev.ut.vehicle.VehicleItem.register();
         // Item 14: until now the blocks and the key existed but appeared
         // in no creative tab, so they could only be obtained via /give.
         // They now live in a dedicated UT creative tab.
@@ -107,6 +108,7 @@ public final class UtBlocks {
                             // the charger stays registered and listed
                             // so pre-merge worlds lose nothing.
                             entries.accept(CHARGER_BLOCK);
+                            dev.ut.vehicle.VehicleItem.ALL.values().forEach(entries::accept);
                             entries.accept(VEHICLE_KEY);
                             entries.accept(TRACK_TOOL);
                             entries.accept(LEVEL_CROSSING);
@@ -183,7 +185,7 @@ public final class UtBlocks {
         nbt.putString("ut_vehicle_def", definitionId);
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(nbt));
         stack.set(DataComponents.CUSTOM_NAME,
-                Component.literal("車両キー (" + definitionId.replace("ut:", "") + ")"));
+                Component.literal("車両キー（" + dev.ut.vehicle.Names.of(definitionId) + "）"));
         return stack;
     }
 

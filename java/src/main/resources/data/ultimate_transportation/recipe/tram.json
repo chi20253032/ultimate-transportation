@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "category": "misc",
+ "key": {
+  "G": "minecraft:glass",
+  "I": "minecraft:iron_ingot",
+  "P": "minecraft:powered_rail",
+  "U": "minecraft:redstone_block",
+  "Y": "minecraft:yellow_dye"
+ },
+ "pattern": [
+  "IGI",
+  "YUY",
+  "PPP"
+ ],
+ "result": {
+  "count": 1,
+  "id": "ultimate_transportation:tram"
+ }
+}

@@ -35,6 +35,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ringLine(context, world);
             branchLine(context, world);
             otherWorlds(context, world);
+            items(context, world);
             road(context, world);
             everyVehicle(context, world);
             many(context, world);
@@ -343,6 +344,69 @@ public final class UtClientGameTest implements FabricClientGameTest {
             VehicleState car = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
             if (car == null) return "nowhere";
             return car.world.identifier() + (car.world == player.level().dimension() ? " aboard" : " elsewhere") + (player.position().distanceTo(car.position) < 5 ? " near" : " far");
+        });
+    }
+
+    /** Everything can be made and put down without a command, and be picked up again. */
+    private static void items(ClientGameTestContext context, TestSingleplayerContext world) {
+        String data = world.getServer().computeOnServer(server -> {
+            long recipes = server.getRecipeManager().getRecipes().stream().filter(r -> r.id().identifier().getNamespace().equals("ultimate_transportation")).count();
+            var road = dev.ut.block.UtBlocks.ROAD_BLOCK.defaultBlockState();
+            int drops = net.minecraft.world.level.block.Block.getDrops(road, server.overworld(), new net.minecraft.core.BlockPos(0, -60, 0), null).size();
+            return recipes + " " + drops;
+        });
+        check(data.equals("17 1"), "seventeen recipes, and a road block drops itself: " + data);
+        run(world, "clear @s");
+        run(world, "gamemode survival @s");
+        run(world, "tp @s 400.5 -60 300.5 0 35");
+        for (String item : List.of("city_car", "city_bus", "helicopter", "ferry", "commuter_train", "shinkansen", "panorama_express", "maglev", "tram")) run(world, "give @s ultimate_transportation:" + item);
+        context.waitTicks(20);
+        context.takeScreenshot("items_hotbar");
+        String put = use(world, 0);
+        context.waitTicks(20);
+        run(world, "tp @s 404.5 -60 298.5 facing 400.5 -59 303");
+        context.waitTicks(10);
+        context.takeScreenshot("items_car");
+        check(put.equals("[ut:city_car] true true"), "the car stands there, its item is used up and its key in the bag: " + put);
+        String gone = world.getServer().computeOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            VehicleState car = VehicleManager.INSTANCE.all().iterator().next();
+            String asks = dev.ut.vehicle.VehicleItem.pickUp(player, car);
+            int before = VehicleManager.INSTANCE.all().size();
+            String done = dev.ut.vehicle.VehicleItem.pickUp(player, car);
+            boolean key = dev.ut.block.UtBlocks.hasKey(player, car.uuid);
+            boolean back = player.getInventory().contains(new net.minecraft.world.item.ItemStack(dev.ut.vehicle.VehicleItem.ALL.get("ut:city_car")));
+            return before + " " + VehicleManager.INSTANCE.all().size() + " " + key + " " + back + (asks.equals(done) ? " same words" : "");
+        });
+        check(gone.equals("1 0 false true"), "picked up with the second click: " + gone);
+        // A ferry stays off the land, a train off the grass; on a track it sets off.
+        String land = use(world, 3) + use(world, 6);
+        check(land.equals("[] false false[] false false"), "neither ferry nor train stands on the grass: " + land);
+        run(world, "gamemode creative @s");
+        clicks(world, new double[]{420, -60, 340, 1}, new double[]{520, -60, 340, 1});
+        run(world, "ut line finish");
+        run(world, "tp @s 440.5 -60 336.5 0 45");
+        context.waitTicks(10);
+        String train = use(world, 6);
+        check(train.startsWith("[ut:express_front, ut:express_car, ut:express_front]"), "the express is on the track: " + train);
+        context.waitTicks(40);
+        context.takeScreenshot("items_train");
+        run(world, "ut line clear 1");
+        run(world, "ut line remove 1");
+        run(world, "clear @s");
+        context.waitTicks(5);
+    }
+
+    /** Uses what lies in a slot of the hotbar, looking where the player looks. What there is then, whether the item is gone, whether there is a key. */
+    private static String use(TestSingleplayerContext world, int slot) {
+        return world.getServer().computeOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+            player.getInventory().setSelectedSlot(slot);
+            player.getItemInHand(hand).use(player.level(), player, hand);
+            var there = VehicleManager.INSTANCE.all();
+            return there.stream().map(v -> v.definitionId).toList() + " " + player.getItemInHand(hand).isEmpty() + " "
+                    + there.stream().anyMatch(v -> dev.ut.block.UtBlocks.hasKey(player, v.uuid));
         });
     }
 
