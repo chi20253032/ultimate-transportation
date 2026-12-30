@@ -53,6 +53,8 @@ final class TwoPlayers {
         properties.setProperty("level-type", "minecraft:flat");
         try (TestDedicatedServerContext server = context.worldBuilder().createServer(properties); var me = server.connect()) {
             me.waitForChunksDownload();
+            // The test's own server lets in only its own player otherwise.
+            server.runOnServer(s -> s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), "whitelist off"));
             await(context, "two people are here", 240, () -> server.computeOnServer(s -> s.getPlayerList().getPlayers().size() == 2));
             String mine = context.computeOnClient(client -> client.getGameProfile().name());
             server.runOnServer(s -> {
