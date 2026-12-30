@@ -616,8 +616,8 @@ public final class InfraManager {
         return true;
     }
 
-    /** Half the width (m) that a platform leaves to a track that is not its own. */
-    private static final double TRACK_HALF_M = 2.15;
+    /** Half the width (m) that a platform leaves to a track that is not its own: as much as to its own. */
+    private static final double TRACK_HALF_M = 1.6;
 
     /** The places near a station where trains come by on a track that is not the station's own: one line's, or any with null. */
     private java.util.function.Predicate<net.minecraft.core.BlockPos> tracksBy(LineOps line, Station stop, LineOps only) {
