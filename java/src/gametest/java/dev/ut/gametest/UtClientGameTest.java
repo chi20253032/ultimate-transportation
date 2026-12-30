@@ -31,6 +31,15 @@ public final class UtClientGameTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             run(world, "time set 5000");
             run(world, "gamerule minecraft:advance_time false");
+            String only = System.getenv("UT_ONLY");
+            if (only != null && !only.isBlank()) {
+                // Some of it alone, while looking into a fault.
+                context.runOnClient(client -> client.gui.hud.toggle());
+                if (only.contains("branch")) branchLine(context, world);
+                if (only.contains("worlds")) otherWorlds(context, world);
+                if (only.contains("items")) items(context, world);
+                return;
+            }
             ownLine(context, world);
             ringLine(context, world);
             branchLine(context, world);
@@ -230,6 +239,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         double closest = 1e9;
         for (int i = 0; i < 800 && stops.size() < 5 || i < 300; i++) {
             context.waitTicks(5);
+            if (i % 40 == 0) System.out.println("UTTEST trains: " + world.getServer().computeOnServer(server -> dev.ut.infra.InfraManager.INSTANCE.trainNotes(server)));
             Object[] now = world.getServer().computeOnServer(server -> {
                 var infra = dev.ut.infra.InfraManager.INSTANCE;
                 StringBuilder at = new StringBuilder();

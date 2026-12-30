@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -307,6 +308,22 @@ public final class InfraManager {
     }
 
     /** Every station of the lines in use, with its place in the world. */
+    /** One line for each train on its own: where it is and what holds it. For looking into a train that stands still. */
+    public String trainNotes(MinecraftServer server) {
+        StringBuilder sb = new StringBuilder();
+        for (LineOps line : lines) for (Map.Entry<UUID, Auto> e : line.autopilots.entrySet()) {
+            VehicleState v = VehicleManager.INSTANCE.get(e.getKey());
+            if (v == null) continue;
+            Auto a = e.getValue();
+            List<VehicleState> cars = VehicleManager.INSTANCE.trainOf(v);
+            List<Span> spans = spansFor(line);
+            Constraint c = constraintFor(line, a, cars, tailOf(cars), spans, v.consistId != null ? v.consistId : v.uuid, server);
+            sb.append(String.format(Locale.ROOT, "%s %s arc %.1f of %.1f dir %d to %d speed %.1f%s%s%s limit %.1f %s %s%n", line.route.name(), v.definitionId, a.arc, line.route.length(), a.dir,
+                    a.targetStop, a.speed, a.dwelling ? " dwelling " + a.dwellTicks : "", a.departHeld ? " held" : "", a.yielding || a.retreating ? " giving way" : "", c.limitDist, c.obstacleKind, c.blocker));
+        }
+        return sb.toString();
+    }
+
     public Map<String, Vec3> stationPlaces() {
         Map<String, Vec3> out = new LinkedHashMap<>();
         for (LineOps line : lines) {
