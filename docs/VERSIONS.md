@@ -18,9 +18,9 @@
 
 | 項目 | 対応バージョン | 検証状態 |
 |---|---|---|
-| Minecraft Bedrock | min_engine_version 1.21.80 以上 | 静的検証のみ（実機未検証） |
+| Minecraft Bedrock | min_engine_version 1.21.90 以上 | 静的検証のみ（実機未検証） |
 | @minecraft/server | 2.0.0（安定版） | — |
-| @minecraft/server-ui | 1.3.0（安定版） | — |
+| @minecraft/server-ui | 2.0.0（安定版） | — |
 | パックバージョン | 0.3.0（BP/RP 共通、UUID は 0.2.0 から維持） | セッション10で拡充、2026-11-19 の追随アップデートで Java 版の最終状態（8車種・2鉄道路線・複数列車フリートシミュレーション・旅客案内）に合わせて更新 |
 | 配布形式 | `.mcaddon`（ビヘイビアーパック+リソースパック） | 生成済み（追随アップデートで再生成: 16,833 bytes、12エントリ） |
 | Realms | 安定APIのみ・server-admin/server-net 不使用で対応設計 | **実機検証は未実施（未検証）** |

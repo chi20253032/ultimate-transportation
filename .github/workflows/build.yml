@@ -60,7 +60,9 @@ jobs:
           javac -d /tmp/ut java/src/main/java/dev/ut/infra/LightPhases.java java/tests/LightPhasesTest.java
           java -cp /tmp/ut LightPhasesTest
       - name: Bedrock
-        run: node bedrock/tests/logic-test.mjs
+        run: |
+          node bedrock/tests/logic-test.mjs
+          node bedrock/tests/api/check.mjs
       - name: Rust
         working-directory: horizon
         run: cargo test --workspace

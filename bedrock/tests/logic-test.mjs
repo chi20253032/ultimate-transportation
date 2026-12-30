@@ -41,16 +41,54 @@ const common = JSON.parse(readFileSync(join(here, "..", "..", "common", "vehicle
 
 const prelude = `
 const __store = new Map();
+/** A flat world of blocks: grass up to y 63, air above, and whatever was set. */
+class FakeDimension {
+  constructor(id) { this.id = id; this.blocks = new Map(); this.states = new Map(); this.loaded = () => true; this.chests = new Set(); }
+  typeAt(x, y, z) { return this.blocks.get(x + "," + y + "," + z) ?? (y <= 63 ? "minecraft:grass_block" : "minecraft:air"); }
+  put(x, y, z, id, states) {
+    const key = x + "," + y + "," + z;
+    this.states.delete(key);
+    if (states) this.states.set(key, states);
+    if (id === (y <= 63 ? "minecraft:grass_block" : "minecraft:air")) this.blocks.delete(key); else this.blocks.set(key, id);
+  }
+  getBlock({ x, y, z }) {
+    if (![x, y, z].every(Number.isInteger)) throw new Error("not a cell: " + [x, y, z]);
+    if (!this.loaded(x, z) || y < -64 || y > 319) return undefined;
+    const dim = this;
+    return {
+      get typeId() { return dim.typeAt(x, y, z); }, location: { x, y, z },
+      setType(id) { if (!/^minecraft:[a-z_]+$/.test(id)) throw new Error(id); dim.put(x, y, z, id); },
+      setPermutation(p) { dim.put(x, y, z, p.id, p.states); },
+      getComponent(name) { return name === "minecraft:inventory" && dim.chests.has(dim.typeAt(x, y, z)) ? {} : name === "minecraft:sign" ? { setText() {} } : undefined; },
+    };
+  }
+  getBlocks(box, filter) {
+    const out = [];
+    for (let x = box.a.x; x <= box.b.x; x++) for (let y = box.a.y; y <= box.b.y; y++) for (let z = box.a.z; z <= box.b.z; z++) if (filter.includeTypes.includes(this.typeAt(x, y, z))) out.push({ x, y, z });
+    return { getBlockLocationIterator: () => out };
+  }
+  playSound() {}
+}
+class BlockVolume { constructor(a, b) { this.a = a; this.b = b; } }
+const BlockPermutation = { resolve: (id, states) => ({ id, states }) };
+class ItemStack {
+  constructor(typeId, amount = 1) { this.typeId = typeId; this.amount = amount; this.maxAmount = /sword|pickaxe/.test(typeId) ? 1 : /pearl/.test(typeId) ? 16 : 64; }
+  isStackableWith(o) { return this.maxAmount > 1 && this.typeId === o.typeId && this.nameTag === o.nameTag; }
+}
+const __dims = { "minecraft:overworld": new FakeDimension("minecraft:overworld") };
+const __players = [];
+const __events = {};
+let __tick = () => {}, __start = () => {};
 const world = {
-  afterEvents: { itemUse: { subscribe() {} }, playerSpawn: { subscribe() {} }, playerLeave: { subscribe() {} } },
+  afterEvents: { itemUse: { subscribe(f) { __events.itemUse = f; } }, playerSpawn: { subscribe(f) { __events.playerSpawn = f; } }, playerLeave: { subscribe(f) { __events.playerLeave = f; } } },
   getDynamicProperty: (k) => __store.get(k),
-  setDynamicProperty: (k, v) => { if (v === undefined) __store.delete(k); else __store.set(k, v); },
-  getAllPlayers: () => [],
+  setDynamicProperty: (k, v) => { if (typeof v === "string" && v.length > 32767) throw new Error("too long"); if (v === undefined) __store.delete(k); else __store.set(k, v); },
+  getAllPlayers: () => __players,
   sendMessage: () => {},
-  getDimension: () => ({ id: "minecraft:overworld", getBlock: () => ({ setType: () => {} }) }),
+  getDimension: (id) => __dims[id] ?? __dims["minecraft:overworld"],
   getAbsoluteTime: () => 0,
 };
-const system = { runInterval: () => {}, run: () => {} };
+const system = { runInterval: (f) => { __tick = f; }, run: (f) => { __start = f; }, runTimeout: (f) => f() };
 class ActionFormData {
   title() { return this; } body() { return this; } button() { return this; }
   async show() { return { canceled: true }; }
@@ -59,10 +97,10 @@ class ActionFormData {
 
 const body = mainSrc
   .replace(/^import .*$/gm, "") // strip the two @minecraft imports (stubbed above)
-  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store };\n`;
+  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS };\nexport const tick = () => __tick(), restart = () => { vehicles.clear(); indexCache = undefined; __start(); }, linesNow = () => ownLines, newItem = (id, n) => new ItemStack(id, n);\n`;
 
 const mod = await import("data:text/javascript;base64," + Buffer.from(prelude + body, "utf8").toString("base64"));
-const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store } = mod;
+const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS, tick, restart, linesNow, newItem } = mod;
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -497,6 +535,171 @@ const facing = L(50, 3, 3), away = L(50, 3, 1);
 check("car waits for the red light that faces it only", heldAhead(car(45), [facing], [2], [], []) && !heldAhead(car(45), [facing], [0], [], []) && !heldAhead(car(45), [away], [2], [], []));
 check("a closed crossing has bars on both sides, an open one none",
   crossingCells(true).filter((c) => c[3] === "minecraft:iron_bars").length === 14 && !crossingCells(false).some((c) => c[3] === "minecraft:iron_bars"));
+
+{
+console.log("[24] Pack 2.1.0: a vehicle never takes the place of a block of the world");
+const over = __dims["minecraft:overworld"];
+const picture = () => JSON.stringify([...over.blocks].sort());
+const ticks = (n, each) => { for (let i = 0; i < n; i++) { tick(); each?.(i); } };
+for (const v of [...vehicles.values()]) removeVehicle(v);
+over.blocks.clear();
+for (let y = 64; y <= 68; y++) for (let x = -6; x <= 8; x++) over.put(x, y, 30, "minecraft:diamond_block");
+over.put(0, 64, 12, "minecraft:short_grass");
+const untouched = picture();
+const wild = spawnVehicle("ut:commuter_train_front", { x: 0, y: 64, z: 0 }, over);
+wild.throttle = 1;
+ticks(400);
+check("a train without a track drives through a wall and leaves it standing", wild.position.z > 45 && [...over.blocks.values()].filter((b) => b === "minecraft:diamond_block").length === 75, `z ${wild.position.z}`);
+turnVehicle(wild, wild.yawSteps + 1);
+removeVehicle(wild);
+check("and nothing of it is left behind", picture() === untouched.replace('["0,64,12","minecraft:short_grass"],', ""), picture().slice(0, 300));
+const plane = spawnVehicle("ut:helicopter", { x: 0, y: -60, z: 0 }, over);
+moveVehicleY(plane, 1);
+check("a helicopter climbs one block from the floor of a flat world", plane.position.y === -59, String(plane.position.y));
+removeVehicle(plane);
+over.blocks.clear();
+const truck = spawnVehicle("ut:city_car", { x: 0, y: 64, z: 0 }, over);
+over.put(0, 64, 6, "minecraft:poppy");
+truck.throttle = 1;
+ticks(60);
+check("a flower on the way is no hill", truck.position.y === 64 && truck.position.z > 6, `${truck.position.y} ${truck.position.z}`);
+over.loaded = (x, z) => z < 40;
+ticks(200);
+check("at the edge of what is loaded a car waits", truck.position.z > 20 && truck.position.z < 40, `${truck.position.z} ${truck.speed}`);
+over.loaded = () => true;
+removeVehicle(truck);
+check("the car is gone without a trace", over.blocks.size === 1, picture());
+over.blocks.clear();
+
+console.log("[25] Pack 2.1.0: laying a line");
+const N = (x, z, station, y = 64) => ({ x, y, z, station });
+check("a leg bends once and arrives", trackLeg(N(0, 0, "a"), N(20, 30, "b")).cells.length === 50);
+check("no leg leads straight back", !!trackLeg(N(0, 0), N(0, -20), 0).error && !trackLeg(N(0, 0), N(12, -20), 0).error);
+check("a station lies on straight track", !!trackLeg(N(0, 0, "a"), N(3, 5)).error && !!trackLeg(N(0, 0), N(20, 3, "b"), 0).error === false && !!trackLeg(N(0, 0), N(3, 3, "b")).error);
+const steep = trackLeg(N(0, 0, "a"), N(0, 40, "b", 70)), climb = steep.cells;
+check("a slope climbs one block every three and is level at the stations", climb && climb.every((c, i) => i === 0 || Math.abs(c[1] - climb[i - 1][1]) <= 1) &&
+  climb.slice(0, 7).every((c) => c[1] === 64) && climb.slice(-6).every((c) => c[1] === 70), JSON.stringify(climb));
+check("too steep is said", !!trackLeg(N(0, 0, "a"), N(0, 25, "b", 74)).error);
+check("rails bend and climb the right way", railDirection([0, 64, -1], [0, 64, 0], [0, 64, 1]) === 0 && railDirection([-1, 64, 0], [0, 64, 0], [1, 64, 0]) === 1 &&
+  railDirection([0, 64, -1], [0, 64, 0], [1, 64, 0]) === 9 && railDirection([0, 64, 1], [0, 64, 0], [-1, 64, 0]) === 7 && railDirection([-1, 64, 0], [0, 64, 0], [1, 65, 0]) === 2 && railDirection([0, 65, -1], [0, 64, 0], [0, 64, 1]) === 4);
+const names = ["a", "a", "b", "", "", "a"];
+check("what the bed replaced is kept", JSON.stringify(unpackNames(packNames(names))) === JSON.stringify(names) && unpackNames(packNames([])).length === 0);
+
+const me = { id: "p1", name: "P", dimension: over, location: { x: 0, y: 64, z: -3 }, said: [], teleport(at) { this.location = at; }, sendMessage(m) { this.said.push(m); }, onScreenDisplay: { setActionBar() {} } };
+__players.push(me);
+for (let x = -4; x <= 4; x++) for (let z = 60; z <= 66; z++) for (let y = 64; y <= 70; y++) over.put(x, y, z, "minecraft:stone"); // a hill in the way
+over.chests.add("minecraft:chest");
+over.put(1, 63, 20, "minecraft:chest");
+for (let z = 0; z <= 10; z++) over.put(0, 63, z, "minecraft:sand");
+const before = picture();
+const click = (x, z, station, y = 64) => addTrackPoint(me, { x, y, z }, station);
+click(0, 0, true);
+click(0, 30, false);
+click(0, 58, true, 64);
+check("undo takes the last leg up again", undoTrackPoint(linesNow()[0]).includes("2点") && over.typeAt(0, 63, 50) === "minecraft:grass_block" && over.typeAt(0, 63, 20) === "minecraft:andesite");
+click(0, 58, true, 64);
+click(30, 90, false, 70);
+const doneText = click(80, 90, false, 70) && finishTrack(me);
+check("the line is finished at a third station", doneText.includes("駅 3"), doneText);
+check("chests stay where they are", over.typeAt(1, 63, 20) === "minecraft:chest");
+ticks(60);
+check("there are platforms", over.typeAt(2, 64, 58) === "minecraft:yellow_concrete" && over.typeAt(4, 65, 5) === "minecraft:standing_sign", over.typeAt(4, 65, 5));
+const line1 = linesNow()[0];
+check("a train starts, a second one has to wait for a ring", startTrain(line1, "通勤電車（3両）").includes("置きました") && startTrain(line1, "路面電車").includes("1本"));
+const seen = [], apart = [];
+let torn = "", restarted = false;
+const watch = (line, list) => () => {
+  for (const head of trainsOn(line)) {
+    const cars = trainOf(head);
+    if (head.run.dwell === 60) { const name = line.nodes[head.run.stop].station; if (list[list.length - 1] !== name) list.push(name); }
+    for (let k = 1; k < cars.length; k++) {
+      const a = cellsOf(cars[k - 1]).filter((c) => !cars[k - 1].hidden.includes(c[5])), b = new Set(cellsOf(cars[k]).filter((c) => !cars[k].hidden.includes(c[5])).map((c) => c[0]));
+      if (a.some((c) => b.has(c[0]))) torn = "two cars in one place";
+    }
+    for (const car of cars) for (const c of cellsOf(car)) if (!car.hidden.includes(c[5]) && over.typeAt(c[1], c[2], c[3]) !== c[4]) torn = `${car.definitionId} is not where it should be: ${c}`;
+  }
+};
+ticks(1500, watch(line1, seen));
+me.location = { x: 0, y: 64, z: 0 };
+trainOf(trainsOn(line1)[0])[1].riders.p1 = 0;
+ticks(600, watch(line1, seen));
+check("a passenger travels along", Math.hypot(me.location.x - trainOf(trainsOn(line1)[0])[1].position.x, me.location.z - trainOf(trainsOn(line1)[0])[1].position.z) < 12, JSON.stringify(me.location));
+// The world is closed and opened again in between.
+restart();
+check("train and line are back after a restart", trainsOn(linesNow()[0]).length === 1 && trainOf(trainsOn(linesNow()[0])[0]).length === 3);
+__events.playerSpawn({ player: me, initialSpawn: true });
+check("the passenger sits again", trainOf(trainsOn(linesNow()[0])[0])[1].riders.p1 === 0, JSON.stringify(trainOf(trainsOn(linesNow()[0])[0]).map((c) => c.riders)));
+ticks(2500, watch(linesNow()[0], seen));
+check("it calls at every station, there and back", seen.join().includes("1番駅,2番駅,3番駅,2番駅,1番駅,2番駅"), seen.join());
+check("every car is drawn where it is", !torn, torn);
+check("the hill still stands", over.typeAt(3, 66, 63) === "minecraft:stone" && over.typeAt(0, 65, 63) === "minecraft:stone");
+removeTrack(linesNow()[0]);
+ticks(40);
+check("line, train and platforms go, and the ground is as before", picture() === before && linesNow().length === 0 && vehicles.size === 0, `${vehicles.size} ${JSON.stringify([...over.blocks].filter((b) => !before.includes(JSON.stringify(b))).slice(0, 5))}`);
+
+console.log("[26] Pack 2.1.0: a ring with two trains");
+over.blocks.clear();
+for (const [x, z, st] of [[0, 0, true], [0, 40, false], [30, 60, false], [60, 30, true], [60, -20, false], [30, -40, false], [0, -30, false]]) { const t = click(x, z, st); if (t.startsWith("§c")) check("ring point", false, t); }
+const closing = click(1, 1, false);
+const ring = linesNow()[0];
+check("back at the first station the line closes", ring?.ring === true && closing.includes("輪になりました"), closing);
+if (ring?.ring) {
+  check("the ring has no gap", trackOf(ring).cells.every((c, i, all) => { const d = all[(i + 1) % all.length]; return Math.abs(c[0] - d[0]) + Math.abs(c[2] - d[2]) === 1; }));
+  check("two trains go on it", startTrain(ring, "展望特急（3両）").includes("置きました") && startTrain(ring, "路面電車").includes("置きました"));
+  const stops = { a: [], b: [] };
+  let near = 1e9;
+  torn = "";
+  ticks(6000, () => {
+    const [a, b] = trainsOn(ring);
+    for (const [t, list] of [[a, stops.a], [b, stops.b]]) if (t.run.dwell === 60) list.push(t.run.stop);
+    for (const p of trainOf(a)) for (const q of trainOf(b)) near = Math.min(near, Math.hypot(p.position.x - q.position.x, p.position.z - q.position.z));
+    watch(ring, [])();
+  });
+  check("both go round and round", stops.a.length > 6 && stops.b.length > 6, JSON.stringify(stops));
+  check("and keep apart", near > 9, String(near));
+  check("every car is drawn where it is on the ring", !torn, torn);
+  over.loaded = (x) => x < 30;
+  removeTrack(ring);
+  ticks(40);
+  check("far parts of a line wait until somebody comes", linesNow().length === 1);
+  over.loaded = () => true;
+  ticks(40);
+  check("then everything is as before", over.blocks.size === 0 && linesNow().length === 0, picture().slice(0, 200));
+}
+
+console.log("[27] Pack 2.1.0: rides, trains without a head, items");
+for (let x = -2; x <= 80; x++) for (let z = -2; z <= 2; z++) over.put(x, 63, z, "minecraft:black_concrete");
+over.put(70, 63, 0, "minecraft:cyan_concrete");
+const mine = spawnVehicle("ut:city_car", { x: 0, y: 64, z: 0 }, over);
+mine.riders.p1 = 0;
+driveTo(me, mine, { x: 70, z: 0, label: "駐車" });
+ticks(60);
+me.location = { ...mine.position };
+const halfway = mine.position.x;
+__players.length = 0;
+__events.playerLeave({ playerId: "p1" });
+ticks(100);
+check("without its driver the car stops", halfway > 3 && mine.position.x < halfway + 12 && Math.abs(mine.speed) < 0.1, `${halfway} ${mine.position.x} ${mine.speed}`);
+__players.push(me);
+__events.playerSpawn({ player: me, initialSpawn: true });
+check("back in the seat, the drive goes on", mine.riders.p1 === 0 && !!mine.autoDrive);
+ticks(700);
+check("and arrives", mine.position.x === 70 && mine.position.z === 0, JSON.stringify(mine.position));
+removeVehicle(mine);
+const [f1, f2, f3] = [0, 12, 24].map((z) => spawnVehicle("ut:commuter_train_car", { x: 0, y: 64, z }, over));
+[f1, f2, f3].forEach((c, i) => { c.consistId = "c1"; c.consistIndex = i; saveVehicle(c); });
+removeVehicle(f1);
+check("a train that loses its first car has a new one", f2.consistIndex === 0 && f3.consistIndex === 1 && f2.consistId === "c1");
+removeVehicle(f2);
+check("the last car stands alone", f3.consistId === undefined && f3.consistIndex === 0);
+removeVehicle(f3);
+const named = newItem("minecraft:stone");
+named.nameTag = "思い出の石";
+check("only items that come back the same go into the chest", storable(newItem("minecraft:stone", 5)) && !storable(named) && !storable(newItem("minecraft:diamond_sword")));
+const bag = { got: [], addItem(it) { if (it.amount > it.maxAmount) throw new Error("too many"); this.got.push(it.amount); } };
+check("pearls come out in stacks of 16", giveItems(bag, "minecraft:ender_pearl", 40) === 40 && bag.got.join() === "16,16,8");
+
+}
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

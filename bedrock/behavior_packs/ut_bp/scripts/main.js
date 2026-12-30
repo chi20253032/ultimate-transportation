@@ -118,8 +118,12 @@
  * (shinkansen car, panorama express front and car, helicopter), paint,
  * words on the destination signs, traffic lights and level crossings
  * that the autopilot obeys.
+ *
+ * Pack 2.1.0: railway lines the players lay themselves, with trains that
+ * run on them (see "Own railway lines" below), rides and drives that go on
+ * after rejoining, and vehicles that never overwrite a block of the world.
  */
-import { world, system, ItemStack } from "@minecraft/server";
+import { world, system, ItemStack, BlockPermutation, BlockVolume } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 // ---------------------------------------------------------------------------
@@ -365,7 +369,7 @@ const DEFS = {
     // simply rests where it is placed.
     pattern: [
       ...buildBoxPattern(4, 3, 12, "minecraft:white_concrete", "minecraft:glass"),
-      [1, 3, -3, "minecraft:teal_concrete"], [2, 3, -3, "minecraft:teal_concrete"],
+      [1, 3, -3, "minecraft:red_concrete"], [2, 3, -3, "minecraft:red_concrete"],
       [2, 3, 4, "minecraft:iron_block"], [2, 4, 4, "minecraft:sea_lantern"],
     ],
   },
@@ -515,13 +519,17 @@ function saveVehicle(v) {
   }
 }
 
+let indexCache;
 function loadIndex() {
-  const raw = world.getDynamicProperty(DP_INDEX);
-  return raw ? JSON.parse(raw) : [];
+  if (!indexCache) {
+    const raw = world.getDynamicProperty(DP_INDEX);
+    indexCache = raw ? JSON.parse(String(raw)) : [];
+  }
+  return indexCache;
 }
 
 function loadVehicle(uuid) {
-  const parts = world.getDynamicProperty(DP_PREFIX + uuid + ":parts");
+  const parts = Number(world.getDynamicProperty(DP_PREFIX + uuid + ":parts") ?? 0);
   if (!parts) return undefined;
   let json = "";
   for (let i = 0; i < parts; i++) json += world.getDynamicProperty(DP_PREFIX + uuid + ":" + i) ?? "";
@@ -529,16 +537,17 @@ function loadVehicle(uuid) {
 }
 
 function deleteVehicleData(uuid) {
-  const parts = world.getDynamicProperty(DP_PREFIX + uuid + ":parts") ?? 0;
+  const parts = Number(world.getDynamicProperty(DP_PREFIX + uuid + ":parts") ?? 0);
   for (let i = 0; i < parts; i++) world.setDynamicProperty(DP_PREFIX + uuid + ":" + i, undefined);
   world.setDynamicProperty(DP_PREFIX + uuid + ":parts", undefined);
-  world.setDynamicProperty(DP_INDEX, JSON.stringify(loadIndex().filter((u) => u !== uuid)));
+  indexCache = loadIndex().filter((u) => u !== uuid);
+  world.setDynamicProperty(DP_INDEX, JSON.stringify(indexCache));
 }
 
 // ---------------------------------------------------------------------------
 // Runtime state
 // ---------------------------------------------------------------------------
-/** @type {Map<string, object>} uuid -> vehicle state */
+/** @type {Map<string, any>} uuid -> vehicle state */
 const vehicles = new Map();
 let idCounter = Date.now() % 100000;
 
@@ -575,37 +584,111 @@ function paintedBlock(def, paint, blockId) {
   return PAINTS[paint] && blockId === bodyBlock(def) ? `minecraft:${PAINTS[paint]}` : blockId;
 }
 
-function drawVehicle(dimension, v, eraseOnly = false) {
+/** What a vehicle or a track may take the place of: air and the plants one walks through. */
+const SOFT = new Set(["air", "short_grass", "tall_grass", "fern", "large_fern", "deadbush", "snow_layer", "leaf_litter"].map((n) => "minecraft:" + n));
+
+/** The cells of a pattern, each once: where it names one twice, the later block counts. */
+function patternCells(def) {
+  if (!def.cells) {
+    const last = new Map();
+    for (const c of def.pattern) last.set(`${c[0]},${c[1]},${c[2]}`, c);
+    def.cells = [...last.values()];
+  }
+  return def.cells;
+}
+
+/** Where every block of a vehicle belongs: [key, x, y, z, blockId, index in the pattern]. */
+function cellsOf(v) {
   const def = DEFS[v.definitionId];
-  if (!def) return;
-  for (const [dx, dy, dz, blockId] of def.pattern) {
+  if (!def) return [];
+  const x0 = Math.floor(v.position.x), y0 = Math.floor(v.position.y), z0 = Math.floor(v.position.z);
+  return patternCells(def).map(([dx, dy, dz, id], i) => {
     const [rx, rz] = rotate(dx, dz, v.yawSteps);
-    const loc = { x: Math.floor(v.position.x) + rx, y: Math.floor(v.position.y) + dy, z: Math.floor(v.position.z) + rz };
+    const x = x0 + rx, y = y0 + dy, z = z0 + rz;
+    return [`${x},${y},${z}`, x, y, z, paintedBlock(def, v.paint, id), i];
+  });
+}
+
+function blockIn(dimension, x, y, z) {
+  try { return dimension.getBlock({ x, y, z }); } catch { return undefined; } // not loaded
+}
+
+/** The rails of the players' lines: "dimension|x,y,z" -> rail_direction. A train covers them and leaves them behind again. */
+const railAt = new Map();
+
+/**
+ * Changes vehicles and puts their blocks where they belong then. A vehicle never takes the place of a block of the
+ * world: where something stands, that part of it stays hidden (v.hidden), and only its own blocks are taken away
+ * again. Cells that keep their block are not touched.
+ */
+function redraw(dimension, cars, change) {
+  const before = new Map();
+  for (const v of cars) {
+    const hidden = new Set(v.hidden ?? []);
+    if (!v.gone) for (const c of cellsOf(v)) if (!hidden.has(c[5]) && !before.has(c[0])) before.set(c[0], c);
+  }
+  change();
+  const after = new Map();
+  for (const v of cars) {
+    v.hidden = [];
+    if (v.gone) continue;
+    for (const c of cellsOf(v)) {
+      if (after.has(c[0])) { v.hidden.push(c[5]); continue; }
+      const was = before.get(c[0]);
+      if (!was || was[4] !== c[4]) {
+        const block = blockIn(dimension, c[1], c[2], c[3]);
+        const free = block && (SOFT.has(block.typeId) || (was && block.typeId === was[4]) ||
+          (block.typeId === "minecraft:rail" && railAt.has(`${dimension.id}|${c[0]}`)));
+        if (!free) { v.hidden.push(c[5]); continue; }
+        try { block.setType(c[4]); } catch { v.hidden.push(c[5]); continue; }
+      }
+      after.set(c[0], c);
+    }
+  }
+  for (const [key, c] of before) {
+    if (after.has(key)) continue;
+    const block = blockIn(dimension, c[1], c[2], c[3]);
+    if (!block || block.typeId !== c[4]) continue; // somebody put another block there
+    const rail = railAt.get(`${dimension.id}|${key}`);
     try {
-      const block = dimension.getBlock(loc);
-      if (block) block.setType(eraseOnly ? "minecraft:air" : paintedBlock(def, v.paint, blockId));
-    } catch { /* chunk not loaded: skip cell */ }
+      if (rail === undefined) block.setType("minecraft:air");
+      else block.setPermutation(BlockPermutation.resolve("minecraft:rail", { rail_direction: rail }));
+    } catch { /* not loaded */ }
   }
 }
 
+function drawVehicle(dimension, v) {
+  v.hidden = cellsOf(v).map((c) => c[5]);
+  redraw(dimension, [v], () => {});
+}
+
 function eraseVehicle(dimension, v) {
-  drawVehicle(dimension, v, true);
+  redraw(dimension, [v], () => { v.gone = true; });
+  delete v.gone;
+}
+
+/** Turns a vehicle on the spot. */
+function turnVehicle(v, yawSteps) {
+  redraw(world.getDimension(v.dimensionId), [v], () => { v.yawSteps = ((yawSteps % 4) + 4) % 4; });
+}
+
+/** Whether the world is loaded around a vehicle, so that nothing of it is lost when it moves. */
+function loadedAround(v, reach = 1) {
+  const def = DEFS[v.definitionId], dim = world.getDimension(v.dimensionId), half = Math.ceil(def.length / 2) + reach;
+  return [[-half, -half], [half, -half], [-half, half], [half, half]].every(([dx, dz]) =>
+    blockIn(dim, Math.floor(v.position.x) + dx, Math.floor(v.position.y), Math.floor(v.position.z) + dz) !== undefined);
 }
 
 /** Move a vehicle vertically by whole blocks (plane altitude steps). */
 function moveVehicleY(v, dy) {
-  const dimension = world.getDimension(v.dimensionId);
-  eraseVehicle(dimension, v);
-  v.position.y = Math.max(1, Math.min(320, v.position.y + dy));
-  drawVehicle(dimension, v);
+  redraw(world.getDimension(v.dimensionId), [v], () => { v.position.y = Math.max(-63, Math.min(312, v.position.y + dy)); });
   saveVehicle(v);
   followRiders(v);
 }
 
-function spawnVehicle(definitionId, position, dimension) {
-  const def = DEFS[definitionId];
-  if (!def) return undefined;
-  const v = {
+/** The data of a new vehicle that is nowhere yet. */
+function newVehicle(definitionId, position, dimension) {
+  return {
     uuid: nextUuid(), definitionId,
     position: { x: position.x, y: position.y, z: position.z },
     yawSteps: 0, speed: 0, throttle: 0, brake: 0,
@@ -629,17 +712,42 @@ function spawnVehicle(definitionId, position, dimension) {
     summon: undefined,
     storage: [],
   };
+}
+
+function spawnVehicle(definitionId, position, dimension) {
+  if (!DEFS[definitionId]) return undefined;
+  const v = newVehicle(definitionId, position, dimension);
   vehicles.set(v.uuid, v);
   drawVehicle(dimension, v);
   saveVehicle(v);
   return v;
 }
 
+/** All cars of the train a vehicle belongs to, first car first; a single vehicle is its own train. */
+function trainOf(v) {
+  if (!v.consistId) return [v];
+  return [...vehicles.values()].filter((o) => o.consistId === v.consistId).sort((a, b) => a.consistIndex - b.consistIndex);
+}
+
 function removeVehicle(v) {
-  const dimension = world.getDimension(v.dimensionId);
-  eraseVehicle(dimension, v);
+  if (!loadedAround(v, 0)) {
+    // Its blocks can only be taken away where the world is loaded: it goes when somebody comes near.
+    v.scrap = true;
+    delete v.run;
+    v.throttle = 0;
+    saveVehicle(v);
+    return;
+  }
+  const rest = trainOf(v).filter((o) => o !== v);
+  eraseVehicle(world.getDimension(v.dimensionId), v);
   vehicles.delete(v.uuid);
   deleteVehicleData(v.uuid);
+  // Without its first car a train has nobody who pulls: the cars that are left close up.
+  rest.forEach((o, i) => {
+    o.consistIndex = i;
+    if (rest.length === 1) o.consistId = undefined;
+    saveVehicle(o);
+  });
 }
 
 /** Lowest seat index not taken by a rider, or -1 when full. */
@@ -684,6 +792,8 @@ system.runInterval(() => {
     if (!def) continue;
     const isFollower = v.consistId && v.consistIndex > 0;
     if (isFollower) continue; // moved together with the head below
+    if (v.run) { moves += tickRun(v); continue; } // a train on a player's line
+    if (v.scrap) continue;
 
     // Physics (same model as the shared core).
     // EV gate (insert-session port, mirrors the Java VehicleState):
@@ -712,6 +822,7 @@ system.runInterval(() => {
     }
 
     v.stepAccumulator += Math.abs(v.speed) * 0.05;
+    v.stepAccumulator = Math.min(v.stepAccumulator, 8); // what was not done in time is not made up for later
     while (v.stepAccumulator >= 1 && moves < MAX_MOVES_PER_TICK) {
       v.stepAccumulator -= 1;
       moves++;
@@ -735,6 +846,10 @@ system.runInterval(() => {
   // Platform-door panels follow the fleet (once per second is plenty
   // for a dwell-length event).
   if (tickCount % 20 === 0) updatePlatformDoors();
+  if (tickCount % 20 === 10) {
+    for (const v of [...vehicles.values()]) if (v.scrap && loadedAround(v, 0)) removeVehicle(v);
+    tickLines();
+  }
   if (tickCount % 10 === 0 && roadside.lights.length + roadside.crossings.length > 0) tickRoadside(tickCount);
 }, 1);
 
@@ -744,6 +859,12 @@ function stepVehicle(head, dirSign) {
     if (v.consistId && v.consistId === head.consistId && v !== head) group.push(v);
   }
   group.sort((a, b) => a.consistIndex - b.consistIndex);
+  if (!group.every((v) => loadedAround(v))) {
+    // At the edge of what is loaded it waits; moving on would leave half of it behind.
+    head.speed = 0;
+    head.stepAccumulator = 0;
+    return;
+  }
   const [fx, fz] = rotate(0, dirSign, head.yawSteps);
   // Road terrain following + simple collision (Java session 15 port):
   // sample the ground in the target centre cell, ignoring the head's
@@ -755,10 +876,8 @@ function stepVehicle(head, dirSign) {
   if (headDef && headDef.category === "road") {
     const dim = world.getDimension(head.dimensionId);
     const own = new Set();
-    for (const [dx, dy, dz] of headDef.pattern) {
-      const [rx, rz] = rotate(dx, dz, head.yawSteps);
-      own.add(`${Math.floor(head.position.x) + rx},${Math.floor(head.position.y) + dy},${Math.floor(head.position.z) + rz}`);
-    }
+    const hidden = new Set(head.hidden ?? []);
+    for (const c of cellsOf(head)) if (!hidden.has(c[5])) own.add(c[0]);
     const res = roadStepTarget(
       (x, y, z) => (own.has(`${x},${y},${z}`) ? "minecraft:air" : blockTypeAt(dim, x, y, z)),
       Math.floor(head.position.x) + fx, head.position.y, Math.floor(head.position.z) + fz);
@@ -790,19 +909,16 @@ function stepVehicle(head, dirSign) {
     targetY = res.y;
     head.stuckSteps = 0;
   }
-  // Erase followers first (tail to head), then move, then draw head first.
-  for (let i = group.length - 1; i >= 0; i--) {
-    eraseVehicle(world.getDimension(group[i].dimensionId), group[i]);
-  }
+  redraw(world.getDimension(head.dimensionId), group, () => {
+    for (const v of group) {
+      v.position.x += fx;
+      v.position.z += fz;
+      if (v === head && targetY !== undefined) v.position.y = targetY;
+      v.speed = head.speed;
+      v.yawSteps = head.yawSteps;
+    }
+  });
   for (const v of group) {
-    v.position.x += fx;
-    v.position.z += fz;
-    if (v === head && targetY !== undefined) v.position.y = targetY;
-    v.speed = head.speed;
-    v.yawSteps = head.yawSteps;
-  }
-  for (const v of group) {
-    drawVehicle(world.getDimension(v.dimensionId), v);
     saveVehicle(v);
     followRiders(v);
   }
@@ -1070,6 +1186,7 @@ function simulatedFleet(route, nowS) {
         // clear platform exists (or the conflict is with a dwelling /
         // same-direction train), fall back to holding in place.
         if (!p.dwelling && p.dir !== 0 && dir !== 0 && p.dir === -dir) {
+          /** @type {any} */
           let target = null;
           route.stops.forEach((s, si) => {
             const behind = dir > 0 ? s.arcM <= arc + 0.001 : s.arcM >= arc - 0.001;
@@ -1305,12 +1422,29 @@ function blockTypeAt(dimension, x, y, z) {
   } catch { return undefined; }
 }
 
+/** blockTypeAt for one dimension; its find() lets the game itself look through a box, which is far quicker. */
+function blocksOf(dimension) {
+  const blockAt = (x, y, z) => blockTypeAt(dimension, x, y, z);
+  blockAt.find = (types, x0, x1, y0, y1, z0, z1) => {
+    const out = [];
+    for (let x = x0; x <= x1; x += 32) for (let z = z0; z <= z1; z += 32) {
+      const box = new BlockVolume({ x, y: y0, z }, { x: Math.min(x1, x + 31), y: y1, z: Math.min(z1, z + 31) });
+      try { for (const at of dimension.getBlocks(box, { includeTypes: types }, true).getBlockLocationIterator()) out.push(at); } catch { /* outside the world */ }
+    }
+    return out;
+  };
+  return blockAt;
+}
+
 function isFluidId(id) {
   return !!id && (id.includes("water") || id.includes("lava"));
 }
 
+/** Plants, lamps and the like stand on the ground; they are not the ground. */
+const NO_GROUND = /(?:_grass|:fern|_fern|deadbush|dandelion|poppy|orchid|allium|bluet|tulip|daisy|cornflower|lily_of_the_valley|wither_rose|sunflower|lilac|rose_bush|peony|torch|_carpet|snow_layer|rail|redstone_wire|_button|_pressure_plate|_sapling|brown_mushroom|red_mushroom|vine|leaf_litter|petals|light_block)$/;
+
 function isSolidId(id) {
-  return !!id && id !== "minecraft:air" && !isFluidId(id);
+  return !!id && id !== "minecraft:air" && !isFluidId(id) && !NO_GROUND.test(id);
 }
 
 /**
@@ -1431,6 +1565,10 @@ function unpackCell(key) {
 /** Road + parking cells in a box; a column counts once (topmost hit). */
 function scanRoadCells(blockAt, minX, maxX, minZ, maxZ, yRef) {
   const cells = new Set();
+  if (blockAt.find) {
+    for (const at of blockAt.find([UT_ROAD_BLOCK_ID, UT_PARKING_BLOCK_ID], minX, maxX, yRef - 10, yRef + 6, minZ, maxZ)) cells.add(packCell(at.x, at.z));
+    return cells;
+  }
   for (let x = minX; x <= maxX; x++) {
     for (let z = minZ; z <= maxZ; z++) {
       for (let y = yRef + 6; y >= yRef - 10; y--) {
@@ -1449,6 +1587,14 @@ function scanRoadCells(blockAt, minX, maxX, minZ, maxZ, yRef) {
 function findParkingCells(blockAt, pos, radius) {
   const out = [];
   const cx = Math.floor(pos.x), cz = Math.floor(pos.z), cy = Math.floor(pos.y);
+  if (blockAt.find) {
+    const seen = new Set();
+    for (const at of blockAt.find([UT_PARKING_BLOCK_ID], cx - radius, cx + radius, cy - 10, cy + 10, cz - radius, cz + radius)) {
+      const key = packCell(at.x, at.z);
+      if (!seen.has(key)) { seen.add(key); out.push({ x: at.x, z: at.z }); }
+    }
+    return out;
+  }
   for (let x = cx - radius; x <= cx + radius; x++) {
     for (let z = cz - radius; z <= cz + radius; z++) {
       for (let y = cy + 10; y >= cy - 10; y--) {
@@ -1462,6 +1608,29 @@ function findParkingCells(blockAt, pos, radius) {
   return out;
 }
 
+function heapPush(heap, item) {
+  let i = heap.push(item) - 1;
+  while (i > 0) {
+    const up = (i - 1) >> 1;
+    if (heap[up].f <= heap[i].f) break;
+    [heap[up], heap[i]] = [heap[i], heap[up]];
+    i = up;
+  }
+}
+
+function heapPop(heap) {
+  const top = heap[0], last = heap.pop();
+  if (heap.length === 0) return top;
+  heap[0] = last;
+  for (let i = 0; ;) {
+    let least = i;
+    for (const k of [2 * i + 1, 2 * i + 2]) if (k < heap.length && heap[k].f < heap[least].f) least = k;
+    if (least === i) return top;
+    [heap[least], heap[i]] = [heap[i], heap[least]];
+    i = least;
+  }
+}
+
 /** A* over a Set of "x,z" cells, 4-directional. Returns key array or null. Pure. */
 function astarCells(cells, startKey, goalKey) {
   if (!cells.has(startKey) || !cells.has(goalKey)) return null;
@@ -1473,9 +1642,7 @@ function astarCells(cells, startKey, goalKey) {
   const closed = new Set();
   let iter = 0;
   while (open.length > 0 && iter++ < 200000) {
-    let bi = 0;
-    for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
-    const cur = open.splice(bi, 1)[0].key;
+    const cur = heapPop(open).key;
     if (cur === goalKey) {
       const path = [cur];
       let c = cur;
@@ -1494,7 +1661,7 @@ function astarCells(cells, startKey, goalKey) {
         g.set(nk, ng);
         came.set(nk, cur);
         const n = unpackCell(nk);
-        open.push({ key: nk, f: ng + Math.abs(n.x - goal.x) + Math.abs(n.z - goal.z) });
+        heapPush(open, { key: nk, f: ng + Math.abs(n.x - goal.x) + Math.abs(n.z - goal.z) });
       }
     }
   }
@@ -1541,7 +1708,7 @@ function nearestRoadCell(cells, x, z, maxDist) {
 
 function startAutoDrive(player, v) {
   const dim = player.dimension;
-  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const blockAt = blocksOf(dim);
   const parkings = findParkingCells(blockAt, v.position, 64);
   if (parkings.length === 0) {
     player.sendMessage("§c[UT] 64m以内に駐車スポット（シアンのコンクリート）が見つかりません");
@@ -1550,6 +1717,12 @@ function startAutoDrive(player, v) {
   const manhattan = (a) => Math.abs(a.x - v.position.x) + Math.abs(a.z - v.position.z);
   parkings.sort((a, b) => manhattan(a) - manhattan(b));
   const target = parkings[0];
+  driveTo(player, v, { x: target.x, z: target.z, label: `駐車スポット (${target.x}, ${target.z})` });
+}
+
+/** Lets a car drive its driver to a cell by itself. */
+function driveTo(player, v, target) {
+  const blockAt = blocksOf(world.getDimension(v.dimensionId));
   let minX = Math.min(Math.floor(v.position.x), target.x) - 28;
   let maxX = Math.max(Math.floor(v.position.x), target.x) + 28;
   let minZ = Math.min(Math.floor(v.position.z), target.z) - 28;
@@ -1558,7 +1731,7 @@ function startAutoDrive(player, v) {
   if (maxZ - minZ > 384) { minZ = Math.floor(v.position.z) - 192; maxZ = Math.floor(v.position.z) + 192; }
   const cells = scanRoadCells(blockAt, minX, maxX, minZ, maxZ, Math.floor(v.position.y));
   cells.add(packCell(target.x, target.z)); // the parking cell itself is drivable
-  const start = nearestRoadCell(cells, v.position.x, v.position.z, 64);
+  const start = nearestRoadCell(cells, Math.floor(v.position.x) + 0.5, Math.floor(v.position.z) + 0.5, 64);
   let waypoints = null;
   if (start) {
     const path = astarCells(cells, start, packCell(target.x, target.z));
@@ -1568,11 +1741,11 @@ function startAutoDrive(player, v) {
   if (!waypoints) waypoints = [{ x: target.x, z: target.z }];
   v.autoDrive = {
     driverId: player.id, waypoints, wpIndex: 0,
-    label: `駐車スポット (${target.x}, ${target.z})`,
+    label: target.label, target: { x: target.x, z: target.z },
     stuckTicks: 0, lastX: Math.floor(v.position.x), lastZ: Math.floor(v.position.z),
   };
   saveVehicle(v);
-  player.sendMessage(`§a[UT] 自動運転を開始しました: 駐車スポット (${target.x}, ${target.z})${viaRoad ? "（道路ブロック経由・左側通行）" : "（道路なし: 直行します）"}`);
+  player.sendMessage(`§a[UT] 自動運転を開始しました: ${target.label}${viaRoad ? "（道路ブロック経由・左側通行）" : "（道路なし: 直行します）"}`);
 }
 
 function cancelAutoDrive(v, msg) {
@@ -1606,6 +1779,19 @@ function stopDriveUnit(v) {
   saveVehicle(drive);
 }
 
+/** Stands still in the cell it is in: what is left of its speed does not carry it on. */
+function haltNow(v, def) {
+  v.throttle = 0;
+  v.brake = def.brake;
+  v.speed = 0;
+  v.stepAccumulator = 0;
+}
+
+/** The speed (m/s) from which a car that brakes gently still stops within so many blocks. Pure. */
+function speedToStopIn(blocks, brake) {
+  return 1.5 + Math.sqrt(2 * 0.6 * brake * Math.max(0, blocks - 1));
+}
+
 /** Per-tick autopilot control; writes throttle/yaw like a driver. */
 function tickAutoDrive(v) {
   const def = DEFS[v.definitionId];
@@ -1624,8 +1810,7 @@ function tickAutoDrive(v) {
   let wp = ad.waypoints[ad.wpIndex];
   while (wp && cx === wp.x && cz === wp.z) { ad.wpIndex++; wp = ad.waypoints[ad.wpIndex]; }
   if (!wp) {
-    v.throttle = 0;
-    v.brake = def.brake;
+    haltNow(v, def);
     v.autoDrive = undefined;
     saveVehicle(v);
     notifyPlayer(ad.driverId, `§a[UT] 到着しました: ${ad.label}`);
@@ -1635,23 +1820,16 @@ function tickAutoDrive(v) {
   let yaw = v.yawSteps;
   if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) yaw = dx > 0 ? 1 : 3;
   else if (dz !== 0) yaw = dz > 0 ? 0 : 2;
-  if (yaw !== v.yawSteps) {
-    const dim = world.getDimension(v.dimensionId);
-    eraseVehicle(dim, v);
-    v.yawSteps = yaw;
-    drawVehicle(dim, v);
-  }
+  if (yaw !== v.yawSteps) turnVehicle(v, yaw);
   if (heldAhead(v, roadside.lights, lightNow, roadside.crossings, closedNow)) {
     // A red light or a closed crossing: wait, this is not being stuck.
-    v.throttle = 0;
-    v.brake = def.brake;
-    v.speed = 0;
-    v.stepAccumulator = 0;
+    haltNow(v, def);
     ad.stuckTicks = 0;
     return;
   }
   v.throttle = 0.6;
   v.brake = 0;
+  v.speed = Math.min(v.speed, speedToStopIn(Math.abs(dx) + Math.abs(dz), def.brake));
   if (ad.lastX === cx && ad.lastZ === cz) ad.stuckTicks++;
   else { ad.stuckTicks = 0; ad.lastX = cx; ad.lastZ = cz; }
   if (ad.stuckTicks > 120) {
@@ -1675,7 +1853,7 @@ const DP_SETTINGS = "ut:settings";
 function loadSettings() {
   try {
     const raw = world.getDynamicProperty(DP_SETTINGS);
-    const s = raw ? JSON.parse(raw) : {};
+    const s = raw ? JSON.parse(String(raw)) : {};
     return { tpMode: s.tpMode === true };
   } catch { return { tpMode: false }; }
 }
@@ -1695,7 +1873,7 @@ const DP_PLAYERS = "ut:players";
 function loadPlayerDirectory() {
   try {
     const raw = world.getDynamicProperty(DP_PLAYERS);
-    return raw ? JSON.parse(raw) : {};
+    return raw ? JSON.parse(String(raw)) : {};
   } catch { return {}; }
 }
 
@@ -1717,7 +1895,7 @@ const NOTICE_CAP = 30;
 function loadNotices(playerId) {
   try {
     const raw = world.getDynamicProperty("ut:notices:" + playerId);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? JSON.parse(String(raw)) : [];
   } catch { return []; }
 }
 
@@ -1752,7 +1930,7 @@ const INBOX_CAP = 50;
 function loadInbox(playerId) {
   try {
     const raw = world.getDynamicProperty("ut:inbox:" + playerId);
-    return raw ? JSON.parse(raw) : [];
+    return raw ? JSON.parse(String(raw)) : [];
   } catch { return []; }
 }
 
@@ -1796,7 +1974,7 @@ const snsLastPostAtS = new Map();
 
 function loadSnsPosts() {
   if (snsCache) return snsCache;
-  const parts = world.getDynamicProperty(DP_SNS_PREFIX + "parts");
+  const parts = Number(world.getDynamicProperty(DP_SNS_PREFIX + "parts") ?? 0);
   if (!parts) { snsCache = []; return snsCache; }
   let json = "";
   for (let i = 0; i < parts; i++) json += world.getDynamicProperty(DP_SNS_PREFIX + i) ?? "";
@@ -1947,12 +2125,13 @@ function applyVehicleTeleport(v, landing) {
   const dx = landing.x - Math.floor(v.position.x);
   const dy = landing.y - Math.floor(v.position.y);
   const dz = landing.z - Math.floor(v.position.z);
-  for (const o of group) eraseVehicle(dim, o);
-  for (const o of group) {
-    o.position.x += dx; o.position.y += dy; o.position.z += dz;
-    o.speed = 0; o.stepAccumulator = 0; o.stuckSteps = 0;
-  }
-  for (const o of group) { drawVehicle(dim, o); saveVehicle(o); followRiders(o); }
+  redraw(dim, group, () => {
+    for (const o of group) {
+      o.position.x += dx; o.position.y += dy; o.position.z += dz;
+      o.speed = 0; o.stepAccumulator = 0; o.stuckSteps = 0;
+    }
+  });
+  for (const o of group) { saveVehicle(o); followRiders(o); }
 }
 
 /** Try one teleport hop toward a target; true when the vehicle moved. */
@@ -1960,7 +2139,7 @@ function tryTeleportHop(v, target) {
   const def = DEFS[v.definitionId];
   if (!def) return false;
   const dim = world.getDimension(v.dimensionId);
-  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const blockAt = blocksOf(dim);
   const landing = findTeleportHop(blockAt, def, v.position, v.yawSteps, target);
   if (!landing) return false;
   applyVehicleTeleport(v, landing);
@@ -1980,7 +2159,7 @@ function planDriveWaypoints(blockAt, fromPos, targetCell) {
     Math.max(minZ, Math.floor(fromPos.z) - 192), Math.min(maxZ, Math.floor(fromPos.z) + 192),
     Math.floor(fromPos.y));
   cells.add(packCell(targetCell.x, targetCell.z));
-  const start = nearestRoadCell(cells, fromPos.x, fromPos.z, 64);
+  const start = nearestRoadCell(cells, Math.floor(fromPos.x) + 0.5, Math.floor(fromPos.z) + 0.5, 64);
   if (start) {
     const path = astarCells(cells, start, packCell(targetCell.x, targetCell.z));
     if (path) {
@@ -2010,22 +2189,22 @@ function tickUnmannedDrive(v, st) {
   let wp = st.waypoints[st.wpIndex];
   while (wp && cx === wp.x && cz === wp.z) { st.wpIndex++; wp = st.waypoints[st.wpIndex]; }
   if (!wp) {
-    v.throttle = 0;
-    v.brake = def.brake;
+    haltNow(v, def);
     return "arrived";
   }
   const dx = wp.x - cx, dz = wp.z - cz;
   let yaw = v.yawSteps;
   if (Math.abs(dx) >= Math.abs(dz) && dx !== 0) yaw = dx > 0 ? 1 : 3;
   else if (dz !== 0) yaw = dz > 0 ? 0 : 2;
-  if (yaw !== v.yawSteps) {
-    const dim = world.getDimension(v.dimensionId);
-    eraseVehicle(dim, v);
-    v.yawSteps = yaw;
-    drawVehicle(dim, v);
+  if (yaw !== v.yawSteps) turnVehicle(v, yaw);
+  if (heldAhead(v, roadside.lights, lightNow, roadside.crossings, closedNow)) {
+    haltNow(v, def);
+    st.stuckTicks = 0;
+    return "moving";
   }
   v.throttle = 0.6;
   v.brake = 0;
+  v.speed = Math.min(v.speed, speedToStopIn(Math.abs(dx) + Math.abs(dz), def.brake));
   if (st.lastX === cx && st.lastZ === cz) st.stuckTicks++;
   else { st.stuckTicks = 0; st.lastX = cx; st.lastZ = cz; }
   return st.stuckTicks > 120 ? "stuck" : "moving";
@@ -2079,7 +2258,7 @@ function chooseReturnSpot(cells) {
 /** Plan (or replan) the taxi's current drive leg toward a cell. */
 function planTaxiLeg(v, targetCell) {
   const dim = world.getDimension(v.dimensionId);
-  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const blockAt = blocksOf(dim);
   const { waypoints } = planDriveWaypoints(blockAt, v.position, targetCell);
   v.taxi.drive = newDriveState(waypoints, targetCell);
 }
@@ -2087,7 +2266,7 @@ function planTaxiLeg(v, targetCell) {
 /** Plan the return leg: nearest parking spot (charger preferred), else home. */
 function planTaxiReturn(v) {
   const dim = world.getDimension(v.dimensionId);
-  const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+  const blockAt = blocksOf(dim);
   const cells = findParkingCells(blockAt, v.position, 64).map((c) => ({
     x: c.x, z: c.z,
     dist: Math.abs(c.x - v.position.x) + Math.abs(c.z - v.position.z),
@@ -2148,7 +2327,7 @@ function tickTaxi(v) {
   if (t.phase === "waitingPickup") t.waitTicks = (t.waitTicks ?? 0) + 1;
 
   const next = nextTaxiPhase(t, ev);
-  if (next === t.phase) { saveVehicle(v); return; }
+  if (next === t.phase) { if (tickCount % 20 === 0) saveVehicle(v); return; }
   t.phase = next;
   t.waitTicks = 0;
   if (next === "done") {
@@ -2190,7 +2369,7 @@ function taxiServing(playerId) {
 function dispatchTaxi(player) {
   let best = null, bestD = Infinity;
   for (const v of vehicles.values()) {
-    if (v.definitionId !== "ut:taxi" || v.taxi) continue;
+    if (v.definitionId !== "ut:taxi" || v.taxi || v.dimensionId !== player.dimension.id) continue;
     const d = Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z);
     if (d < bestD) { bestD = d; best = v; }
   }
@@ -2233,7 +2412,7 @@ function tickSummon(v) {
   const cell = playerCell(player);
   if (!s.drive || Math.abs(cell.x - s.drive.target.x) + Math.abs(cell.z - s.drive.target.z) >= 8) {
     const dim = world.getDimension(v.dimensionId);
-    const blockAt = (x, y, z) => blockTypeAt(dim, x, y, z);
+    const blockAt = blocksOf(dim);
     const { waypoints } = planDriveWaypoints(blockAt, v.position, cell);
     s.drive = newDriveState(waypoints, cell);
   }
@@ -2261,6 +2440,11 @@ function tickSummon(v) {
 // action per tap) — see bedrock/PARITY.md.
 const STORAGE_SLOTS = 27;
 const STACK_MAX = 64;
+
+/** Whether an item can come back out as it went in: only its kind and number are kept, no name, damage or enchantment. */
+function storable(item) {
+  try { return item.maxAmount > 1 && item.isStackableWith(new ItemStack(item.typeId, 1)); } catch { return false; }
+}
 
 /** Pure: add count of typeId into storage; returns the leftover. */
 function storageAdd(storage, typeId, count) {
@@ -2411,35 +2595,74 @@ function updatePlatformDoors(dimension) {
 // ---------------------------------------------------------------------------
 world.afterEvents.itemUse.subscribe((ev) => {
   const player = ev.source;
-  if (!player || ev.itemStack?.typeId !== "minecraft:stick") return;
-  openMainForm(player);
+  if (!player) return;
+  if (ev.itemStack?.typeId === TRACK_TOOL) return useTrackTool(player);
+  if (ev.itemStack?.typeId === "minecraft:stick") openMainForm(player);
 });
 
 world.afterEvents.playerSpawn.subscribe((ev) => {
   rememberPlayer(ev.player);
   if (!ev.initialSpawn) return;
+  system.runTimeout(() => rejoinRide(ev.player), 20);
   ev.player.sendMessage("§b[UT]§r ULTIMATE TRANSPORTATION loaded. Use a stick to open the transport menu. Vehicles are data + blocks — no entities.");
 });
 
+// Who sat where when they left, and where their car was driving by itself: coming back they sit there again and
+// the journey goes on (the Java edition's RideMemory).
+const DP_RIDES = "ut:rides";
+
+function loadRides() {
+  try { return JSON.parse(String(world.getDynamicProperty(DP_RIDES) ?? "{}")); } catch { return {}; }
+}
+
+/** Takes a player who is gone out of their seat and remembers it. A driver's vehicle stops. */
+function rememberRide(rides, v, playerId) {
+  const seat = v.riders[playerId];
+  if (seat === undefined) return;
+  const ad = seat === 0 && v.autoDrive?.driverId === playerId ? v.autoDrive : undefined;
+  rides[playerId] = { uuid: v.uuid, seat, auto: ad?.target ? { ...ad.target, label: ad.label } : undefined };
+  delete v.riders[playerId];
+  if (ad) v.autoDrive = undefined;
+  if (seat === 0 && !v.run) stopDriveUnit(v);
+}
+
+function rejoinRide(player) {
+  const rides = loadRides(), ride = rides[player.id];
+  if (!ride) return;
+  delete rides[player.id];
+  world.setDynamicProperty(DP_RIDES, JSON.stringify(rides));
+  const v = vehicles.get(ride.uuid);
+  if (!v || v.dimensionId !== player.dimension.id || Object.values(v.riders).includes(ride.seat) ||
+    Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z) > 48) return;
+  v.riders[player.id] = ride.seat;
+  followRiders(v);
+  saveVehicle(v);
+  if (ride.auto && ride.seat === 0) {
+    player.sendMessage("§b[UT] 前回の続きを走ります");
+    driveTo(player, v, ride.auto);
+  }
+}
+
 world.afterEvents.playerLeave.subscribe((ev) => {
-  // A player leaving the world is a rider who got out: drop their
-  // seat everywhere, and if they were driving, stop the drive unit —
-  // otherwise the vehicle keeps their last throttle and runs on
-  // driverless (same fix as the control form's alight button).
+  const rides = loadRides();
   for (const v of vehicles.values()) {
     if (v.riders[ev.playerId] === undefined) continue;
-    const wasDriver = v.riders[ev.playerId] === 0;
-    delete v.riders[ev.playerId];
-    if (wasDriver) stopDriveUnit(v);
+    rememberRide(rides, v, ev.playerId);
     saveVehicle(v);
   }
+  world.setDynamicProperty(DP_RIDES, JSON.stringify(rides));
 });
 
 function nearestVehicle(player, maxDist) {
   let best;
   let bestD = maxDist;
   for (const v of vehicles.values()) {
-    const d = Math.hypot(v.position.x - player.location.x, v.position.z - player.location.z);
+    if (v.dimensionId !== player.dimension.id) continue;
+    // From the nearest end of it, so that a long car is as easy to reach as a short one.
+    const def = DEFS[v.definitionId], [fx, fz] = rotate(0, 1, v.yawSteps), half = def ? def.length / 2 : 0;
+    const dx = player.location.x - v.position.x, dz = player.location.z - v.position.z;
+    const along = Math.max(-half, Math.min(half, dx * fx + dz * fz));
+    const d = Math.hypot(dx - along * fx, dz - along * fz);
     if (d < bestD) { bestD = d; best = v; }
   }
   return best;
@@ -2459,7 +2682,8 @@ async function openMainForm(player) {
     .button("設定")
     .button("駅構造物を建築（全駅）")
     .button("駅構造物を解体（全駅）")
-    .button("踏切と信号機");
+    .button("踏切と信号機")
+    .button("線路づくり（自分の線路と電車）");
   const res = await form.show(player);
   if (res.canceled) return;
   if (res.selection === 0) return openSpawnForm(player);
@@ -2470,7 +2694,7 @@ async function openMainForm(player) {
   }
   if (res.selection === 2) {
     const lines = [...vehicles.values()].map(
-      (v) => `- ${DEFS[v.definitionId]?.displayName ?? v.definitionId} (${v.uuid}) speed=${v.speed.toFixed(1)}m/s`);
+      (v) => `- ${v.scrap ? "（片づけ待ち）" : ""}${DEFS[v.definitionId]?.displayName ?? v.definitionId} (${v.uuid}) speed=${v.speed.toFixed(1)}m/s`);
     player.sendMessage("§b[UT] 車両一覧§r\n" + (lines.join("\n") || "(なし)"));
   }
   if (res.selection === 3) {
@@ -2533,6 +2757,7 @@ async function openMainForm(player) {
     player.sendMessage(`§a[UT] 駅構造物を解体しました（${removed} ブロック）`);
   }
   if (res.selection === 10) return openRoadsideForm(player);
+  if (res.selection === 11) return openLinesForm(player);
 }
 
 async function openSpawnForm(player) {
@@ -2564,6 +2789,8 @@ async function openControlForm(player, v) {
     await lockForm.show(player);
     return;
   }
+  const running = trainOf(v)[0].run;
+  if (running) return openRunningTrainForm(player, v);
   const riderCount = Object.keys(v.riders).length;
   const consistInfo = v.consistId ? `\n編成: ${v.consistId} の ${v.consistIndex + 1} 両目` : "";
   const mySeat = v.riders[player.id];
@@ -2575,8 +2802,9 @@ async function openControlForm(player, v) {
   add("加速", () => { manual(); v.throttle = Math.min(1, v.throttle + 0.25); v.brake = 0; });
   add("減速", () => { manual(); v.throttle = Math.max(-1, v.throttle - 0.25); });
   add("停止", () => { manual(); v.throttle = 0; v.brake = def.brake; });
-  add("右を向く", () => { eraseVehicle(player.dimension, v); v.yawSteps += 1; drawVehicle(player.dimension, v); });
-  add("左を向く", () => { eraseVehicle(player.dimension, v); v.yawSteps -= 1; drawVehicle(player.dimension, v); });
+  // Facing +Z, right is -X.
+  add("右を向く", () => { manual(); turnVehicle(v, v.yawSteps - 1); });
+  add("左を向く", () => { manual(); turnVehicle(v, v.yawSteps + 1); });
   if (def.category === "air") {
     add("上昇（1ブロック）", () => moveVehicleY(v, 1));
     add("下降（1ブロック）", () => moveVehicleY(v, -1));
@@ -2589,8 +2817,7 @@ async function openControlForm(player, v) {
   add("ライト切替", () => { v.lightsOn = !v.lightsOn; });
   add(`塗装を変える（今: ${v.paint ?? "元"}）`, () => {
     const names = [undefined, ...Object.keys(PAINTS)];
-    v.paint = names[(names.indexOf(v.paint) + 1) % names.length];
-    drawVehicle(world.getDimension(v.dimensionId), v);
+    redraw(world.getDimension(v.dimensionId), [v], () => { v.paint = names[(names.indexOf(v.paint) + 1) % names.length]; });
   });
   if (SIGNED.has(v.definitionId)) add("行先表示を書く", () => openSignForm(player, v));
   add("収納を開く", () => { openChestForm(player, v); });
@@ -2614,7 +2841,7 @@ async function openControlForm(player, v) {
     add("連結（近くの列車）", () => {
       // Couple all couplable vehicles within 30 m into one consist.
       const cars = [...vehicles.values()]
-        .filter((o) => DEFS[o.definitionId]?.couplable &&
+        .filter((o) => DEFS[o.definitionId]?.couplable && !o.consistId && o.dimensionId === v.dimensionId &&
           Math.hypot(o.position.x - v.position.x, o.position.z - v.position.z) < 30)
         .sort((a, b) => b.position.z - a.position.z);
       if (cars.length >= 2) {
@@ -2664,7 +2891,11 @@ async function openControlForm(player, v) {
       });
     }
   }
-  add("削除", () => { removeVehicle(v); player.sendMessage("§a[UT] 車両を削除しました"); });
+  add("削除", () => {
+    if (!emptyChest(player, v)) { player.sendMessage("§c[UT] 収納の中身を持ちきれません。持ち物を空けてから、もう一度どうぞ"); return; }
+    removeVehicle(v);
+    player.sendMessage("§a[UT] 車両を削除しました");
+  });
 
   const batteryInfo = def.powerType === "battery" ? `\nバッテリー: ${Math.round((v.energy ?? 1) * 100)}%` : "";
   const lockInfo = `\n施錠: ${v.locked ? "ロック中" : "解除"}`;
@@ -2709,7 +2940,7 @@ let roadside = { lights: [], crossings: [] };
 const roadsideShown = new Map();
 
 function loadRoadside() {
-  try { roadside = { lights: [], crossings: [], ...JSON.parse(world.getDynamicProperty(DP_ROADSIDE) ?? "{}") }; } catch { /* keep none */ }
+  try { roadside = { lights: [], crossings: [], ...JSON.parse(String(world.getDynamicProperty(DP_ROADSIDE) ?? "{}")) }; } catch { /* keep none */ }
 }
 
 function saveRoadside() {
@@ -2912,7 +3143,7 @@ async function openPhoneTaxiForm(player) {
   const res = await form.show(player);
   if (res.canceled) return;
   if (res.selection === 0) {
-    const blockAt = (x, y, z) => blockTypeAt(player.dimension, x, y, z);
+    const blockAt = blocksOf(player.dimension);
     const cells = findParkingCells(blockAt, player.location, 64);
     if (cells.length === 0) { player.sendMessage("§c[UT] 64m以内に駐車スポットがありません"); return; }
     cells.sort((a, b) =>
@@ -2936,8 +3167,8 @@ async function openPhoneTaxiForm(player) {
       .textField("Z 座標", "例: -45");
     const mr = await mf.show(player);
     if (mr.canceled) return;
-    const x = parseInt(mr.formValues[0], 10);
-    const z = parseInt(mr.formValues[1], 10);
+    const x = parseInt(String(mr.formValues[0]), 10);
+    const z = parseInt(String(mr.formValues[1]), 10);
     if (Number.isNaN(x) || Number.isNaN(z)) { player.sendMessage("§c[UT] 座標は整数で入力してください"); return; }
     setTaxiDest(player, v, { x, z, label: `座標 (${x}, ${z})` });
   }
@@ -3136,12 +3367,40 @@ async function openSettingsForm(player) {
   const s = loadSettings();
   const mf = new ModalFormData()
     .title("設定")
-    .toggle("自動運転テレポートモード（通れない区間をテレポートで通過）", s.tpMode);
+    .toggle("自動運転テレポートモード（通れない区間をテレポートで通過）", { defaultValue: s.tpMode });
   const res = await mf.show(player);
   if (res.canceled) return;
   const next = settingsWithTpMode(s, res.formValues[0] === true);
   saveSettings(next);
   player.sendMessage(`§a[UT] テレポートモードを ${next.tpMode ? "ON" : "OFF"} にしました`);
+}
+
+/** Puts items into an inventory, in stacks as large as that item allows. Returns how many fitted. */
+function giveItems(inv, typeId, count) {
+  let left = count;
+  while (left > 0) {
+    const stack = new ItemStack(typeId, 1);
+    stack.amount = Math.min(left, stack.maxAmount);
+    const back = inv.addItem(stack);
+    left -= stack.amount - (back ? back.amount : 0);
+    if (back) break;
+  }
+  return count - left;
+}
+
+/** Gives the player what is stored in a vehicle before it goes away; false when it does not all fit. */
+function emptyChest(player, v) {
+  const inv = player.getComponent("minecraft:inventory")?.container;
+  while (v.storage?.length) {
+    const added = inv ? giveItems(inv, v.storage[0].typeId, v.storage[0].count) : 0;
+    if (added < v.storage[0].count) {
+      if (added > 0) storageTake(v.storage, 0, added);
+      saveVehicle(v);
+      return false;
+    }
+    v.storage.shift();
+  }
+  return true;
 }
 
 // --- Vehicle chest form (session 5): form-based item transfer
@@ -3168,9 +3427,9 @@ async function openChestForm(player, v) {
     const slots = [];
     for (let i = 0; i < inv.size; i++) {
       const it = inv.getItem(i);
-      if (it) slots.push({ slot: i, typeId: it.typeId, count: it.amount });
+      if (it && storable(it)) slots.push({ slot: i, typeId: it.typeId, count: it.amount });
     }
-    if (slots.length === 0) { player.sendMessage("§e[UT] 預けられるアイテムがありません"); return; }
+    if (slots.length === 0) { player.sendMessage("§e[UT] 預けられるアイテムがありません（道具や、名前・効果のついた物は預けられません）"); return; }
     const df = new ActionFormData().title("預けるアイテム").body("スタックごと預けます");
     for (const s of slots) df.button(`${s.typeId.replace("minecraft:", "")} x${s.count}`);
     const dr = await df.show(player);
@@ -3194,8 +3453,7 @@ async function openChestForm(player, v) {
     const idx = wr.selection;
     const stack = v.storage[idx];
     if (!stack) return;
-    const leftoverItem = inv.addItem(new ItemStack(stack.typeId, stack.count));
-    const added = stack.count - (leftoverItem ? leftoverItem.amount : 0);
+    const added = giveItems(inv, stack.typeId, stack.count);
     if (added <= 0) { player.sendMessage("§c[UT] インベントリがいっぱいです"); return; }
     storageTake(v.storage, idx, added);
     saveVehicle(v);
@@ -3205,26 +3463,660 @@ async function openChestForm(player, v) {
 }
 
 // ---------------------------------------------------------------------------
+// Own railway lines (pack 2.1.0; the Java edition's track tool). A line is a
+// row of clicked points, some of them stations. Between two points the track
+// runs straight along one axis and then along the other, because blocks turn
+// by 90 degrees only; heights change by one block every three. It consists of
+// blocks: a bed, a rail in its middle and platforms. What the bed replaced is
+// remembered and comes back when the line is taken away; nothing else of the
+// world is touched. Trains are ordinary vehicles whose first car has a `run`.
+// ---------------------------------------------------------------------------
+const DP_LINES = "ut:own_lines:";
+const TRACK_TOOL = "minecraft:blaze_rod";
+const BED = "minecraft:andesite";
+const LINES_MAX = 12, NODES_MAX = 80, LEG_MAX = 64, STRAIGHT = 7, DWELL_T = 120, RUN_MPS = 12;
+/** lines: {id, name, dimensionId, ring, draft (who lays it), nodes: [{x, y, z, station}], was: [per leg], platforms, gone} */
+let ownLines = [];
+/** line id -> {cells: [[x, y, z, yaw]], at: [index of every node]}, computed when needed */
+const tracks = new Map();
+
+function loadLines() {
+  try {
+    const parts = Number(world.getDynamicProperty(DP_LINES + "parts") ?? 0);
+    let json = "";
+    for (let i = 0; i < parts; i++) json += world.getDynamicProperty(DP_LINES + i) ?? "";
+    ownLines = json ? JSON.parse(json) : [];
+  } catch { ownLines = []; }
+  tracks.clear();
+  railAt.clear();
+  for (const line of ownLines) knowRails(line);
+}
+
+function saveLines() {
+  const json = JSON.stringify(ownLines), parts = Math.ceil(json.length / CHUNK);
+  for (let i = 0; i < parts; i++) world.setDynamicProperty(DP_LINES + i, json.slice(i * CHUNK, (i + 1) * CHUNK));
+  world.setDynamicProperty(DP_LINES + "parts", parts);
+}
+
+/**
+ * The cells from one point to the next, without the last one, or {error}. Pure.
+ * @param yaw  the direction the track arrives at `a` with, or undefined at its beginning
+ * @param need the direction it has to arrive at `b` with (where a ring closes), or undefined
+ */
+function trackLeg(a, b, yaw, need) {
+  const dx = b.x - a.x, dz = b.z - a.z, n = Math.abs(dx) + Math.abs(dz);
+  if (n < 4) return { error: "近すぎます。もう少し先にしてください" };
+  if (n > LEG_MAX) return { error: `遠すぎます（${n}ブロック）。${LEG_MAX}ブロックまでで区切ってください` };
+  const alongX = dx !== 0 ? { yaw: dx > 0 ? 1 : 3, n: Math.abs(dx) } : undefined, alongZ = dz !== 0 ? { yaw: dz > 0 ? 0 : 2, n: Math.abs(dz) } : undefined;
+  const ways = [[alongX, alongZ], [alongZ, alongX]].map((w) => w.filter(Boolean));
+  let why = "ここからは後ろへ戻れません。横か前へのばしてください";
+  const good = ways.filter((w) => {
+    const first = w[0], last = w[w.length - 1];
+    if (yaw !== undefined && first.yaw === (yaw + 2) % 4) return false;
+    if (a.station && (first.n < STRAIGHT || (yaw !== undefined && first.yaw !== yaw))) { why = `駅の先は、まっすぐ${STRAIGHT}ブロック以上のばしてください`; return false; }
+    if (b.station && last.n < STRAIGHT) { why = `駅の手前は、まっすぐ${STRAIGHT}ブロック以上にしてください`; return false; }
+    if (need !== undefined && last.yaw !== need) { why = "始まりの駅へは、駅の後ろ側からまっすぐ戻ってきてください"; return false; }
+    return true;
+  });
+  if (good.length === 0) return { error: why };
+  good.sort((p, q) => Number(q[0].yaw === yaw) - Number(p[0].yaw === yaw) || q[0].n - p[0].n);
+  const cells = [];
+  let x = a.x, z = a.z;
+  for (const part of good[0]) {
+    const [fx, fz] = rotate(0, 1, part.yaw);
+    for (let i = 0; i < part.n; i++, x += fx, z += fz) cells.push([x, a.y, z, part.yaw]);
+  }
+  const dy = b.y - a.y;
+  if (dy !== 0) {
+    const from = a.station ? STRAIGHT : 1, to = n - (b.station ? STRAIGHT : 1), corner = good[0].length > 1 ? good[0][0].n : -9;
+    let y = a.y, last = -9;
+    for (let i = 1; i < n; i++) {
+      // The first cell after a bend and the bend itself stay level: a rail cannot do both.
+      const want = a.y + Math.round(dy * Math.max(0, Math.min(1, (i - from) / Math.max(1, to - from))));
+      if (y !== want && i - last >= 3 && i >= from && i <= to && i !== corner && i !== corner + 1) { y += Math.sign(dy); last = i; }
+      cells[i][1] = y;
+    }
+    if (y !== b.y) return { error: "坂が急すぎます。高さ1ブロックにつき3ブロック以上の長さがいります" };
+  }
+  return { cells, yaw: good[0][good[0].length - 1].yaw };
+}
+
+/** The whole track of a line. Cells of a ring go round; an open line ends with its last point. */
+function trackOf(line) {
+  const known = tracks.get(line.id);
+  if (known) return known;
+  const cells = [], at = [];
+  let yaw;
+  for (let i = 0; i < line.nodes.length; i++) {
+    at.push(cells.length);
+    const b = i + 1 < line.nodes.length ? line.nodes[i + 1] : line.ring ? line.nodes[0] : undefined;
+    if (!b) { cells.push([line.nodes[i].x, line.nodes[i].y, line.nodes[i].z, yaw ?? 0]); break; }
+    const leg = trackLeg(line.nodes[i], b, yaw, i + 1 === line.nodes.length ? cells[0][3] : undefined);
+    if (leg.error) break;
+    cells.push(...leg.cells);
+    yaw = leg.yaw;
+  }
+  const track = { cells, at };
+  tracks.set(line.id, track);
+  return track;
+}
+
+/** A place on the track by its number: round and round on a ring; past an open end it goes straight on. */
+function trackCell(line, cells, i) {
+  const n = cells.length;
+  if (line.ring) return cells[((i % n) + n) % n];
+  if (i >= 0 && i < n) return cells[i];
+  const end = i < 0 ? cells[0] : cells[n - 1], over = i < 0 ? i : i - n + 1, [fx, fz] = rotate(0, 1, end[3]);
+  return [end[0] + fx * over, end[1], end[2] + fz * over, end[3]];
+}
+
+/** The rail_direction of a rail between its two neighbours. Pure. */
+function railDirection(before, cell, after) {
+  const way = (o) => (o[2] > cell[2] ? 0 : o[0] > cell[0] ? 1 : o[2] < cell[2] ? 2 : 3);
+  for (const o of [after, before]) if (o[1] > cell[1]) return [5, 2, 4, 3][way(o)];
+  const ways = [way(before), way(after)].sort();
+  return { "0,2": 0, "1,3": 1, "0,1": 6, "0,3": 7, "2,3": 8, "1,2": 9 }[ways.join(",")] ?? 0;
+}
+
+function railOf(line, cells, i) {
+  return railDirection(trackCell(line, cells, i - 1), cells[i], trackCell(line, cells, i + 1));
+}
+
+function knowRails(line) {
+  if (line.gone) return;
+  const { cells } = trackOf(line);
+  cells.forEach((c, i) => railAt.set(`${line.dimensionId}|${c[0]},${c[1]},${c[2]}`, railOf(line, cells, i)));
+}
+
+/** The cells of the bed below some cells of track: three wide, and a full square where it bends. Pure. */
+function bedCells(line, cells, from, to) {
+  const out = new Map();
+  for (let i = from; i < to; i++) {
+    const [x, y, z, yaw] = cells[i], bend = trackCell(line, cells, i - 1)[3] !== yaw;
+    for (let a = -1; a <= 1; a++) for (let b = bend ? -1 : 0; b <= (bend ? 1 : 0); b++) {
+      const [rx, rz] = rotate(a, b, yaw);
+      out.set(`${x + rx},${y - 1},${z + rz}`, [x + rx, y - 1, z + rz]);
+    }
+  }
+  return [...out.values()];
+}
+
+/** A list of block names, short: a palette and runs of numbers. */
+function packNames(names) {
+  const palette = [...new Set(names)], runs = [];
+  for (const n of names) {
+    const k = palette.indexOf(n), last = runs[runs.length - 1];
+    if (last && last[0] === k) last[1]++;
+    else runs.push([k, 1]);
+  }
+  return { p: palette, r: runs.map((r) => r.join("*")).join(",") };
+}
+
+function unpackNames(packed) {
+  return packed.r ? packed.r.split(",").flatMap((run) => { const [k, n] = run.split("*").map(Number); return Array(n).fill(packed.p[k]); }) : [];
+}
+
+/** From where to where the leg that starts at a node goes. */
+function legRange(line, i) {
+  const { cells, at } = trackOf(line);
+  return [at[i], i + 1 < at.length ? at[i + 1] : cells.length];
+}
+
+/** Lays the leg that starts at node i. Blocks that hold things stay where they are. */
+function layLeg(line, i) {
+  const dim = world.getDimension(line.dimensionId), { cells } = trackOf(line), [from, to] = legRange(line, i);
+  const was = bedCells(line, cells, from, to).map(([x, y, z]) => {
+    const block = blockIn(dim, x, y, z);
+    if (!block) return "";
+    const id = block.typeId;
+    let holds = false;
+    try { holds = !!block.getComponent("minecraft:inventory"); } catch { /* holds nothing */ }
+    if (id === BED || holds) return "";
+    try { block.setType(BED); } catch { return ""; }
+    return id;
+  });
+  line.was[i] = packNames(was);
+  layRails(line, from - 1, to);
+}
+
+function layRails(line, from, to) {
+  const dim = world.getDimension(line.dimensionId), { cells } = trackOf(line);
+  for (let i = Math.max(0, from); i < Math.min(cells.length, to); i++) {
+    const [x, y, z] = cells[i], rail = railOf(line, cells, i);
+    railAt.set(`${line.dimensionId}|${x},${y},${z}`, rail);
+    const block = blockIn(dim, x, y, z);
+    if (!block || !(SOFT.has(block.typeId) || block.typeId === "minecraft:rail")) continue;
+    try { block.setPermutation(BlockPermutation.resolve("minecraft:rail", { rail_direction: rail })); } catch { /* not loaded */ }
+  }
+}
+
+/** Takes the leg that starts at node i up again. False while a part of it is not loaded. */
+function liftLeg(line, i) {
+  const dim = world.getDimension(line.dimensionId), { cells } = trackOf(line), [from, to] = legRange(line, i);
+  const bed = bedCells(line, cells, from, to);
+  if (bed.some(([x, y, z]) => !blockIn(dim, x, y, z))) return false;
+  // The last leg of an open line takes the rail at its end along.
+  for (let k = from; k < (!line.ring && i === line.nodes.length - 2 ? cells.length : to); k++) {
+    const [x, y, z] = cells[k], block = blockIn(dim, x, y, z);
+    railAt.delete(`${line.dimensionId}|${x},${y},${z}`);
+    if (block?.typeId === "minecraft:rail") block.setType("minecraft:air");
+  }
+  const was = unpackNames(line.was[i] ?? { p: [], r: "" });
+  bed.forEach(([x, y, z], k) => {
+    const block = blockIn(dim, x, y, z);
+    if (was[k] && block.typeId === BED) try { block.setType(was[k]); } catch { block.setType("minecraft:air"); }
+  });
+  return true;
+}
+
+// --- Platforms: beside every station, at the height of the train's floor. Only in free cells.
+function platformBlocks(node, yaw) {
+  const out = [];
+  const put = (along, aside, dy, id) => {
+    const [rx, rz] = rotate(aside, along, yaw);
+    out.push([node.x + rx, node.y + dy, node.z + rz, id]);
+  };
+  for (let a = -6; a <= 6; a++) for (let s = 2; s <= 4; s++) {
+    put(a, s, 0, s === 2 ? "minecraft:yellow_concrete" : "minecraft:stone_bricks");
+    put(a, s, -1, "minecraft:stone_bricks");
+  }
+  for (const a of [-6, 6]) for (let dy = 1; dy <= 3; dy++) put(a, 4, dy, "minecraft:stone_bricks");
+  for (let a = -6; a <= 6; a++) for (let s = 3; s <= 4; s++) put(a, s, 4, "minecraft:stone_brick_slab");
+  for (const a of [-3, 3]) put(a, 4, 1, "minecraft:oak_planks");
+  put(0, 4, 3, "minecraft:sea_lantern");
+  return out;
+}
+
+function buildPlatform(line, k) {
+  const { cells, at } = trackOf(line), node = line.nodes[k], dim = world.getDimension(line.dimensionId);
+  const plan = platformBlocks(node, cells[at[k]][3]);
+  if (plan.some(([x, y, z]) => !blockIn(dim, x, y, z))) return false;
+  const left = [];
+  plan.forEach(([x, y, z, id], i) => {
+    const block = blockIn(dim, x, y, z);
+    if (SOFT.has(block.typeId)) block.setType(id);
+    else left.push(i);
+  });
+  // The name stands on a sign that looks at the track.
+  const [sx, sz] = rotate(4, 5, cells[at[k]][3]), sign = blockIn(dim, node.x + sx, node.y + 1, node.z + sz);
+  if (sign && SOFT.has(sign.typeId)) {
+    try {
+      sign.setPermutation(BlockPermutation.resolve("minecraft:standing_sign", { ground_sign_direction: [4, 0, 12, 8][cells[at[k]][3]] }));
+      sign.getComponent("minecraft:sign")?.setText(`${node.station}\n${line.name}`);
+    } catch { /* without a sign, then */ }
+  }
+  line.platforms[k] = left;
+  return true;
+}
+
+function clearPlatform(line, k) {
+  const left = line.platforms[k];
+  if (!left) return true;
+  const { cells, at } = trackOf(line), node = line.nodes[k], dim = world.getDimension(line.dimensionId);
+  const plan = platformBlocks(node, cells[at[k]][3]);
+  if (plan.some(([x, y, z]) => !blockIn(dim, x, y, z))) return false;
+  const [sx, sz] = rotate(4, 5, cells[at[k]][3]), sign = blockIn(dim, node.x + sx, node.y + 1, node.z + sz);
+  if (sign?.typeId === "minecraft:standing_sign") sign.setType("minecraft:air");
+  for (let i = plan.length - 1; i >= 0; i--) {
+    const [x, y, z, id] = plan[i], block = blockIn(dim, x, y, z);
+    if (!left.includes(i) && block.typeId === id) block.setType("minecraft:air");
+  }
+  delete line.platforms[k];
+  return true;
+}
+
+/** Once a second: platforms are built, and lines that were given up go away, where the world is loaded. */
+function tickLines() {
+  let changed = false;
+  for (const line of [...ownLines]) {
+    if (line.gone) {
+      for (const k of Object.keys(line.platforms)) if (clearPlatform(line, Number(k))) changed = true;
+      for (let i = 0; i < line.was.length; i++) if (line.was[i] && liftLeg(line, i)) { line.was[i] = null; changed = true; }
+      if (line.was.every((w) => !w) && Object.keys(line.platforms).length === 0) {
+        ownLines = ownLines.filter((l) => l !== line);
+        tracks.delete(line.id);
+        changed = true;
+      }
+    } else if (!line.draft) {
+      line.nodes.forEach((node, k) => { if (node.station && !line.platforms[k] && buildPlatform(line, k)) changed = true; });
+    }
+  }
+  if (changed) saveLines();
+}
+
+// --- Laying
+function draftOf(player) {
+  return ownLines.find((l) => l.draft === player.id && !l.gone);
+}
+
+function nextStationName(line) {
+  for (let i = 1; ; i++) if (!line.nodes.some((n) => n.station === `${i}番駅`)) return `${i}番駅`;
+}
+
+/** Adds a point to the line a player is laying, or begins one. Returns what to tell them. */
+function addTrackPoint(player, at, station) {
+  let line = draftOf(player);
+  const here = { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) };
+  if (!line) {
+    if (ownLines.filter((l) => !l.gone).length >= LINES_MAX) return `§c線路は${LINES_MAX}本までです`;
+    let number = 1;
+    while (ownLines.some((l) => l.id === `L${number}`)) number++;
+    line = { id: `L${number}`, name: `路線${number}`, dimensionId: player.dimension.id, ring: false, draft: player.id,
+      nodes: [{ ...here, station: "1番駅" }], was: [], platforms: {} };
+    ownLines.push(line);
+    tracks.delete(line.id);
+    saveLines();
+    return "§a1番駅の場所を決めました。次の場所で使ってください。しゃがんで使うと駅になります";
+  }
+  if (line.dimensionId !== player.dimension.id) return "§c作りかけの線路は別の世界にあります";
+  const first = line.nodes[0];
+  if (line.nodes.length >= 3 && Math.abs(first.x - here.x) + Math.abs(first.z - here.z) <= 3) return finishTrack(player, true);
+  if (line.nodes.length >= NODES_MAX) return `§c1本の線路に置ける点は${NODES_MAX}個までです`;
+  const node = { ...here, station: station ? nextStationName(line) : undefined };
+  const error = extendTrack(line, node);
+  if (error) return "§c" + error;
+  const length = trackOf(line).cells.length;
+  return `§a${node.station ? node.station + "を置きました" : `${line.nodes.length}点め`}。全長 ${length} m。空に向けて使うと、完成やひとつ戻すが選べます`;
+}
+
+/** Lays the track to a new last point. Returns what stands against it, or undefined. */
+function extendTrack(line, node) {
+  const { cells } = trackOf(line), last = line.nodes[line.nodes.length - 1];
+  const leg = trackLeg(last, node, line.nodes.length > 1 ? cells[cells.length - 1][3] : undefined);
+  if (leg.error) return leg.error;
+  line.nodes.push(node);
+  tracks.delete(line.id);
+  layLeg(line, line.nodes.length - 2);
+  layRails(line, trackOf(line).cells.length - 1, trackOf(line).cells.length);
+  saveLines();
+  return undefined;
+}
+
+function undoTrackPoint(line) {
+  const last = line.nodes.length - 1;
+  if (last === 0) { ownLines = ownLines.filter((l) => l !== line); tracks.delete(line.id); saveLines(); return "§e線路づくりをやめました"; }
+  if (!liftLeg(line, last - 1)) return "§cその区間の近くで使ってください";
+  line.was.pop();
+  line.nodes.pop();
+  tracks.delete(line.id);
+  if (line.nodes.length > 1) layRails(line, trackOf(line).cells.length - 1, trackOf(line).cells.length);
+  saveLines();
+  return `§aひとつ戻しました（残り${line.nodes.length}点）`;
+}
+
+function finishTrack(player, ring = false) {
+  const line = draftOf(player);
+  if (!line) return "§c作りかけの線路はありません";
+  if (line.nodes.length < (ring ? 3 : 2)) return ring ? "§c輪にするには、点が3つ以上いります" : "§cまだ駅がひとつです。次の場所を決めてから完成させてください";
+  const last = line.nodes[line.nodes.length - 1];
+  if (ring) {
+    if (line.nodes.filter((n) => n.station).length < 2) return "§c輪にするには、駅が2つ以上いります";
+    const { cells } = trackOf(line), leg = trackLeg(last, line.nodes[0], cells[cells.length - 1][3], cells[0][3]);
+    if (leg.error) return "§c輪にできません。" + leg.error;
+    line.ring = true;
+    tracks.delete(line.id);
+    layLeg(line, line.nodes.length - 1);
+    layRails(line, 0, 1);
+  } else if (!last.station) {
+    // A line ends at a station, so that trains can turn back there.
+    const before = line.nodes[line.nodes.length - 2], error = undoTrackPoint(line).startsWith("§c") ? "線路の終わりの近くで使ってください"
+      : extendTrack(line, { ...last, station: nextStationName(line) });
+    if (error) {
+      if (line.nodes[line.nodes.length - 1] === before) extendTrack(line, last);
+      return "§c完成できません。" + error;
+    }
+  }
+  delete line.draft;
+  saveLines();
+  tickLines();
+  return `§a「${line.name}」が${ring ? "輪になりました" : "できました"}：駅 ${line.nodes.filter((n) => n.station).length}、全長 ${trackOf(line).cells.length} m。空に向けて道具を使うと、電車を走らせられます`;
+}
+
+/** Takes a line away with its trains. What is far off goes when somebody comes near it. */
+function removeTrack(line) {
+  for (const head of trainsOn(line)) for (const car of trainOf(head).reverse()) removeVehicle(car);
+  line.gone = true;
+  delete line.draft;
+  saveLines();
+  tickLines();
+}
+
+/** Digs the way free: three wide and four high, never what holds things. */
+function digTrack(line) {
+  const dim = world.getDimension(line.dimensionId), { cells } = trackOf(line);
+  let dug = 0;
+  for (const [x, y, z, yaw] of cells) for (let a = -1; a <= 1; a++) for (let dy = 0; dy <= 3; dy++) {
+    const [rx, rz] = rotate(a, 0, yaw), block = blockIn(dim, x + rx, y + dy, z + rz);
+    if (!block || SOFT.has(block.typeId) || block.typeId === "minecraft:rail" || block.typeId === "minecraft:bedrock") continue;
+    if ([...vehicles.values()].some((v) => v.dimensionId === line.dimensionId && cellsOf(v).some((c) => c[1] === x + rx && c[2] === y + dy && c[3] === z + rz))) continue;
+    let holds = false;
+    try { holds = !!block.getComponent("minecraft:inventory"); } catch { /* holds nothing */ }
+    if (!holds) { block.setType("minecraft:air"); dug++; }
+  }
+  layRails(line, 0, cells.length);
+  return dug;
+}
+
+// --- Trains
+const TRAINS = {
+  "通勤電車（3両）": ["ut:commuter_train_front", "ut:commuter_train_car", "ut:commuter_train_front"],
+  "新幹線（3両）": ["ut:shinkansen_front", "ut:shinkansen_car", "ut:shinkansen_front"],
+  "展望特急（3両）": ["ut:express_front", "ut:express_car", "ut:express_front"],
+  "路面電車": ["ut:tram"],
+};
+
+function trainsOn(line) {
+  return [...vehicles.values()].filter((v) => v.run?.line === line.id);
+}
+
+function halfOf(v) {
+  return Math.ceil(DEFS[v.definitionId].length / 2) + 1;
+}
+
+/** Puts every car of a train where the first car's place on the track says. */
+function seatTrain(line, head, cars) {
+  const { cells } = trackOf(line), run = head.run;
+  cars.forEach((car, i) => {
+    const [x, y, z, yaw] = trackCell(line, cells, run.at - run.offs[i]), def = DEFS[car.definitionId];
+    // The last car of a train looks back when it has a cab.
+    const back = i > 0 && i === cars.length - 1 && def.isTrainHead;
+    car.yawSteps = (yaw + (back ? 2 : 0)) % 4;
+    const [cx, cz] = rotate(Math.floor((def.width - 1) / 2), 0, car.yawSteps);
+    car.position = { x: x - cx, y, z: z - cz };
+    car.speed = run.v * run.dir * (back ? -1 : 1);
+    car.doorsOpen = run.dwell > 0;
+  });
+}
+
+/** Where the first car stands when the train is at a stop: the middle of the train at the platform, no car past the end. */
+function haltAt(line, run, k) {
+  const { cells, at } = trackOf(line), long = run.offs[run.offs.length - 1], want = at[k] + Math.round(long / 2);
+  if (line.ring) return want % cells.length;
+  return Math.max(long + run.half - 1, Math.min(cells.length - run.half, want));
+}
+
+function stationsOf(line) {
+  return line.nodes.map((n, k) => (n.station ? k : -1)).filter((k) => k >= 0);
+}
+
+/** Free track (m) between a train's front and the next train on the same ring. */
+function freeAhead(line, head) {
+  const n = trackOf(line).cells.length, front = head.run.at + head.run.half;
+  let free = Infinity;
+  for (const o of trainsOn(line)) {
+    if (o === head) continue;
+    const rear = o.run.at - o.run.offs[o.run.offs.length - 1] - o.run.half;
+    free = Math.min(free, (((rear - front) % n) + n) % n);
+  }
+  return free;
+}
+
+/** Puts a train on a line and lets it run. Returns what to tell. */
+function startTrain(line, kind) {
+  const ids = TRAINS[kind], dim = world.getDimension(line.dimensionId), { cells } = trackOf(line), stations = stationsOf(line);
+  const others = trainsOn(line);
+  if (!line.ring && others.length > 0) return "§c行き止まりのある線路に置ける電車は1本です。輪にすると何本でも走れます";
+  const offs = [0];
+  for (let i = 1; i < ids.length; i++) offs.push(offs[i - 1] + Math.ceil((DEFS[ids[i - 1]].length + DEFS[ids[i]].length) / 2) + 1);
+  const half = Math.ceil(DEFS[ids[0]].length / 2) + 1, long = offs[offs.length - 1] + 2 * half;
+  if (cells.length < long + (line.ring ? 12 : 0)) return `§c線路が短すぎます。この電車には ${long + (line.ring ? 12 : 0)} m 以上いります`;
+  for (const stop of stations) {
+    const run = { line: line.id, at: 0, dir: 1, offs, half, stop, dwell: DWELL_T, v: 0, acc: 0 };
+    run.at = haltAt(line, run, stop);
+    const n = cells.length, taken = others.some((o) => {
+      const rear = run.at - offs[offs.length - 1] - half, oRear = o.run.at - o.run.offs[o.run.offs.length - 1] - o.run.half;
+      const mod = (a) => ((a % n) + n) % n;
+      return mod(oRear - rear) < long + 3 || mod(rear - oRear) < o.run.offs[o.run.offs.length - 1] + 2 * o.run.half + 3;
+    });
+    const [x, y, z] = trackCell(line, cells, run.at);
+    if (taken || !blockIn(dim, x, y, z)) continue;
+    const cid = "consist-" + nextUuid();
+    const cars = ids.map((id, i) => ({ ...newVehicle(id, { x, y, z }, dim), consistId: ids.length > 1 ? cid : undefined, consistIndex: i }));
+    cars[0].run = run;
+    for (const car of cars) { car.hidden = cellsOf(car).map((c) => c[5]); vehicles.set(car.uuid, car); }
+    redraw(dim, cars, () => seatTrain(line, cars[0], cars));
+    for (const car of cars) saveVehicle(car);
+    return `§a「${line.name}」の${line.nodes[stop].station}に${kind}を置きました。まもなく発車します`;
+  }
+  return "§c空いている駅が近くにありません。駅の近くで、もう一度どうぞ";
+}
+
+function tellRiders(cars, text) {
+  for (const car of cars) for (const id of Object.keys(car.riders)) {
+    try { world.getAllPlayers().find((p) => p.id === id)?.onScreenDisplay.setActionBar(text); } catch { /* gone */ }
+  }
+}
+
+/** One tick of a train on a line. Returns how many blocks it moved. */
+function tickRun(head) {
+  const run = head.run, line = ownLines.find((l) => l.id === run.line && !l.gone);
+  if (!line) { delete head.run; head.speed = 0; return 0; }
+  const n = trackOf(line).cells.length, stations = stationsOf(line);
+  if (run.dwell > 0) {
+    if (--run.dwell > 0) return 0;
+    const cars = trainOf(head), i = stations.indexOf(run.stop);
+    if (line.ring) {
+      if (freeAhead(line, head) < 8) { run.dwell = 20; return 0; }
+      run.stop = stations[(i + 1) % stations.length];
+    } else {
+      if (i + run.dir < 0 || i + run.dir >= stations.length) run.dir = -run.dir;
+      run.stop = stations[i + run.dir];
+    }
+    for (const car of cars) { car.doorsOpen = false; saveVehicle(car); }
+    tellRiders(cars, `次は ${line.nodes[run.stop].station}`);
+    return 0;
+  }
+  const goal = haltAt(line, run, run.stop);
+  const toGo = line.ring ? (((goal - run.at) % n) + n) % n : (goal - run.at) * run.dir;
+  if (toGo <= 0) {
+    const cars = trainOf(head);
+    run.v = 0;
+    run.acc = 0;
+    run.dwell = DWELL_T;
+    for (const car of cars) { car.speed = 0; car.doorsOpen = true; saveVehicle(car); }
+    tellRiders(cars, `${line.nodes[run.stop].station}です`);
+    return 0;
+  }
+  const left = Math.min(toGo, line.ring ? freeAhead(line, head) - 4 : Infinity);
+  const want = left <= 0 ? 0 : Math.min(RUN_MPS, DEFS[head.definitionId].maxSpeed, 0.8 + Math.sqrt(1.6 * left));
+  run.v = run.v < want ? Math.min(want, run.v + 0.06) : Math.max(want, run.v - 0.12);
+  run.acc += run.v * 0.05;
+  if (run.acc < 1 || left <= 0) return 0;
+  const cars = trainOf(head);
+  if (!cars.every((car) => loadedAround(car))) { run.v = 0; run.acc = 0; return 0; }
+  run.acc -= 1;
+  redraw(world.getDimension(head.dimensionId), cars, () => {
+    run.at += run.dir;
+    if (line.ring) run.at %= n;
+    seatTrain(line, head, cars);
+  });
+  for (const car of cars) { saveVehicle(car); followRiders(car); }
+  return 1;
+}
+
+// --- Forms and the tool
+function useTrackTool(player) {
+  const hit = player.getBlockFromViewDirection({ maxDistance: 48 });
+  if (!hit) return openLinesForm(player);
+  const at = hit.block.location, y = SOFT.has(hit.block.typeId) || hit.block.typeId === "minecraft:rail" ? at.y : at.y + 1;
+  player.sendMessage("[UT] " + addTrackPoint(player, { x: at.x, y, z: at.z }, player.isSneaking));
+}
+
+async function openLinesForm(player) {
+  const draft = draftOf(player), actions = [];
+  const form = new ActionFormData().title("線路づくり");
+  const add = (label, run) => { form.button(label); actions.push(run); };
+  const say = (text) => player.sendMessage("[UT] " + text);
+  if (draft) {
+    form.body(`作りかけの「${draft.name}」：${draft.nodes.length}点、全長 ${trackOf(draft).cells.length} m\n始まりの駅の後ろ側から戻ると、輪にできます。`);
+    add("いる場所まで線路をのばす", () => say(addTrackPoint(player, player.location, false)));
+    add("いる場所に駅を作る", () => say(addTrackPoint(player, player.location, true)));
+    add("ひとつ戻す", () => say(undoTrackPoint(draft)));
+    add("ここで完成（最後の点が駅になります）", () => say(finishTrack(player)));
+    add("輪にして完成", () => say(finishTrack(player, true)));
+    add("やめて元に戻す", () => { removeTrack(draft); say("§e作りかけの線路を消しました"); });
+  } else {
+    form.body("線路は、いる場所か、道具（ブレイズロッド）で見た場所をつないで作ります。曲がり角は直角です。電車はエンティティではなくブロックで走ります。");
+    add("新しい線路を始める（いる場所が最初の駅）", () => say(addTrackPoint(player, player.location, true)));
+    add("道具（ブレイズロッド）をもらう", () => {
+      player.getComponent("minecraft:inventory")?.container?.addItem(new ItemStack(TRACK_TOOL, 1));
+      say("§a地面に向けて使うと線路がのび、しゃがんで使うと駅になります");
+    });
+  }
+  for (const line of ownLines.filter((l) => !l.gone && !l.draft)) {
+    add(`${line.name}（駅 ${stationsOf(line).length}・電車 ${trainsOn(line).length}本${line.ring ? "・環状" : ""}）`, () => openLineForm(player, line));
+  }
+  const res = await form.show(player);
+  if (!res.canceled) return actions[res.selection]?.();
+}
+
+async function openLineForm(player, line) {
+  const form = new ActionFormData().title(line.name), actions = [];
+  const add = (label, run) => { form.button(label); actions.push(run); };
+  const say = (text) => player.sendMessage("[UT] " + text);
+  form.body(`${stationsOf(line).map((k) => line.nodes[k].station).join("・")}\n全長 ${trackOf(line).cells.length} m / 電車 ${trainsOn(line).length}本`);
+  for (const kind of Object.keys(TRAINS)) add(`${kind}を走らせる`, () => say(startTrain(line, kind)));
+  add("電車を片づける", () => {
+    for (const head of trainsOn(line)) for (const car of trainOf(head).reverse()) removeVehicle(car);
+    say("§a電車を片づけました");
+  });
+  add("名前を変える", async () => {
+    const stations = stationsOf(line), ask = new ModalFormData().title("名前").textField("路線の名前", line.name);
+    for (const k of stations) ask.textField(line.nodes[k].station, "そのままなら空に");
+    const res = await ask.show(player);
+    if (res.canceled) return;
+    const [name, ...names] = res.formValues.map((v) => signText(String(v ?? "")));
+    if (name) line.name = name;
+    names.forEach((n, i) => { if (n && !line.nodes.some((o) => o.station === n)) line.nodes[stations[i]].station = n; });
+    for (const k of stations) clearPlatform(line, k);
+    saveLines();
+    say("§a名前を変えました");
+  });
+  add("線路の上のじゃまなブロックを掘る", () => say(`§a${digTrack(line)}個のブロックを掘りました`));
+  add("この線路を片づける", () => { removeTrack(line); say("§a線路を片づけました。遠い所は、近くへ行くと元に戻ります"); });
+  const res = await form.show(player);
+  if (!res.canceled) return actions[res.selection]?.();
+}
+
+/** What one can do with a train that runs by itself: ride it, paint it, or take it away. */
+async function openRunningTrainForm(player, v) {
+  const cars = trainOf(v), head = cars[0], line = ownLines.find((l) => l.id === head.run.line), seat = v.riders[player.id];
+  const form = new ActionFormData().title(DEFS[v.definitionId].displayName)
+    .body(`${line?.name ?? ""}：${head.run.dwell > 0 ? "停車中" : `次は ${line?.nodes[head.run.stop]?.station ?? ""}`}\n速度: ${head.run.v.toFixed(1)} m/s${head.sign ? `\n行先: ${head.sign}` : ""}`)
+    .button(seat !== undefined ? "降りる" : "乗る").button(`塗装を変える（今: ${head.paint ?? "元"}）`).button("行先表示を書く").button("電車を片づける");
+  const res = await form.show(player);
+  if (res.canceled || !vehicles.has(v.uuid)) return;
+  if (res.selection === 0) {
+    if (seat !== undefined) {
+      delete v.riders[player.id];
+      saveVehicle(v);
+      return;
+    }
+    const car = [v, ...cars].find((c) => firstFreeSeat(c) >= 0);
+    if (!car) { player.sendMessage("§c[UT] 空席がありません"); return; }
+    // The driver's seat is the last one to be given: this train drives itself.
+    const taken = new Set(Object.values(car.riders)), seats = DEFS[car.definitionId].seats.map((_, i) => i).filter((i) => !taken.has(i));
+    car.riders[player.id] = seats[seats.length > 1 && seats[0] === 0 ? 1 : 0];
+    followRiders(car);
+    saveVehicle(car);
+  }
+  if (res.selection === 1) {
+    const names = [undefined, ...Object.keys(PAINTS)], paint = names[(names.indexOf(head.paint) + 1) % names.length];
+    redraw(world.getDimension(v.dimensionId), cars, () => { for (const car of cars) car.paint = paint; });
+    for (const car of cars) saveVehicle(car);
+  }
+  if (res.selection === 2) return openSignForm(player, head);
+  if (res.selection === 3) for (const car of cars.reverse()) removeVehicle(car);
+}
+
+// ---------------------------------------------------------------------------
 // Restore persisted vehicles on script load.
 // ---------------------------------------------------------------------------
 system.run(() => {
   loadRoadside();
+  loadLines();
+  const rides = loadRides();
   for (const uuid of loadIndex()) {
     const v = loadVehicle(uuid);
     if (v) {
       // Saves from pack <= 0.3.0 have no EV / key / autopilot fields.
       if (v.energy === undefined) v.energy = 1;
       if (v.locked === undefined) v.locked = false;
-      v.autoDrive = undefined; // autopilot never resumes across loads
+      // The world was closed with people aboard: they come back one by one.
+      for (const playerId of Object.keys(v.riders)) rememberRide(rides, v, playerId);
+      v.autoDrive = undefined;
       // Saves from pack <= 0.4.0 have no session-5 fields. Taxi and
       // summon drives are transient: a taxi restored mid-ride simply
       // becomes idle again (documented approximation).
       if (v.stuckSteps === undefined) v.stuckSteps = 0;
       if (!Array.isArray(v.storage)) v.storage = [];
+      // Whatever drove without a driver stands still now.
+      if ((v.taxi || v.summon) && !v.run) { v.throttle = 0; v.brake = 1; }
       v.taxi = undefined;
       v.summon = undefined;
       vehicles.set(v.uuid, v);
     }
   }
+  world.setDynamicProperty(DP_RIDES, JSON.stringify(rides));
   world.sendMessage(`§b[UT]§r restored ${vehicles.size} vehicle(s) from dynamic properties.`);
 });

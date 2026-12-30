@@ -43,10 +43,13 @@ jobs:
         run: |
           V=${{ steps.version.outputs.version }}
           node bedrock/tests/logic-test.mjs
+          node bedrock/tests/api/check.mjs
           (cd java && gradle --no-daemon --console=plain build)
           mkdir dist
           cp "java/build/libs/ultimate-transportation-$V.jar" dist/
-          (cd bedrock && zip -qr "../dist/ultimate-transportation-bedrock-$V.mcaddon" behavior_packs/ut_bp resource_packs/ut_rp)
+          # The two packs side by side at the top of the archive, where the game looks for them.
+          mkdir packs && cp -r bedrock/behavior_packs/ut_bp bedrock/resource_packs/ut_rp packs/
+          (cd packs && zip -qr "../dist/ultimate-transportation-bedrock-$V.mcaddon" ut_bp ut_rp)
           (cd dist && sha256sum * > SHA256SUMS.txt)
           # The section of this version in the change log.
           awk -v v="$V" '/^## /{p = index($0, v) > 0} p' CHANGELOG.md > notes.md
