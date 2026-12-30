@@ -1,4 +1,5 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 // =====================================================================
 // FSR 1 EASU (Edge-Adaptive Spatial Upsampling) — GLSL port of AMD's
 // FidelityFX Super Resolution 1, ffx_fsr1.h (FsrEasuF, 32-bit float
@@ -39,28 +40,23 @@
 //    (zero gradient). Results differ from the reference by less than
 //    the approximation error of the reference itself.
 // =====================================================================
-uniform sampler2D uInput;
-// FsrEasuCon output (con0): xy = inputViewport/output size,
-// zw = 0.5*inputViewport/output - 0.5. (con1..con3 only position the
-// gather footprints in the reference; texelFetch does not need them.)
-uniform vec4 uCon0;
-uniform ivec2 uInputSize;
+uniform sampler2D InSampler;
 
-in vec2 vUv;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
 
+layout(location = 0) out vec4 fragColor;
 float utRcp(float x) { return 1.0 / max(x, 1e-8); }
 
 // Tap fetch with clamp-to-edge (the reference relies on the sampler's
 // clamp mode for its gather footprint; texelFetch does not clamp).
 vec3 utTap(ivec2 p) {
-    ivec2 c = clamp(p, ivec2(0), uInputSize - ivec2(1));
-    return texelFetch(uInput, c, 0).rgb;
+    ivec2 c = clamp(p, ivec2(0), textureSize(InSampler, 0) - ivec2(1));
+    return texelFetch(InSampler, c, 0).rgb;
 }
 
 float utAlpha(ivec2 p) {
-    ivec2 c = clamp(p, ivec2(0), uInputSize - ivec2(1));
-    return texelFetch(uInput, c, 0).a;
+    ivec2 c = clamp(p, ivec2(0), textureSize(InSampler, 0) - ivec2(1));
+    return texelFetch(InSampler, c, 0).a;
 }
 
 // Simplest multi-channel approximate luma (luma times 2), as in the
@@ -117,9 +113,8 @@ void easuSet(inout vec2 dir, inout float len, vec2 pp,
 }
 
 void main() {
-    ivec2 ip = ivec2(gl_FragCoord.xy);
-    // Get position of 'f' (FsrEasuF).
-    vec2 pp = vec2(ip) * uCon0.xy + uCon0.zw;
+    // Get position of 'f' (FsrEasuF): the same point of the picture, counted in pixels of the smaller one.
+    vec2 pp = texCoord * vec2(textureSize(InSampler, 0)) - 0.5;
     vec2 fp = floor(pp);
     pp -= fp;
     ivec2 f = ivec2(fp);

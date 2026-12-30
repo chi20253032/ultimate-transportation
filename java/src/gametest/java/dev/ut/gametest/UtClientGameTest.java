@@ -308,6 +308,28 @@ public final class UtClientGameTest implements FabricClientGameTest {
         double rich = context.computeOnClient(client -> dev.ut.client.render.VehicleRenderer.takeCost());
         context.takeScreenshot("many_vehicles_enhanced");
         context.runOnClient(client -> dev.ut.client.render.GfxSettings.setEnhanced(false));
+        // FSR: the same view from a smaller picture. Then every second frame made from the one before while the camera turns.
+        context.runOnClient(client -> {
+            System.out.println("UTTEST drawn with " + com.mojang.blaze3d.systems.RenderSystem.getDevice().getDeviceInfo().backendName());
+            dev.ut.client.render.GfxSettings.setFsrPreset(3);
+        });
+        context.waitTicks(10);
+        context.takeScreenshot("fsr");
+        String fsr = context.computeOnClient(client -> dev.ut.client.render.fsr.FsrRuntime.describe());
+        context.runOnClient(client -> {
+            dev.ut.client.render.GfxSettings.setFsrPreset(0);
+            dev.ut.client.render.GfxSettings.setFgMode(1);
+        });
+        for (int i = 0; i < 20; i++) {
+            context.runOnClient(client -> client.player.setYRot(client.player.getYRot() + 2));
+            context.waitTicks(1);
+        }
+        context.takeScreenshot("frames");
+        String frames = context.computeOnClient(client -> dev.ut.client.render.fsr.FgRuntime.describe());
+        context.runOnClient(client -> dev.ut.client.render.GfxSettings.setFgMode(0));
+        System.out.println("UTTEST FSR " + fsr + ", frames " + frames);
+        check(fsr.contains("→"), "FSR runs: " + fsr);
+        check(frames.contains("動作中") && !frames.contains("生成 0 "), "frames are made: " + frames);
         System.out.printf("UTTEST 200 vehicles: a server tick %.2f ms instead of %.2f; drawing %.2f ms a frame, enhanced %.2f ms%n", with, before, plain, rich);
         check(with < 25, "the server keeps up with 200 vehicles");
     }

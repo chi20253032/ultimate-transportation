@@ -1,4 +1,5 @@
-#version 330 core
+#version 330
+#extension GL_ARB_separate_shader_objects : require
 // =====================================================================
 // FSR 1 RCAS (Robust Contrast-Adaptive Sharpening) — GLSL port of
 // AMD's FidelityFX Super Resolution 1, ffx_fsr1.h (FsrRcasF, 32-bit
@@ -34,21 +35,18 @@
 //    lobe 0 (no sharpening) instead of an undefined value.
 //  - Alpha uses the FSR_RCAS_PASSTHROUGH_ALPHA behaviour (center tap).
 // =====================================================================
-uniform sampler2D uInput;
-// FsrRcasCon output: exp2(-sharpnessStops).
-uniform float uSharpnessCon;
-uniform ivec2 uInputSize;
+uniform sampler2D InSampler;
 
-in vec2 vUv;
-out vec4 fragColor;
+layout(location = 0) in vec2 texCoord;
 
+layout(location = 0) out vec4 fragColor;
 // This is set at the limit of providing unnatural results for
 // sharpening (FSR_RCAS_LIMIT in the reference).
 const float RCAS_LIMIT = 0.25 - (1.0 / 16.0);
 
 vec4 utLoad(ivec2 p) {
-    ivec2 c = clamp(p, ivec2(0), uInputSize - ivec2(1));
-    return texelFetch(uInput, c, 0);
+    ivec2 c = clamp(p, ivec2(0), textureSize(InSampler, 0) - ivec2(1));
+    return texelFetch(InSampler, c, 0);
 }
 
 // Luma times 2, as in the reference.
@@ -88,7 +86,7 @@ void main() {
     vec3 hitMax = (vec3(1.0) - max(mx4, e)) * utRcpGuard(4.0 * mn4 - 4.0);
     vec3 lobe3 = max(-hitMin, hitMax);
     float lobe = max(-RCAS_LIMIT,
-            min(max(max(lobe3.r, lobe3.g), lobe3.b), 0.0)) * uSharpnessCon;
+            min(max(max(lobe3.r, lobe3.g), lobe3.b), 0.0)) * SHARPNESS;
     // Resolve (APrxMedRcpF1 in the reference; 4*lobe+1 is in
     // [0.25, 1] by construction, so an exact reciprocal is safe).
     float rcpL = 1.0 / (4.0 * lobe + 1.0);
