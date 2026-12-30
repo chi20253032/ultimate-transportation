@@ -1,0 +1,22 @@
+name: tmp-api
+on:
+  push:
+    branches: ["claude/update-2.0.0"]
+    paths: [".github/workflows/tmp-api.yml"]
+permissions: {contents: read}
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: "25"}
+      - uses: gradle/actions/setup-gradle@v6
+        with: {gradle-version: "9.9.4"}
+      - run: cd java && gradle --no-daemon --console=plain compileJava >/dev/null
+      - run: |
+          J=$(find ~/.gradle java/.gradle -name "*.jar" -size +5M | xargs -I{} sh -c 'unzip -l {} | grep -q "assets/minecraft/shaders/core/screenquad" && echo {}' | head -1); echo "JAR $J"
+          for f in core/screenquad.vsh core/blit_screen.fsh post/blur.fsh; do echo "=== $f"; unzip -p "$J" assets/minecraft/shaders/$f || true; done
+          C=$(find ~/.gradle java/.gradle -name "*.jar" -size +1M | tr '\n' ':')
+          for c in 'com.mojang.renderpearl.api.pipeline.BindGroupLayout' 'com.mojang.renderpearl.api.pipeline.BindGroupLayout$Builder' 'com.mojang.blaze3d.pipeline.RenderPipeline$Builder' com.mojang.blaze3d.systems.SamplerCache com.mojang.renderpearl.api.pipeline.ColorTargetState net.minecraft.client.renderer.RenderPassLayouts 'com.mojang.renderpearl.api.pipeline.RenderPassLayout' com.mojang.blaze3d.pipeline.PipelineCache com.mojang.blaze3d.pipeline.PipelineBuilder com.mojang.renderpearl.api.textures.FilterMode com.mojang.renderpearl.api.device.DeviceInfo; do echo "=== $c"; javap -cp "$C" -p "$c" | sed 's/com\.mojang\.[a-z0-9.]*\.//g'; done
+          echo "=== blit"; javap -cp "$C" -p -c com.mojang.blaze3d.pipeline.RenderTarget | grep -A90 "blitAndBlendToTexture(" | grep "invoke\|ldc\|const\|getstatic" | cut -c1-260
