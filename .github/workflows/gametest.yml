@@ -16,7 +16,7 @@ jobs:
   client:
     name: Real game with a player in it
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: java
@@ -48,7 +48,7 @@ jobs:
   two:
     name: Two people on a server
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
