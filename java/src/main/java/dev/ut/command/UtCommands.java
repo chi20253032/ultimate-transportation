@@ -1,9 +1,9 @@
 package dev.ut.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import dev.ut.block.UtBlocks;
 import dev.ut.infra.InfraManager;
@@ -42,7 +42,7 @@ public final class UtCommands {
                         // namespace normalisation could ever run. The
                         // definition id is the last argument, so taking
                         // the rest of the line is safe.
-                        .then(Commands.argument("definition", StringArgumentType.greedyString())
+                        .then(Commands.argument("definition", StringArgument.greedyString())
                                 .suggests((ctx, builder) -> {
                                     for (VehicleDefinition d : VehicleManager.INSTANCE.definitions()) {
                                         builder.suggest(d.id());
@@ -62,11 +62,11 @@ public final class UtCommands {
                         .then(Commands.literal("near").executes(UtCommands::removeNear))
                         .then(Commands.literal("confirm").executes(UtCommands::removeConfirm))
                         .then(Commands.literal("consist")
-                                .then(Commands.argument("uuid", StringArgumentType.string())
+                                .then(Commands.argument("uuid", StringArgument.string())
                                         .suggests(UtCommands::suggestVehicleUuids)
                                         .executes(UtCommands::removeConsist)))
                         .then(Commands.literal("type")
-                                .then(Commands.argument("definition", StringArgumentType.greedyString())
+                                .then(Commands.argument("definition", StringArgument.greedyString())
                                         .suggests((ctx, builder) -> {
                                             for (VehicleDefinition d : VehicleManager.INSTANCE.definitions()) {
                                                 builder.suggest(d.id());
@@ -75,7 +75,7 @@ public final class UtCommands {
                                             return builder.buildFuture();
                                         })
                                         .executes(UtCommands::removeType)))
-                        .then(Commands.argument("uuid", StringArgumentType.string())
+                        .then(Commands.argument("uuid", StringArgument.string())
                                 .suggests(UtCommands::suggestVehicleUuids)
                                 .executes(UtCommands::remove)))
                 .then(Commands.literal("admin")
@@ -83,7 +83,7 @@ public final class UtCommands {
                         .then(Commands.literal("status").executes(UtCommands::adminStatus))
                         .then(Commands.literal("list")
                                 .executes(UtCommands::adminList)
-                                .then(Commands.argument("category", StringArgumentType.word())
+                                .then(Commands.argument("category", StringArgument.word())
                                         .suggests((ctx, builder) -> {
                                             builder.suggest("rail");
                                             builder.suggest("road");
@@ -93,16 +93,16 @@ public final class UtCommands {
                                         })
                                         .executes(UtCommands::adminList)))
                         .then(Commands.literal("info")
-                                .then(Commands.argument("uuid", StringArgumentType.string())
+                                .then(Commands.argument("uuid", StringArgument.string())
                                         .suggests(UtCommands::suggestVehicleUuids)
                                         .executes(UtCommands::adminInfo)))
                         .then(Commands.literal("tp")
-                                .then(Commands.argument("uuid", StringArgumentType.string())
+                                .then(Commands.argument("uuid", StringArgument.string())
                                         .suggests(UtCommands::suggestVehicleUuids)
                                         .executes(UtCommands::adminTp)))
                         .then(Commands.literal("stopall").executes(UtCommands::adminStopAll))
                         .then(Commands.literal("remove")
-                                .then(Commands.argument("uuid", StringArgumentType.string())
+                                .then(Commands.argument("uuid", StringArgument.string())
                                         .suggests(UtCommands::suggestVehicleUuids)
                                         .executes(UtCommands::remove))))
                 .then(Commands.literal("couple").executes(UtCommands::coupleNearby))
@@ -114,11 +114,11 @@ public final class UtCommands {
                         .then(Commands.literal("list").executes(UtCommands::driveList))
                         .then(Commands.literal("menu").executes(UtCommands::driveMenu))
                         .then(Commands.literal("go")
-                                .then(Commands.argument("index", IntegerArgumentType.integer(1))
+                                .then(Commands.argument("index", IntegerArgument.integer(1))
                                         .executes(UtCommands::driveGo)))
                         .then(Commands.literal("point")
-                                .then(Commands.argument("x", DoubleArgumentType.doubleArg())
-                                        .then(Commands.argument("z", DoubleArgumentType.doubleArg())
+                                .then(Commands.argument("x", DoubleArgument.doubleArg())
+                                        .then(Commands.argument("z", DoubleArgument.doubleArg())
                                                 .executes(UtCommands::drivePoint))))
                         .then(Commands.literal("stop").executes(UtCommands::driveStop)))
                 .then(Commands.literal("taxi").executes(UtCommands::callTaxi))
@@ -129,14 +129,14 @@ public final class UtCommands {
                 .then(Commands.literal("battery")
                         .executes(UtCommands::batteryShow)
                         .then(Commands.literal("set")
-                                .then(Commands.argument("percent", IntegerArgumentType.integer(0, 100))
+                                .then(Commands.argument("percent", IntegerArgument.integer(0, 100))
                                         .executes(UtCommands::batterySet))))
                 .then(Commands.literal("infra")
                         .then(Commands.literal("anchor").executes(UtCommands::infraAnchor))
                         .then(Commands.literal("status").executes(UtCommands::infraStatus))
                         .then(Commands.literal("auto").executes(UtCommands::infraAuto))
                         .then(Commands.literal("build")
-                                .then(Commands.argument("station", StringArgumentType.word())
+                                .then(Commands.argument("station", StringArgument.word())
                                         .suggests((ctx, builder) -> {
                                             for (String k : InfraManager.INSTANCE.stationKeys()) {
                                                 builder.suggest(k);
@@ -146,7 +146,7 @@ public final class UtCommands {
                                         })
                                         .executes(UtCommands::infraBuild)))
                         .then(Commands.literal("clear")
-                                .then(Commands.argument("station", StringArgumentType.word())
+                                .then(Commands.argument("station", StringArgument.word())
                                         .suggests((ctx, builder) -> {
                                             for (String k : InfraManager.INSTANCE.stationKeys()) {
                                                 builder.suggest(k);
@@ -200,7 +200,7 @@ public final class UtCommands {
         // definition: a bare path gets the ut: namespace, a fully
         // qualified id is used as given (a foreign namespace simply
         // finds no definition and errors honestly below).
-        String rawDefId = StringArgumentType.getString(ctx, "definition").trim();
+        String rawDefId = StringArgument.getString(ctx, "definition").trim();
         final String defId = rawDefId.contains(":") ? rawDefId : "ut:" + rawDefId;
         Vec3 pos = player.position().add(0, 0, 3);
         VehicleState v = VehicleManager.INSTANCE.spawn(defId, pos, player.getYRot());
@@ -280,7 +280,7 @@ public final class UtCommands {
     }
 
     private static int remove(CommandContext<CommandSourceStack> ctx) {
-        String raw = StringArgumentType.getString(ctx, "uuid");
+        String raw = StringArgument.getString(ctx, "uuid");
         VehicleState v = resolveVehicle(ctx, raw);
         if (v == null) return 0;
         UtAdmin.RemoveOutcome out = UtAdmin.removeSafely(v);
@@ -318,7 +318,7 @@ public final class UtCommands {
     }
 
     private static int removeConsist(CommandContext<CommandSourceStack> ctx) {
-        String raw = StringArgumentType.getString(ctx, "uuid");
+        String raw = StringArgument.getString(ctx, "uuid");
         VehicleState v = resolveVehicle(ctx, raw);
         if (v == null) return 0;
         if (v.consistId == null || UtAdmin.consistMembers(v).size() <= 1) {
@@ -348,7 +348,7 @@ public final class UtCommands {
     }
 
     private static int removeType(CommandContext<CommandSourceStack> ctx) {
-        String rawDef = StringArgumentType.getString(ctx, "definition").trim();
+        String rawDef = StringArgument.getString(ctx, "definition").trim();
         boolean all = rawDef.equalsIgnoreCase("all");
         final String defId = all ? null
                 : (rawDef.contains(":") ? rawDef : "ut:" + rawDef);
@@ -436,7 +436,7 @@ public final class UtCommands {
         // getArgument throws when the optional category node was not used.
         String cat;
         try {
-            cat = StringArgumentType.getString(ctx, "category");
+            cat = StringArgument.getString(ctx, "category");
         } catch (IllegalArgumentException e) {
             cat = null;
         }
@@ -446,7 +446,7 @@ public final class UtCommands {
     }
 
     private static int adminInfo(CommandContext<CommandSourceStack> ctx) {
-        String raw = StringArgumentType.getString(ctx, "uuid");
+        String raw = StringArgument.getString(ctx, "uuid");
         VehicleState v = resolveVehicle(ctx, raw);
         if (v == null) return 0;
         StringBuilder sb = new StringBuilder();
@@ -470,7 +470,7 @@ public final class UtCommands {
     private static int adminTp(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player = ctx.getSource().getPlayer();
         if (player == null) return 0;
-        String raw = StringArgumentType.getString(ctx, "uuid");
+        String raw = StringArgument.getString(ctx, "uuid");
         VehicleState v = resolveVehicle(ctx, raw);
         if (v == null) return 0;
         player.teleportTo(v.position.x, v.position.y + 1.0, v.position.z);
@@ -555,7 +555,7 @@ public final class UtCommands {
     }
 
     private static int infraBuild(CommandContext<CommandSourceStack> ctx) {
-        String key = StringArgumentType.getString(ctx, "station").toLowerCase();
+        String key = StringArgument.getString(ctx, "station").toLowerCase();
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.buildStation(world, key);
         if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
@@ -567,7 +567,7 @@ public final class UtCommands {
     }
 
     private static int infraClear(CommandContext<CommandSourceStack> ctx) {
-        String key = StringArgumentType.getString(ctx, "station").toLowerCase();
+        String key = StringArgument.getString(ctx, "station").toLowerCase();
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.clearStation(world, key);
         if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
@@ -779,7 +779,7 @@ public final class UtCommands {
             ctx.getSource().sendFailure(Component.literal("施錠されています。対応する車両キーが必要です。"));
             return 0;
         }
-        int index = IntegerArgumentType.getInteger(ctx, "index");
+        int index = IntegerArgument.getInteger(ctx, "index");
         List<RoadDriveManager.Destination> dests =
                 RoadDriveManager.INSTANCE.lastDestinations(player.getUUID());
         if (index < 1 || index > dests.size()) {
@@ -811,8 +811,8 @@ public final class UtCommands {
             ctx.getSource().sendFailure(Component.literal("施錠されています。対応する車両キーが必要です。"));
             return 0;
         }
-        double x = DoubleArgumentType.getDouble(ctx, "x");
-        double z = DoubleArgumentType.getDouble(ctx, "z");
+        double x = DoubleArgument.getDouble(ctx, "x");
+        double z = DoubleArgument.getDouble(ctx, "z");
         RoadDriveManager.Destination dest = new RoadDriveManager.Destination(
                 String.format("座標 (%.0f, %.0f)", x, z), new Vec3(x, v.position.y, z), false, false);
         VehicleManager.INSTANCE.cancelParkAssist(v.uuid);
@@ -936,7 +936,7 @@ public final class UtCommands {
             ctx.getSource().sendFailure(Component.literal("対象の道路車両がありません。"));
             return 0;
         }
-        int percent = IntegerArgumentType.getInteger(ctx, "percent");
+        int percent = IntegerArgument.getInteger(ctx, "percent");
         v.energy = percent / 100.0;
         ctx.getSource().sendSuccess(() -> Component.literal(String.format(
                 "バッテリーを設定しました: %d%% (%s)", percent, v.definitionId)), false);
