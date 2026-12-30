@@ -1,0 +1,17 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "ULTIMATE TRANSPORTATION standalone simulator: runs the ut-core transport system (via the Horizon adapter) as a self-contained terminal app, no Minecraft and no Horizon client required."
+
+[[bin]]
+name = "ut-app"
+path = "src/main.rs"
+
+[dependencies]
+ut-core = { path = "../ut-core" }
+ut-render = { path = "../ut-render" }
+ut-horizon-adapter = { path = "../ut-horizon-adapter" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
