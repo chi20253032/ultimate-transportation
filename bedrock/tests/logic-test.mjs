@@ -59,10 +59,10 @@ class ActionFormData {
 
 const body = mainSrc
   .replace(/^import .*$/gm, "") // strip the two @minecraft imports (stubbed above)
-  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, __store };\n`;
+  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store };\n`;
 
 const mod = await import("data:text/javascript;base64," + Buffer.from(prelude + body, "utf8").toString("base64"));
-const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, __store } = mod;
+const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store } = mod;
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -72,7 +72,7 @@ function check(name, cond, detail = "") {
 const approx = (a, b, eps = 0.05) => Math.abs(a - b) <= eps;
 
 console.log("[1] Vehicle definition parity vs common/vehicle-definitions.json");
-check("definition count matches common (11)", Object.keys(DEFS).length === common.vehicles.length, `got ${Object.keys(DEFS).length} vs ${common.vehicles.length}`);
+check("definition count matches common (15)", Object.keys(DEFS).length === common.vehicles.length, `got ${Object.keys(DEFS).length} vs ${common.vehicles.length}`);
 for (const v of common.vehicles) {
   const d = DEFS[v.id];
   check(`${v.id} exists`, !!d);
@@ -464,6 +464,39 @@ const directPlan = planDriveWaypoints(planAt, { x: 0, y: 64, z: 0 }, { x: 40, z:
 check("planner falls back to a direct target off-network",
   directPlan.viaRoad === false && directPlan.waypoints.length === 1 && directPlan.waypoints[0].x === 40 && directPlan.waypoints[0].z === 40,
   JSON.stringify(directPlan));
+
+console.log("[23] Pack 2.0.0: paint, signs, traffic lights, level crossings");
+for (const [id, d] of Object.entries(DEFS)) {
+  check(`${id}: seats lie inside the vehicle`, d.seats.every((s) => d.pattern.some(([x, , z]) => x === s.offset[0] && Math.abs(z - s.offset[2]) <= 1)));
+  check(`${id}: has a body to paint`, !!bodyBlock(d));
+}
+const panorama = DEFS["ut:express_front"];
+check("paint changes the body only", paintedBlock(panorama, "青", "minecraft:red_concrete") === "minecraft:blue_concrete" &&
+  paintedBlock(panorama, "青", "minecraft:glass") === "minecraft:glass" && paintedBlock(panorama, undefined, "minecraft:red_concrete") === "minecraft:red_concrete");
+check("sign: 24 letters, no color codes, empty clears", signText("§動物園 ゆき" + "0".repeat(30)) === "動物園 ゆき" + "0".repeat(18) && signText("  ") === undefined);
+const L = (x, z, yaw) => ({ x, y: 64, z, yaw, dimensionId: "o" });
+const four = [L(0, 0, 0), L(8, 8, 2), L(8, 0, 1), L(0, 8, 3)];
+let together = false, greens = [0, 0];
+for (let t = 0; t < 2 * LIGHT_HALF; t++) {
+  const a = lightAspects(four, t);
+  if (a[0] !== a[1] || a[2] !== a[3] || (a[0] !== 2 && a[2] !== 2)) together = true;
+  if (a[0] === 0) greens[0]++;
+  if (a[2] === 0) greens[1]++;
+}
+check("crossing streets are never open together, both get green", !together && greens[0] === 240 && greens[1] === 240, String(greens));
+const X = { x: 100, y: 64, z: 0, yaw: 1, dimensionId: "o" };
+const train = (x, speed, yawSteps = 1) => ({ definitionId: "ut:tram", position: { x, y: 64, z: 0 }, yawSteps, speed, dimensionId: "o" });
+check("crossing closes for a coming train", trainCloses(X, train(60, 15)) && !trainCloses(X, train(-100, 15)));
+check("crossing opens behind the train and for one that stands far off", !trainCloses(X, train(110, 15)) && !trainCloses(X, train(80, 0)));
+check("crossing stays closed under a standing train", trainCloses(X, train(98, 0)));
+check("a train that goes the other way closes it too", trainCloses(X, train(130, 15, 3)) && !trainCloses(X, train(60, 15, 3)));
+const car = (x, speed = 5) => ({ definitionId: "ut:city_car", position: { x, y: 64, z: 0 }, yawSteps: 1, speed, dimensionId: "o" });
+check("car waits before a closed crossing, not before an open one or behind it",
+  heldAhead(car(92), [], [], [X], [true]) && !heldAhead(car(92), [], [], [X], [false]) && !heldAhead(car(101), [], [], [X], [true]) && !heldAhead(car(60), [], [], [X], [true]));
+const facing = L(50, 3, 3), away = L(50, 3, 1);
+check("car waits for the red light that faces it only", heldAhead(car(45), [facing], [2], [], []) && !heldAhead(car(45), [facing], [0], [], []) && !heldAhead(car(45), [away], [2], [], []));
+check("a closed crossing has bars on both sides, an open one none",
+  crossingCells(true).filter((c) => c[3] === "minecraft:iron_bars").length === 14 && !crossingCells(false).some((c) => c[3] === "minecraft:iron_bars"));
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
