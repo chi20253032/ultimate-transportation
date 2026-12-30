@@ -37,6 +37,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
                 context.runOnClient(client -> client.gui.hud.toggle());
                 if (only.contains("branch")) branchLine(context, world);
                 if (only.contains("crossing")) crossingLines(context, world);
+                if (only.contains("eight")) eight(context, world);
                 if (only.contains("worlds")) otherWorlds(context, world);
                 if (only.contains("items")) items(context, world);
                 if (only.contains("small")) smallWindow(context, world);
@@ -46,6 +47,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ringLine(context, world);
             branchLine(context, world);
             crossingLines(context, world);
+            eight(context, world);
             otherWorlds(context, world);
             items(context, world);
             road(context, world);
@@ -219,6 +221,54 @@ public final class UtClientGameTest implements FabricClientGameTest {
     }
 
     /** Two lines cross on the level: their trains arrive together, and one lets the other pass. */
+    /** A ring that crosses itself, with two trains on it. */
+    private static void eight(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s -30 -25 880 facing 20 -60 930");
+        context.waitTicks(20);
+        clicks(world, new double[]{0, -60, 840, 1}, new double[]{0, -60, 900, 0}, new double[]{0, -60, 960, 0}, new double[]{40, -60, 1000, 0}, new double[]{80, -60, 960, 1},
+                new double[]{40, -60, 920, 0}, new double[]{-20, -60, 920, 0}, new double[]{-80, -60, 920, 1}, new double[]{-120, -60, 860, 0}, new double[]{-60, -60, 790, 0}, new double[]{1, -60, 841, 0});
+        context.waitTicks(10);
+        String made = world.getServer().computeOnServer(server -> {
+            var lines = dev.ut.infra.InfraManager.INSTANCE.ownLines();
+            return lines.size() + " " + (lines.isEmpty() ? "" : lines.getFirst().ring());
+        });
+        check(made.equals("1 true"), "the figure of eight closes: " + made);
+        run(world, "ut line train 1 commuter 2");
+        context.waitTicks(10);
+        run(world, "ut line train 1 express 2");
+        double closest = 1e9;
+        int[] calls = new int[2];
+        boolean[] stood = new boolean[2];
+        boolean pictured = false;
+        for (int i = 0; i < 900 && (calls[0] < 7 || calls[1] < 7); i++) {
+            context.waitTicks(5);
+            Object[] now = world.getServer().computeOnServer(server -> {
+                var infra = dev.ut.infra.InfraManager.INSTANCE;
+                var heads = infra.trainHeads("own:1").stream().sorted(java.util.Comparator.comparing(v -> v.definitionId)).toList();
+                double near = 1e9;
+                for (var p : VehicleManager.INSTANCE.trainOf(heads.get(0))) for (var q : VehicleManager.INSTANCE.trainOf(heads.get(1))) near = Math.min(near, p.position.distanceTo(q.position));
+                boolean waits = infra.trainNotes(server).contains("交差");
+                return new Object[]{near, heads.get(0).doorsOpen, heads.get(1).doorsOpen, waits};
+            });
+            closest = Math.min(closest, (double) now[0]);
+            for (int k = 0; k < 2; k++) {
+                boolean stands = (boolean) now[1 + k];
+                if (stands && !stood[k]) calls[k]++;
+                stood[k] = stands;
+            }
+            if (!pictured && (double) now[0] < 40 && (boolean) now[3]) {
+                pictured = true;
+                context.takeScreenshot("eight");
+            }
+        }
+        System.out.println("UTTEST eight: stops " + calls[0] + " and " + calls[1] + ", never closer than " + closest);
+        check(calls[0] >= 7 && calls[1] >= 7, "both go round and round: " + calls[0] + " " + calls[1]);
+        check(closest > 12, "they never touch where the ring crosses itself: " + closest);
+        run(world, "ut line clear 1");
+        run(world, "ut line remove 1");
+        context.waitTicks(3);
+    }
+
     private static void crossingLines(ClientGameTestContext context, TestSingleplayerContext world) {
         run(world, "tp @s 60 -50 470 facing 84 -60 502");
         context.waitTicks(20);

@@ -3488,11 +3488,13 @@ function loadLines() {
     ownLines = json ? JSON.parse(json) : [];
   } catch { ownLines = []; }
   tracks.clear();
+  met = undefined;
   railAt.clear();
   for (const line of ownLines) knowRails(line);
 }
 
 function saveLines() {
+  met = undefined;
   const json = JSON.stringify(ownLines), parts = Math.ceil(json.length / CHUNK);
   for (let i = 0; i < parts; i++) world.setDynamicProperty(DP_LINES + i, json.slice(i * CHUNK, (i + 1) * CHUNK));
   world.setDynamicProperty(DP_LINES + "parts", parts);
@@ -3559,6 +3561,183 @@ function trackOf(line) {
   const track = { cells, at };
   tracks.set(line.id, track);
   return track;
+}
+
+// --- Where tracks meet: on the level the trains of both take turns; a track above another one leaves room for a train.
+/** Middles of tracks this near (blocks) leave no room for a train on each; a track this much higher passes over the other. */
+const NEAR = 4, OVER = 5;
+/** Cells of one line this near each other along the track are simply its next ones. */
+const NEXT = 12;
+/** {grid: "dimension|x/8,z/8" -> [[line, i, cell]], zones: line id -> [{key, from, to}]}, made when needed */
+let met;
+
+function forgetTrack(line) {
+  tracks.delete(line.id);
+  met = undefined;
+}
+
+/** How far apart two cells of one line are along the track. */
+function along(line, n, i, j) {
+  const d = Math.abs(i - j);
+  return line.ring ? Math.min(d, n - d) : d;
+}
+
+function trackMap() {
+  if (met) return met;
+  const grid = new Map(), zones = new Map(), pairs = new Map(), live = ownLines.filter((l) => !l.gone);
+  met = { grid, zones };
+  for (const line of live) {
+    zones.set(line.id, []);
+    trackOf(line).cells.forEach((cell, i) => {
+      const key = `${line.dimensionId}|${cell[0] >> 3},${cell[2] >> 3}`, there = grid.get(key);
+      if (there) there.push([line, i, cell]);
+      else grid.set(key, [[line, i, cell]]);
+    });
+  }
+  // Every two cells that are too near, then the ones that belong together.
+  for (const line of live) {
+    const { cells } = trackOf(line);
+    if (!line.draft) cells.forEach((cell, i) => eachNear(line.dimensionId, cell[0], cell[2], NEAR, (other, j, c) => {
+      if (other.draft || Math.abs(c[1] - cell[1]) >= OVER) return;
+      if (other === line ? j <= i || along(line, cells.length, i, j) <= NEXT : other.id < line.id) return;
+      const key = `${line.id}x${other.id}`, hits = pairs.get(key);
+      if (hits) hits.hits.push([i, j]);
+      else pairs.set(key, { a: line.id, b: other.id, hits: [[i, j]] });
+    }));
+  }
+  for (const [key, { a, b, hits }] of pairs) {
+    const open = [];
+    for (const [i, j] of hits.sort((p, q) => p[0] - q[0] || p[1] - q[1])) {
+      const m = open.find((o) => i - o[1] < 8 && j > o[2] - 8 && j < o[3] + 8);
+      if (m) { m[1] = Math.max(m[1], i); m[2] = Math.min(m[2], j); m[3] = Math.max(m[3], j); }
+      else open.push([i, i, j, j]);
+    }
+    for (const [from, to, from2, to2] of open) {
+      zones.get(a).push({ key: `${key}@${from},${from2}`, from, to });
+      zones.get(b).push({ key: `${key}@${from},${from2}`, from: from2, to: to2 });
+    }
+  }
+  return met;
+}
+
+/** Everything on a track within some blocks of a place, whatever its height: see(line, i, cell). */
+function eachNear(dimensionId, x, z, reach, see) {
+  const { grid } = trackMap();
+  for (let gx = (x - reach) >> 3; gx <= (x + reach) >> 3; gx++) for (let gz = (z - reach) >> 3; gz <= (z + reach) >> 3; gz++) {
+    for (const [line, i, cell] of grid.get(`${dimensionId}|${gx},${gz}`) ?? []) {
+      if (Math.abs(cell[0] - x) <= reach && Math.abs(cell[2] - z) <= reach) see(line, i, cell);
+    }
+  }
+}
+
+/** What stands against new cells of a line because of the tracks that are there already, or undefined. */
+function tooNear(line, added) {
+  const n = trackOf(line).cells.length;
+  let beside = 0, steep = false;
+  for (let k = 0; k < added.length; k++) {
+    const [x, y, z] = added[k];
+    let level = false;
+    eachNear(line.dimensionId, x, z, NEAR, (other, i, c) => {
+      // The cells before the new ones, and the first ones of a ring that closes here.
+      if (other === line && (n - 1 + k - i <= NEXT || (line.ring && added.length - k + i <= NEXT))) return;
+      const up = Math.abs(c[1] - y);
+      if (up === 0) level = true;
+      else if (up < OVER && Math.max(Math.abs(c[0] - x), Math.abs(c[2] - z)) < NEAR) steep = true;
+    });
+    if (steep) return `ほかの線路と高さが合いません。同じ高さで平らに交わるか、${OVER}ブロック以上、上か下を通してください`;
+    beside = level ? beside + 1 : 0;
+    if (beside > 14) return `ほかの線路に近すぎます。並べるときは、${NEAR + 1}ブロック以上あけてください`;
+  }
+  return undefined;
+}
+
+/** Whether a train on a track other than the one a platform belongs to passes through a place. */
+function inTheWay(line, node, x, y, z) {
+  let hit = false;
+  eachNear(line.dimensionId, x, z, 2, (other, i, c) => {
+    if (y - c[1] < -1 || y - c[1] > 3) return;
+    if (other !== line || along(line, trackOf(line).cells.length, i, node) > NEXT) hit = true;
+  });
+  return hit;
+}
+
+/** Platforms that reach into some cells of track, or gave way to them, are taken away; tickLines builds them anew. */
+function freePlatforms(dimensionId, cells) {
+  for (const line of ownLines) {
+    if (line.gone || line.dimensionId !== dimensionId) continue;
+    for (const k of Object.keys(line.platforms)) {
+      const node = line.nodes[k];
+      if (cells.some((c) => Math.abs(c[0] - node.x) <= 9 && Math.abs(c[2] - node.z) <= 9 && Math.abs(c[1] - node.y) <= OVER)) clearPlatform(line, Number(k));
+    }
+  }
+}
+
+/** Whether a train that reaches from lo to hi on its line stands in a zone. */
+function touches(line, lo, hi, zone) {
+  if (!line.ring) return lo <= zone.to && hi >= zone.from;
+  const n = trackOf(line).cells.length, mod = (a) => ((a % n) + n) % n;
+  return mod(zone.from - lo) <= hi - lo || mod(lo - zone.from) <= zone.to - zone.from;
+}
+
+function reachOf(run) {
+  return [run.at - run.offs[run.offs.length - 1] - run.half, run.at + run.half];
+}
+
+/** Whether a train of whatever line is in one of some places where tracks meet, or has been let in. */
+function meetTaken(keys, head) {
+  for (const o of vehicles.values()) {
+    if (!o.run || o === head) continue;
+    const line = ownLines.find((l) => l.id === o.run.line && !l.gone);
+    if (!line) continue;
+    const [lo, hi] = reachOf(o.run);
+    if ((trackMap().zones.get(line.id) ?? []).some((z) => keys.includes(z.key) && (o.run.hold?.[z.key] !== undefined || touches(line, lo, hi, z)))) return true;
+  }
+  return false;
+}
+
+/**
+ * How many blocks a train may go before it has to wait for one on a crossing track. A train is let in only when it
+ * can leave again: every place that it would still stand in while it reaches the next one is asked for together, and
+ * on a ring there has to be room behind the last of them. Whoever has waited longest goes first.
+ */
+function roomToMeet(line, head, toGo) {
+  const zones = trackMap().zones.get(line.id) ?? [], run = head.run;
+  if (zones.length === 0) { delete run.hold; delete run.wait; return Infinity; }
+  const n = trackOf(line).cells.length, [lo, hi] = reachOf(run), long = hi - lo + 1, hold = (run.hold ??= {});
+  const inside = new Set(zones.filter((z) => touches(line, lo, hi, z)).map((z) => z.key));
+  for (const key of Object.keys(hold)) if (!inside.has(key) && (hold[key] === 1 || !zones.some((z) => z.key === key))) delete hold[key];
+  for (const key of inside) hold[key] = 1;
+  const ahead = zones.filter((z) => !touches(line, lo, hi, z)).map((z) => {
+    const d = run.dir > 0 ? z.from - hi - 1 : lo - z.to - 1;
+    return { z, d: line.ring ? ((d % n) + n) % n : d };
+  }).filter((o) => o.d >= 0).sort((p, q) => p.d - q.d);
+  const first = ahead.findIndex((o) => hold[o.z.key] === undefined);
+  if (first < 0 || ahead[first].d >= toGo) return Infinity;
+  const { d } = ahead[first];
+  if (d > 60) return d;
+  const keys = [];
+  let end = d;
+  for (const o of ahead.slice(first)) {
+    if (keys.length > 0 && o.d - end >= long) break;
+    keys.push(o.z.key);
+    end = Math.max(end, o.d + o.z.to - o.z.from + 1);
+  }
+  const waited = run.wait && tickCount - run.wait.seen >= 0 && tickCount - run.wait.seen <= 5 ? run.wait : { since: tickCount, seen: tickCount };
+  if (line.ring && freeAhead(line, head) < end + long + 4 && tickCount - waited.since < 1200) {
+    // The train ahead has to go on first. Meanwhile the others need not wait for this one.
+    if (d < 2) run.wait = { ...waited, seen: tickCount, keys: [] };
+    return d;
+  }
+  if (!trainOf(head).every((car) => loadedAround(car))) return d;
+  const earlier = [...vehicles.values()].some((o) => o !== head && o.run?.wait && tickCount - o.run.wait.seen >= 0 && tickCount - o.run.wait.seen <= 5
+    && o.run.wait.since < (run.wait ? waited.since : tickCount) && o.run.wait.keys.some((k) => keys.includes(k)));
+  if (earlier || meetTaken(keys, head)) {
+    if (d < 2) run.wait = { ...waited, seen: tickCount, keys };
+    return d;
+  }
+  for (const key of keys) hold[key] = 0;
+  delete run.wait;
+  return Infinity;
 }
 
 /** A place on the track by its number: round and round on a ring; past an open end it goes straight on. */
@@ -3650,6 +3829,28 @@ function layRails(line, from, to) {
   }
 }
 
+/** Leaves what a bed replaced to another leg, of this line or another one, that has its bed in the same place. */
+function handOver(line, leg, key, x, z, id) {
+  const seen = new Set();
+  let done = false;
+  eachNear(line.dimensionId, x, z, 1, (other, i) => {
+    if (done) return;
+    const { at } = trackOf(other);
+    let k = at.length - 1;
+    while (at[k] > i) k--;
+    if (!other.was[k]) k--;
+    if (k < 0 || !other.was[k] || (other === line && (line.gone || k === leg)) || seen.has(`${other.id}:${k}`)) return;
+    seen.add(`${other.id}:${k}`);
+    const { cells } = trackOf(other), index = bedCells(other, cells, ...legRange(other, k)).findIndex((c) => `${c[0]},${c[1]},${c[2]}` === key);
+    if (index < 0) return;
+    const names = unpackNames(other.was[k]);
+    if (!names[index]) names[index] = id;
+    other.was[k] = packNames(names);
+    done = true;
+  });
+  return done;
+}
+
 /** Takes the leg that starts at node i up again. False while a part of it is not loaded. */
 function liftLeg(line, i) {
   const dim = world.getDimension(line.dimensionId), { cells } = trackOf(line), [from, to] = legRange(line, i);
@@ -3658,12 +3859,19 @@ function liftLeg(line, i) {
   // The last leg of an open line takes the rail at its end along.
   for (let k = from; k < (!line.ring && i === line.nodes.length - 2 ? cells.length : to); k++) {
     const [x, y, z] = cells[k], block = blockIn(dim, x, y, z);
-    railAt.delete(`${line.dimensionId}|${x},${y},${z}`);
-    if (block?.typeId === "minecraft:rail") block.setType("minecraft:air");
+    const key = `${line.dimensionId}|${x},${y},${z}`;
+    railAt.delete(key);
+    // Where another track crosses, its rail comes back.
+    eachNear(line.dimensionId, x, z, 0, (other, i, c) => { if (other !== line && c[1] === y) railAt.set(key, railOf(other, trackOf(other).cells, i)); });
+    if (block?.typeId !== "minecraft:rail") continue;
+    if (railAt.has(key)) try { block.setPermutation(BlockPermutation.resolve("minecraft:rail", { rail_direction: railAt.get(key) })); } catch { /* stays as it is */ }
+    else block.setType("minecraft:air");
   }
   const was = unpackNames(line.was[i] ?? { p: [], r: "" });
   bed.forEach(([x, y, z], k) => {
     const block = blockIn(dim, x, y, z);
+    // The bed of another track stays, and that one remembers from now on what was here.
+    if (was[k] && handOver(line, i, `${x},${y},${z}`, x, z, was[k])) return;
     if (was[k] && block.typeId === BED) try { block.setType(was[k]); } catch { block.setType("minecraft:air"); }
   });
   return true;
@@ -3694,7 +3902,7 @@ function buildPlatform(line, k) {
   const left = [];
   plan.forEach(([x, y, z, id], i) => {
     const block = blockIn(dim, x, y, z);
-    if (SOFT.has(block.typeId)) block.setType(id);
+    if (SOFT.has(block.typeId) && !inTheWay(line, at[k], x, y, z)) block.setType(id);
     else left.push(i);
   });
   // The name stands on a sign that looks at the track.
@@ -3734,7 +3942,8 @@ function tickLines() {
       for (let i = 0; i < line.was.length; i++) if (line.was[i] && liftLeg(line, i)) { line.was[i] = null; changed = true; }
       if (line.was.every((w) => !w) && Object.keys(line.platforms).length === 0) {
         ownLines = ownLines.filter((l) => l !== line);
-        tracks.delete(line.id);
+        freePlatforms(line.dimensionId, trackOf(line).cells);
+        forgetTrack(line);
         changed = true;
       }
     } else if (!line.draft) {
@@ -3764,7 +3973,7 @@ function addTrackPoint(player, at, station) {
     line = { id: `L${number}`, name: `路線${number}`, dimensionId: player.dimension.id, ring: false, draft: player.id,
       nodes: [{ ...here, station: "1番駅" }], was: [], platforms: {} };
     ownLines.push(line);
-    tracks.delete(line.id);
+    forgetTrack(line);
     saveLines();
     return "§a1番駅の場所を決めました。次の場所で使ってください。しゃがんで使うと駅になります";
   }
@@ -3783,22 +3992,24 @@ function addTrackPoint(player, at, station) {
 function extendTrack(line, node) {
   const { cells } = trackOf(line), last = line.nodes[line.nodes.length - 1];
   const leg = trackLeg(last, node, line.nodes.length > 1 ? cells[cells.length - 1][3] : undefined);
-  if (leg.error) return leg.error;
+  const error = leg.error ?? tooNear(line, [...leg.cells.slice(1), [node.x, node.y, node.z]]);
+  if (error) return error;
   line.nodes.push(node);
-  tracks.delete(line.id);
+  forgetTrack(line);
   layLeg(line, line.nodes.length - 2);
   layRails(line, trackOf(line).cells.length - 1, trackOf(line).cells.length);
+  freePlatforms(line.dimensionId, leg.cells);
   saveLines();
   return undefined;
 }
 
 function undoTrackPoint(line) {
   const last = line.nodes.length - 1;
-  if (last === 0) { ownLines = ownLines.filter((l) => l !== line); tracks.delete(line.id); saveLines(); return "§e線路づくりをやめました"; }
+  if (last === 0) { ownLines = ownLines.filter((l) => l !== line); forgetTrack(line); saveLines(); return "§e線路づくりをやめました"; }
   if (!liftLeg(line, last - 1)) return "§cその区間の近くで使ってください";
   line.was.pop();
   line.nodes.pop();
-  tracks.delete(line.id);
+  forgetTrack(line);
   if (line.nodes.length > 1) layRails(line, trackOf(line).cells.length - 1, trackOf(line).cells.length);
   saveLines();
   return `§aひとつ戻しました（残り${line.nodes.length}点）`;
@@ -3814,9 +4025,12 @@ function finishTrack(player, ring = false) {
     const { cells } = trackOf(line), leg = trackLeg(last, line.nodes[0], cells[cells.length - 1][3], cells[0][3]);
     if (leg.error) return "§c輪にできません。" + leg.error;
     line.ring = true;
-    tracks.delete(line.id);
+    const near = tooNear(line, leg.cells.slice(1));
+    if (near) { line.ring = false; return "§c輪にできません。" + near; }
+    forgetTrack(line);
     layLeg(line, line.nodes.length - 1);
     layRails(line, 0, 1);
+    freePlatforms(line.dimensionId, leg.cells);
   } else if (!last.station) {
     // A line ends at a station, so that trains can turn back there.
     const before = line.nodes[line.nodes.length - 2], error = undoTrackPoint(line).startsWith("§c") ? "線路の終わりの近くで使ってください"
@@ -3929,7 +4143,8 @@ function startTrain(line, kind) {
       return mod(oRear - rear) < long + 3 || mod(rear - oRear) < o.run.offs[o.run.offs.length - 1] + 2 * o.run.half + 3;
     });
     const [x, y, z] = trackCell(line, cells, run.at);
-    if (taken || !blockIn(dim, x, y, z)) continue;
+    const [lo, hi] = reachOf(run), here = (trackMap().zones.get(line.id) ?? []).filter((o) => touches(line, lo, hi, o)).map((o) => o.key);
+    if (taken || !blockIn(dim, x, y, z) || (here.length > 0 && meetTaken(here))) continue;
     const cid = "consist-" + nextUuid();
     const cars = ids.map((id, i) => ({ ...newVehicle(id, { x, y, z }, dim), consistId: ids.length > 1 ? cid : undefined, consistIndex: i }));
     cars[0].run = run;
@@ -3959,7 +4174,11 @@ function tickRun(head) {
       if (freeAhead(line, head) < 8) { run.dwell = 20; return 0; }
       run.stop = stations[(i + 1) % stations.length];
     } else {
-      if (i + run.dir < 0 || i + run.dir >= stations.length) run.dir = -run.dir;
+      if (i + run.dir < 0 || i + run.dir >= stations.length) {
+        run.dir = -run.dir;
+        // What lay ahead is behind now.
+        for (const key of Object.keys(run.hold ?? {})) if (run.hold[key] === 0) delete run.hold[key];
+      }
       run.stop = stations[i + run.dir];
     }
     for (const car of cars) { car.doorsOpen = false; saveVehicle(car); }
@@ -3977,7 +4196,7 @@ function tickRun(head) {
     tellRiders(cars, `${line.nodes[run.stop].station}です`);
     return 0;
   }
-  const left = Math.min(toGo, line.ring ? freeAhead(line, head) - 4 : Infinity);
+  const left = Math.min(toGo, line.ring ? freeAhead(line, head) - 4 : Infinity, roomToMeet(line, head, toGo));
   const want = left <= 0 ? 0 : Math.min(RUN_MPS, DEFS[head.definitionId].maxSpeed, 0.8 + Math.sqrt(1.6 * left));
   run.v = run.v < want ? Math.min(want, run.v + 0.06) : Math.max(want, run.v - 0.12);
   run.acc += run.v * 0.05;

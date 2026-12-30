@@ -167,6 +167,8 @@ public final class InfraManager {
          */
         final Map<UUID, Auto> pendingAutos = new HashMap<>();
         List<SignalLogic.Aspect> lastAspects = List.of();
+        /** Where the cars of its trains were put last: where a line crosses itself, the place alone does not tell which way a car goes. */
+        final Map<UUID, Double> carArcs = new HashMap<>();
         /** Where this line's trains take turns with those of other lines. */
         List<Zone> zones = List.of();
 
@@ -784,6 +786,7 @@ public final class InfraManager {
             boolean looksBack = i > 0 && i == cars.size() - 1 && def != null && def.trainHead();
             float before = car.yaw;
             car.position = line.toWorld(front.lerp(back, 0.5)).add(0, RAIL_M, 0);
+            line.carArcs.put(car.uuid, line.route.ring() ? line.route.place(at) : at);
             car.yaw = looksBack ? yaw + 180.0f : yaw;
             car.pitch = looksBack ? -pitch : pitch;
             car.speed = speed;
@@ -953,7 +956,7 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
             if (!v.doorsOpen || v.speed >= 0.05) continue;
-            double arc = line.route.arcOf(line.toLocal(v.position));
+            double arc = arcOf(line, v);
             if (Math.abs(line.route.apart(arc, stop.arcM())) < 3.5) return true;
         }
         return false;
@@ -1394,9 +1397,19 @@ public final class InfraManager {
                 Math.max(0, line.route.arcOf(local)));
     }
 
+    /** Where on its line a car is. */
+    private double arcOf(LineOps line, VehicleState v) {
+        Double put = line.carArcs.get(v.uuid);
+        if (put != null && put >= 0 && put <= line.route.length()) {
+            Vec3 there = line.toWorld(line.route.positionAt(put));
+            if (Math.hypot(there.x - v.position.x, there.z - v.position.z) < 1.5 && Math.abs(there.y - v.position.y) < 3) return Math.min(line.route.length() - 0.01, put);
+        }
+        return clampArc(line, line.toLocal(v.position));
+    }
+
     /** Travel direction (+1 = toward larger arc) of a non-autopilot vehicle. */
     private int yawDir(LineOps line, VehicleState v) {
-        double arc = clampArc(line, line.toLocal(v.position));
+        double arc = arcOf(line, v);
         Vec3 dir = line.route.directionAt(arc);
         double rad = Math.toRadians(v.yaw);
         double dot = (-Math.sin(rad)) * dir.x + Math.cos(rad) * dir.z;
@@ -1436,7 +1449,7 @@ public final class InfraManager {
             UUID key = v.consistId != null ? v.consistId : v.uuid;
             if (foreign) foreignKeys.add(key);
             byConsist.computeIfAbsent(key, k -> new ArrayList<>()).add(v);
-            arcByVehicle.put(v.uuid, clampArc(line, local));
+            arcByVehicle.put(v.uuid, foreign ? clampArc(line, local) : arcOf(line, v));
         }
         List<Span> spans = new ArrayList<>();
         for (Map.Entry<UUID, List<VehicleState>> e : byConsist.entrySet()) {
@@ -1480,7 +1493,7 @@ public final class InfraManager {
      * A piece of a line that is shared with other lines, around a station or where their tracks cross: its trains
      * and theirs take turns. {@code at} is its middle, {@code before} and {@code after} how far (m) it reaches.
      */
-    private record Zone(String key, boolean station, double at, double before, double after) {
+    private record Zone(String key, boolean station, boolean self, double at, double before, double after) {
     }
 
     private int zonesOf = -1;
@@ -1497,7 +1510,7 @@ public final class InfraManager {
             for (Station stop : line.route.stops()) {
                 List<LineOps> others = new ArrayList<>();
                 for (LineOps other : lines) if (other != line && other.route.stopIndexOf(stop.id()) >= 0) others.add(other);
-                if (!others.isEmpty()) zones.add(new Zone(stop.id(), true, stop.arcM(), line.apartAfter(stop.arcM(), -1, others), line.apartAfter(stop.arcM(), 1, others)));
+                if (!others.isEmpty()) zones.add(new Zone(stop.id(), true, false, stop.arcM(), line.apartAfter(stop.arcM(), -1, others), line.apartAfter(stop.arcM(), 1, others)));
             }
             if (line.own == null) continue;
             List<double[]> points = new ArrayList<>();
@@ -1513,6 +1526,12 @@ public final class InfraManager {
         for (Crossings.Meet meet : Crossings.find(tracks)) {
             LineOps a = linesByRouteId.get(meet.a()), b = linesByRouteId.get(meet.b());
             if (a == null || b == null) continue;
+            if (a == b) {
+                // A line that crosses itself, like a figure of eight: here every train takes its own turn.
+                found.get(a).add(new Zone(meet.key(), false, true, (meet.fromA() + meet.toA()) / 2, (meet.toA() - meet.fromA()) / 2, (meet.toA() - meet.fromA()) / 2));
+                found.get(a).add(new Zone(meet.key(), false, true, (meet.fromB() + meet.toB()) / 2, (meet.toB() - meet.fromB()) / 2, (meet.toB() - meet.fromB()) / 2));
+                continue;
+            }
             // Close to a station of both, the crossing belongs to it: a train that waits there must not stand on the other's way.
             String station = null;
             for (Zone z : found.get(a)) {
@@ -1524,12 +1543,12 @@ public final class InfraManager {
                 double from = line == a ? meet.fromA() : meet.fromB(), to = line == a ? meet.toA() : meet.toB();
                 List<Zone> zones = found.get(line);
                 if (station == null) {
-                    zones.add(new Zone(meet.key(), false, (from + to) / 2, (to - from) / 2, (to - from) / 2));
+                    zones.add(new Zone(meet.key(), false, false, (from + to) / 2, (to - from) / 2, (to - from) / 2));
                     continue;
                 }
                 for (int i = 0; i < zones.size(); i++) {
                     Zone z = zones.get(i);
-                    if (z.key().equals(station)) zones.set(i, new Zone(z.key(), true, z.at(), Math.max(z.before(), z.at() - from), Math.max(z.after(), to - z.at())));
+                    if (z.key().equals(station)) zones.set(i, new Zone(z.key(), true, false, z.at(), Math.max(z.before(), z.at() - from), Math.max(z.after(), to - z.at())));
                 }
             }
         }
@@ -1537,6 +1556,33 @@ public final class InfraManager {
     }
 
     /** Whose turn it is at a station of several lines: the line that is let in, and those that stand before it. */
+    /**
+     * Whether a train that enters a crossing of its own line can also leave it: if it had to stop on it for the train
+     * ahead, and that one waited for the same crossing, both would stand there for ever. After a minute it goes anyway.
+     */
+    private boolean canLeave(LineOps line, Auto a, Zone zone, double front, double before, double length, List<Span> spans, UUID train, int now) {
+        if (!zone.self()) return true;
+        double needs = Math.max(0, before) + zone.before() + zone.after() + length + BLOCK_LENGTH_M;
+        boolean room = true;
+        for (Span s : spans) {
+            if (s.key().equals(train)) continue;
+            double near = a.dir > 0 ? s.lo() : s.hi();
+            double gap = line.route.ring() ? line.route.ahead(line.route.place(front), line.route.place(near), a.dir) : (near - front) * a.dir;
+            if (gap >= 0 && gap < needs) room = false;
+        }
+        if (room) {
+            leaves.remove(train);
+            return true;
+        }
+        int since = leaves.computeIfAbsent(train, k -> now);
+        if (now >= since && now - since < 1200) return false;
+        if (now - since > 1400 || now < since) leaves.remove(train);
+        return true;
+    }
+
+    /** Since when a train has waited for the one ahead to make room, in ticks. */
+    private final Map<UUID, Integer> leaves = new HashMap<>();
+
     private static final class Turn {
         String line;
         int until;
@@ -1550,8 +1596,8 @@ public final class InfraManager {
      * Whether a train may run into a shared station or over a crossing. Two that came from different lines and saw each other
      * there used to wait for one another for ever; now the second one stops where the tracks are still apart.
      */
-    private boolean mayEnter(LineOps line, Zone zone, boolean standsBefore, int now) {
-        String me = line.route.id();
+    private boolean mayEnter(LineOps line, UUID train, Zone zone, boolean standsBefore, int now) {
+        String me = zone.self() ? train.toString() : line.route.id();
         Turn turn = turns.computeIfAbsent(zone.key(), k -> new Turn());
         boolean mine = false, others = false;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
@@ -1560,12 +1606,14 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             LineOps its = assignedLine(v);
             if (its == null) continue;
-            Zone here = null;
-            for (Zone z : its.zones) if (z.key().equals(zone.key())) here = z;
-            if (here == null) continue;
-            double from = its.route.apart(here.at(), clampArc(its, its.toLocal(v.position)));
-            if (Math.abs(from) - def.length() / 2 > (from < 0 ? here.before() : here.after()) - 0.3) continue;
-            if (its == line) mine = true;
+            boolean inside = false;
+            for (Zone z : its.zones) {
+                if (!z.key().equals(zone.key())) continue;
+                double from = its.route.apart(z.at(), arcOf(its, v));
+                inside |= Math.abs(from) - def.length() / 2 <= (from < 0 ? z.before() : z.after()) - 0.3;
+            }
+            if (!inside) continue;
+            if (zone.self() ? train.equals(v.consistId != null ? v.consistId : v.uuid) : its == line) mine = true;
             else others = true;
         }
         turn.waiting.values().removeIf(w -> now - w[1] > 5 || now < w[1]);
@@ -1598,7 +1646,7 @@ public final class InfraManager {
             if (assignedLine(v) != line) continue;
             UUID key = v.consistId != null ? v.consistId : v.uuid;
             if (key.equals(excludeKey)) continue;
-            arcs.add(clampArc(line, line.toLocal(v.position)));
+            arcs.add(arcOf(line, v));
         }
         double[] arr = arcs.stream().mapToDouble(Double::doubleValue).toArray();
         return SignalLogic.occupancy(line.blocks, arr);
@@ -1698,10 +1746,11 @@ public final class InfraManager {
             double d = ring ? line.route.ahead(line.route.place(front), line.route.place(edge), a.dir) : (edge - front) * a.dir;
             if (ring && d > line.route.length() / 2) d -= line.route.length();
             if (d > -0.5 && d < a.speed * a.speed / (2 * ObstacleStopLogic.BRAKE_A) + 15 && d < c.limitDist
-                    && !mayEnter(line, zone, d < 1, server.getTickCount())) {
+                    && !(canLeave(line, a, zone, front, d, tail + lengthOf(cars.getFirst()) / 2 + lengthOf(cars.getLast()) / 2, spans, myKey, server.getTickCount())
+                    && mayEnter(line, myKey, zone, d < 1, server.getTickCount()))) {
                 c.limitDist = Math.max(0, d);
                 c.blocker = null;
-                c.obstacleKind = zone.station() ? "ほかの路線の電車がいる駅" : "ほかの路線の電車が通る交差";
+                c.obstacleKind = zone.station() ? "ほかの路線の電車がいる駅" : zone.self() ? "ほかの電車が通る交差" : "ほかの路線の電車が通る交差";
             }
         }
         // (c) Non-train obstacles: non-rail vehicles and players whose
@@ -2047,7 +2096,7 @@ public final class InfraManager {
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
-            arcs.add(clampArc(line, line.toLocal(v.position)));
+            arcs.add(arcOf(line, v));
         }
         return arcs;
     }
@@ -2080,7 +2129,7 @@ public final class InfraManager {
             if (def == null || !"rail".equals(def.category())) continue;
             if (assignedLine(v) != line) continue;
             anyOnRoute = true;
-            double arc = route.arcOf(line.toLocal(v.position));
+            double arc = arcOf(line, v);
             double way = route.apart(arc, stop.arcM()), dist = Math.abs(way);
             if (v.doorsOpen && v.speed < 0.05 && dist < 3.0) {
                 return "停車中";

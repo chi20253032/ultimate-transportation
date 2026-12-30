@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Finds the places where the tracks of two lines cross on the level, so that their trains can take turns there.
+ * Finds the places where the tracks of two lines, or two parts of one, cross on the level, so that their trains can take turns there.
  * Plain numbers only, so that it is tested without the game.
  */
 public final class Crossings {
@@ -19,13 +19,15 @@ public final class Crossings {
     public static final double BEFORE = 3.0;
     /** Two tracks that lie in each other this long (m) are no crossing: whoever built that has a reason. */
     public static final double LONGEST = 120.0;
+    /** Points of one track this near each other along it (m) are simply its next ones. */
+    private static final double NEXT = 25;
     private static final double CELL = 8;
 
     /** A track as points {x, y, z, metres from its beginning}, at most two metres apart. */
     public record Track(String id, List<double[]> points) {
     }
 
-    /** One crossing: where it begins and ends on either line, in metres from the line's beginning. */
+    /** One crossing: where it begins and ends on either line, in metres from the line's beginning. A line can cross itself. */
     public record Meet(String a, String b, double fromA, double toA, double fromB, double toB) {
         public String key() {
             return a + "x" + b + "@" + Math.round(fromA);
@@ -47,8 +49,13 @@ public final class Crossings {
             for (double[] p : tracks.get(t).points()) {
                 for (int cx = -1; cx <= 1; cx++) for (int cz = -1; cz <= 1; cz++) {
                     for (int[] other : cells.getOrDefault(cell(p[0], p[2], cx, cz), List.of())) {
-                        if (other[0] <= t) continue;
+                        if (other[0] < t) continue;
                         double[] q = tracks.get(other[0]).points().get(other[1]);
+                        if (other[0] == t) {
+                            double length = tracks.get(t).points().getLast()[3];
+                            // The end of a ring lies at its beginning.
+                            if (q[3] - p[3] < NEXT || p[3] + length - q[3] < NEXT) continue;
+                        }
                         // Between the points of the two tracks there is up to a metre each.
                         if (Math.hypot(p[0] - q[0], p[2] - q[2]) < TOO_NEAR + 0.4 && Math.abs(p[1] - q[1]) < OVER) near.computeIfAbsent(other[0], k -> new ArrayList<>()).add(new double[]{p[3], q[3]});
                     }

@@ -42,6 +42,18 @@ public class CrossingsTest {
         List<Crossings.Meet> twice = Crossings.find(List.of(east, new Crossings.Track("loop", loop)));
         check(twice.size() == 2, "a loop crosses twice: " + twice);
         check(!twice.get(0).key().equals(twice.get(1).key()), "and each has its own name");
+        // A figure of eight: two points, and the end that lies at the beginning is no crossing.
+        List<double[]> eight = new ArrayList<>();
+        double[][] corners = {{0, 0}, {0, 60}, {40, 60}, {40, 30}, {-40, 30}, {-40, -30}, {0, -30}, {0, 0}};
+        double way = 0;
+        for (int i = 0; i + 1 < corners.length; i++) {
+            List<double[]> part = line("", corners[i][0], 64, corners[i][1], corners[i + 1][0], 64, corners[i + 1][1]).points();
+            for (double[] p : part) eight.add(new double[]{p[0], p[1], p[2], way + p[3]});
+            way = eight.getLast()[3];
+        }
+        List<Crossings.Meet> self = Crossings.find(List.of(new Crossings.Track("eight", eight)));
+        check(self.size() == 1 && self.getFirst().a().equals("eight") && self.getFirst().b().equals("eight"), "a line crosses itself once: " + self);
+        check(Math.abs((self.getFirst().fromA() + self.getFirst().toA()) / 2 - 30) < 2 && Math.abs((self.getFirst().fromB() + self.getFirst().toB()) / 2 - 170) < 2, "at both of its places: " + self);
         System.out.println("Crossings: " + checks + " checks passed");
     }
 }

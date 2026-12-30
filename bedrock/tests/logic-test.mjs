@@ -701,5 +701,80 @@ check("pearls come out in stacks of 16", giveItems(bag, "minecraft:ender_pearl",
 
 }
 
+console.log("[28] Pack 2.1.0: tracks that cross");
+{
+const { trackOf, addTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, __dims, __players, vehicles, tick, restart, linesNow } = mod;
+const over = __dims["minecraft:overworld"], me = __players.find((p) => p.id === "p1");
+over.blocks.clear();
+for (const l of [...linesNow()]) removeTrack(l);
+for (let x = -20; x <= 20; x++) for (let z = 50; z <= 60; z++) over.put(x, 63, z, "minecraft:sand");
+const picture = () => JSON.stringify([...over.blocks].filter(([, v]) => v !== undefined).sort((p, q) => (p[0] < q[0] ? -1 : 1)));
+const before = picture();
+const lay = (points) => { const said = []; for (const [x, z, st, y = 64] of points) said.push(addTrackPoint(me, { x, y, z }, !!st)); return said; };
+const go = (n, look) => { for (let i = 0; i < n; i++) { tick(); look?.(); } };
+lay([[0, 0, 1], [0, 60, 0], [0, 120, 1]]);
+finishTrack(me);
+const a = linesNow()[0];
+go(40);
+const said = lay([[-60, 55, 1]]).concat(lay([[0, 55, 0, 66]]));
+check("a track at another height may not cut through", said[1].startsWith("§c") && said[1].includes("高さ"), said[1]);
+const past = lay([[-20, 55, 0], [40, 55, 0], [70, 55, 1]]);
+check("on the level it may cross", past.every((t) => t.startsWith("§a")), past.join());
+finishTrack(me);
+const b = linesNow()[1];
+check("the crossing has the rail of the new track", over.typeAt(0, 64, 55) === "minecraft:rail" && over.typeAt(0, 63, 55) === "minecraft:andesite");
+const beside = lay([[3, 0, 1], [3, 40, 1]]);
+check("no track right beside another one", beside[1].startsWith("§c") && beside[1].includes("近すぎます"), beside[1]);
+removeTrack(linesNow()[2]);
+const above = lay([[20, 80, 1, 70], [-20, 80, 1, 70]]);
+check("a track may pass above", above[1].startsWith("§a"), above[1]);
+removeTrack(linesNow()[2]);
+go(40);
+check("trains go on both", startTrain(a, "通勤電車（3両）").includes("置きました") && startTrain(b, "新幹線（3両）").includes("置きました"));
+let clash = "", torn = "", waited = 0;
+const stops = { a: [], b: [] };
+const look = (la, lb) => () => {
+  const ha = trainsOn(la)[0], hb = trainsOn(lb)[0];
+  for (const [h, list] of [[ha, stops.a], [hb, stops.b]]) { if (h.run.dwell === 60) list.push(h.run.stop); if (h.run.wait) waited++; }
+  const own = new Set(trainOf(ha).flatMap(cellsOf).map((c) => c[0]));
+  if (trainOf(hb).flatMap(cellsOf).some((c) => own.has(c[0]))) clash = `${ha.run.at} ${hb.run.at}`;
+  for (const car of [...trainOf(ha), ...trainOf(hb)]) for (const c of cellsOf(car)) if (!car.hidden.includes(c[5]) && over.typeAt(c[1], c[2], c[3]) !== c[4]) torn = `${car.definitionId} ${c}`;
+};
+go(8000, look(a, b));
+restart();
+go(8000, look(linesNow()[0], linesNow()[1]));
+check("two trains never meet on the crossing", !clash, clash);
+check("both keep calling at their stations", stops.a.length > 12 && stops.b.length > 12, JSON.stringify([stops.a.length, stops.b.length]));
+check("one of them has waited", waited > 0);
+check("and both are drawn where they are", !torn, torn);
+removeTrack(linesNow()[0]);
+go(40);
+check("when one track goes, the other one stays whole", trackOf(linesNow()[0]).cells.slice(0, -1).every(([x, y, z]) => over.typeAt(x, y - 1, z) === "minecraft:andesite" && (over.typeAt(x, y, z) === "minecraft:rail" || trainOf(trainsOn(linesNow()[0])[0]).flatMap(cellsOf).some((c) => c[0] === `${x},${y},${z}`))));
+removeTrack(linesNow()[0]);
+go(40);
+check("and then the ground is as before, the sand too", picture() === before && linesNow().length === 0 && vehicles.size === 0, picture().slice(0, 300));
+
+// A ring that crosses itself, with two trains.
+const eight = lay([[0, 0, 1], [0, 64, 0], [30, 64, 1], [50, 64, 0], [50, 30, 0], [0, 30, 0], [-30, 30, 1], [-50, 30, 0], [-50, -30, 0], [0, -30, 0]]);
+check("a figure of eight can be laid", eight.every((t) => t.startsWith("§a")), eight.join());
+finishTrack(me, true);
+const ring = linesNow()[0];
+check("and closes", ring?.ring === true);
+check("two trains go on it too", startTrain(ring, "展望特急（3両）").includes("置きました") && startTrain(ring, "路面電車").includes("置きました"));
+clash = "";
+const count = [0, 0];
+go(16000, () => {
+  const [p, q] = trainsOn(ring);
+  [p, q].forEach((t, i) => { if (t.run.dwell === 60) count[i]++; });
+  const own = new Set(trainOf(p).flatMap(cellsOf).map((c) => c[0]));
+  if (trainOf(q).flatMap(cellsOf).some((c) => own.has(c[0]))) clash = `${p.run.at} ${q.run.at}`;
+});
+check("they never meet where the ring crosses itself", !clash, clash);
+check("and go round and round", count[0] > 12 && count[1] > 12, count.join());
+removeTrack(ring);
+go(40);
+check("everything is as before again", picture() === before, picture().slice(0, 300));
+}
+
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);
