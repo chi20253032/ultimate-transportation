@@ -221,6 +221,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(20);
         clicks(world, new double[]{0, -60, 220, 1}, new double[]{100, -60, 220, 1}, new double[]{200, -60, 220, 1});
         run(world, "ut line finish");
+        String before = stationBlocks(world);
         clicks(world, new double[]{100, -60, 220, 0}, new double[]{160, -60, 256, 0}, new double[]{170, -60, 330, 1});
         run(world, "ut line finish");
         String made = world.getServer().computeOnServer(server -> {
@@ -260,7 +261,6 @@ public final class UtClientGameTest implements FabricClientGameTest {
         check(stops.size() == 5, "both trains call at all their stations: " + stops);
         check(closest > 6, "they never meet in the shared station: " + closest);
         // The branch goes; the station it shared stays as it is.
-        String before = stationBlocks(world);
         run(world, "ut line clear 2");
         run(world, "ut line remove 2");
         context.waitTicks(3);
