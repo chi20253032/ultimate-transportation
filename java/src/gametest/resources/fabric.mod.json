@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "ultimate_transportation_gametest",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "name": "ULTIMATE TRANSPORTATION game tests",
   "environment": "*",
   "entrypoints": {

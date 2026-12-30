@@ -1,0 +1,54 @@
+name: Release
+
+# A new mod_version on main becomes a release with its JAR and the Bedrock packs.
+on:
+  push:
+    branches: [main]
+    paths: ["java/gradle.properties", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Which version
+        id: version
+        run: |
+          V=$(sed -n 's/^mod_version=//p' java/gradle.properties)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-java@v6
+        if: steps.version.outputs.new == 'true'
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+        if: steps.version.outputs.new == 'true'
+        with:
+          gradle-version: "9.9.4"
+      - name: Build and publish
+        if: steps.version.outputs.new == 'true'
+        run: |
+          V=${{ steps.version.outputs.version }}
+          node bedrock/tests/logic-test.mjs
+          (cd java && gradle --no-daemon --console=plain build)
+          mkdir dist
+          cp "java/build/libs/ultimate-transportation-$V.jar" dist/
+          (cd bedrock && zip -qr "../dist/ultimate-transportation-bedrock-$V.mcaddon" behavior_packs/ut_bp resource_packs/ut_rp)
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          # The section of this version in the change log.
+          awk -v v="$V" '/^## /{p = index($0, v) > 0} p' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "No section for $V in CHANGELOG.md"; exit 1; }
+          gh release create "v$V" dist/* --target "$GITHUB_SHA" --title "ULTIMATE TRANSPORTATION $V" --notes-file notes.md
