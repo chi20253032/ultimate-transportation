@@ -235,6 +235,9 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "tp @s 206 -58 613 facing 201 -59 606");
         context.waitTicks(15);
         context.takeScreenshot("road_bus");
+        run(world, "tp @s 209 -59.5 606.5 facing 205 -57.5 605");
+        context.waitTicks(10);
+        context.takeScreenshot("road_bus_front");
         run(world, "time set 18000");
         context.waitTicks(10);
         context.takeScreenshot("road_bus_night");
@@ -279,6 +282,10 @@ public final class UtClientGameTest implements FabricClientGameTest {
             run(world, "tp @s %d -56 -11 28 14".formatted(i * 30 + 12));
             context.waitTicks(12);
             context.takeScreenshot("vehicle_" + ids.get(i).replace(':', '_'));
+            if (!ids.get(i).equals("ut:express_front") && !ids.get(i).equals("ut:helicopter")) continue;
+            run(world, "tp @s %d -58 24 facing %d -58 11".formatted(i * 30 + 4, i * 30));
+            context.waitTicks(12);
+            context.takeScreenshot("front_" + ids.get(i).replace(':', '_'));
         }
     }
 
