@@ -2905,7 +2905,11 @@ public class RoadDriveManager {
                 double dv = targetSpeed - v.speed;
                 double ff = Math.pow(Math.max(0.0,
                         Math.min(1.0, targetSpeed / def.maxSpeed())), 2.0);
-                if (dv > 0.05) {
+                if (targetSpeed < 0.05) {
+                    // At a red light or a closed crossing: stand, do not roll on.
+                    v.throttle = 0.0;
+                    v.brake = 1.0;
+                } else if (dv > 0.05) {
                     v.throttle = Math.max(0.0, Math.min(1.0, ff + dv * 0.12));
                     v.brake = 0.0;
                 } else if (dv < -0.5) {
