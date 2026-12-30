@@ -358,7 +358,10 @@ public final class StationBuilder {
         Plan plan = plan(anchor, route, stop);
         int removed = 0;
         BlockState air = Blocks.AIR.defaultBlockState();
-        for (Map.Entry<BlockPos, Cell> e : plan.cells().entrySet()) {
+        // From the top down: a sign whose platform goes first falls off as an item.
+        List<Map.Entry<BlockPos, Cell>> cells = new java.util.ArrayList<>(plan.cells().entrySet());
+        cells.sort(java.util.Comparator.comparingInt(e -> -e.getKey().getY()));
+        for (Map.Entry<BlockPos, Cell> e : cells) {
             if (world.getBlockState(e.getKey()).equals(e.getValue().state())) {
                 world.setBlock(e.getKey(), air, Block.UPDATE_ALL);
                 removed++;

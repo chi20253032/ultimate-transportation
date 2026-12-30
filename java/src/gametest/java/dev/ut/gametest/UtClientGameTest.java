@@ -116,6 +116,12 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         int left = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().size() + dev.ut.infra.InfraManager.INSTANCE.ownLines().size());
         check(left == 0, "the line and its train are gone: " + left);
+        run(world, "tp @s 0 -57 210 facing 4 -61 216");
+        context.waitTicks(20);
+        context.takeScreenshot("line_gone");
+        int items = world.getServer().computeOnServer(server -> server.overworld().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(-60, -64, 180, 160, 0, 420)).size());
+        check(items == 0, "nothing falls off when a line is removed: " + items);
     }
 
     /** A line that closes: two trains run round it one behind the other, always the same way. */
