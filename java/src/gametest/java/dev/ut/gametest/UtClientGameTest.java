@@ -184,6 +184,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
                         new dev.ut.road.RoadDriveManager.Destination("この先", new Vec3(to, -60, 602.5), false, false));
             });
             int waited = 0;
+            StringBuilder trace = new StringBuilder();
             boolean ran = false, pictured = false;
             double x = from;
             for (int i = 0; i < 1000 && x < to - 5; i++) {
@@ -193,15 +194,16 @@ public final class UtClientGameTest implements FabricClientGameTest {
                         .filter(v -> v.definitionId.equals("ut:city_car")).map(v -> new double[]{v.position.x, v.speed}).findFirst().orElseThrow());
                 if (x + 2.2 < line && car[0] + 2.2 >= line && closed) ran = true;
                 x = car[0];
+                if (i % 10 == 0) trace.append(String.format("%.0f/%.1f%s ", x, car[1], closed ? "!" : ""));
                 if (car[1] < 0.1 && x + 2.2 < line && x > line - 14) waited++;
                 if (!pictured && waited > 15) {
                     pictured = true;
                     context.takeScreenshot(light ? "road_red_light" : "road_closed_crossing");
                 }
             }
-            System.out.println("UTTEST waited " + waited + " ticks at the " + (light ? "light" : "crossing") + ", got to " + x);
+            System.out.println("UTTEST waited " + waited + " ticks at the " + (light ? "light" : "crossing") + ", got to " + x + ": " + started + " " + trace);
             check(x >= to - 5, "the car arrives, not only to " + x + ": " + started);
-            check(!ran && waited > 15, "the car waits, it did for " + waited);
+            check(!ran && waited > 15, "the car waits, it did for " + waited + (ran ? " and drove on" : ""));
         }
         run(world, "ut leave");
         for (String[] view : new String[][]{{"road_crossing_near", "104 -57 594 facing 111 -58 603"}, {"road_junction", "44 -53 590 facing 62 -57 602"}}) {
