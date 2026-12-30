@@ -144,7 +144,7 @@ public final class TrackRenderer {
         piece.lookedAt = now;
         BlockPos at = BlockPos.containing(piece.middle.x, piece.line.at((piece.from + piece.to) / 2).y + 0.6, piece.middle.z);
         piece.light = piece.draft ? 240 << 8 | 240
-                : Mth.clamp(level.getBrightness(LightLayer.BLOCK, at), 0, 15) * 16 << 8 | Mth.clamp(level.getBrightness(LightLayer.SKY, at), 0, 15) * 16;
+                : level.getBrightness(LightLayer.BLOCK, at) * 16 << 8 | level.getBrightness(LightLayer.SKY, at) * 16;
         if (piece.above == null && level.hasChunkAt(at)) piece.above = above(piece, level);
     }
 
