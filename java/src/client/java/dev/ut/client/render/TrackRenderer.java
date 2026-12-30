@@ -64,7 +64,7 @@ public final class TrackRenderer {
         /** Wire, poles and viaduct; the latter wait until the ground below is known. */
         Faces above;
         int light;
-        long lookedAt = Long.MIN_VALUE;
+        long lookedAt = -1000;
 
         Piece(TracksPayload.Line line, int from, int to) {
             this.line = line;
