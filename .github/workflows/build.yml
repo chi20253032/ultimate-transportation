@@ -26,10 +26,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: "9.2.1"
+          gradle-version: "9.9.4"
       - name: Build
         run: gradle --no-daemon --console=plain build
       - uses: actions/upload-artifact@v7
@@ -46,7 +46,7 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
       - name: Obstacle stop
         run: |
           javac -d /tmp/ut java/src/main/java/dev/ut/infra/ObstacleStopLogic.java java/tests/ObstacleStopTest.java
