@@ -29,7 +29,7 @@ public class DestinationMapScreen extends Screen {
     private DestinationListPayload.Entry hovered;
 
     public DestinationMapScreen(DestinationListPayload payload) {
-        super(Component.literal("自動運転 — 目的地マップ"));
+        super(Component.literal("自動運転の行き先"));
         this.payload = payload;
     }
 
@@ -130,7 +130,7 @@ public class DestinationMapScreen extends Screen {
         int cx = this.width / 2;
         context.centeredText(this.font, this.title, cx, 14, 0xFFFFFFFF);
         context.centeredText(this.font,
-                Component.literal("上が北 (-Z) / 水色: 駐車ブロック / 黄色: 駅 / 白: 自車 / 緑線: 予定ルート / 青線: 現在のルート"),
+                Component.literal("上が北　白 自分の車　水色 駐車場　黄 そのほか　緑の線 行き方　青の線 走行中"),
                 cx, 28, 0xFFB0B0B0);
         int x0 = mapX0(), y0 = mapY0(), size = mapSize();
         context.fill(x0, y0, x0 + size, y0 + size, 0xFF14202A);

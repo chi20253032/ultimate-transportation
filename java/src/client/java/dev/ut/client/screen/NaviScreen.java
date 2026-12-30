@@ -30,7 +30,9 @@ import java.util.List;
  * so typing in the search field is never interrupted.
  */
 public class NaviScreen extends Screen {
-    private static final int MAX_DEST_BUTTONS = 6;
+    private static final int MAX_DEST_BUTTONS = 12;
+    /** A row is a line about the destination and below it its button. */
+    private static final int ROW_H = 31, ROWS_TOP = 66;
     /** Server pushes every 10 ticks while driving; older = stale. */
     private static final long STALE_MS = 5000;
     // session5-navi: the layout used to hard-code columns at cx±282,
@@ -78,6 +80,9 @@ public class NaviScreen extends Screen {
     private Button stopButton;
     private EditBox searchField;
     private String query = "";
+    /** How many destinations have been scrolled past. */
+    private int skipped;
+    private int matching;
     private String destSignature = "";
 
     public NaviScreen() {
@@ -104,16 +109,17 @@ public class NaviScreen extends Screen {
         searchField.setMaxLength(40);
         searchField.setResponder(s -> {
             query = s.trim().toLowerCase();
+            skipped = 0;
             updateRows();
         });
         for (int row = 0; row < MAX_DEST_BUTTONS; row++) {
             final int r = row;
             starButtons[row] = addRenderableWidget(Button.builder(Component.literal("☆"),
                             b -> sendIndexed("fav", r))
-                    .bounds(rightX(), 72 + row * 24, 20, 20).build());
+                    .bounds(rightX(), ROWS_TOP + 9 + row * ROW_H, 20, 20).build());
             goButtons[row] = addRenderableWidget(Button.builder(Component.literal("出発"),
                             b -> sendIndexed("go", r))
-                    .bounds(rightX() + 24, 72 + row * 24, RIGHT_W - 24, 20).build());
+                    .bounds(rightX() + 24, ROWS_TOP + 9 + row * ROW_H, RIGHT_W - 24, 20).build());
         }
         destSignature = "";
         updateRows();
@@ -131,12 +137,13 @@ public class NaviScreen extends Screen {
         viewIndices.clear();
         NaviDataPayload p = NaviClientStore.latest();
         if (p != null && p.listIncluded()) {
-            for (int i = 0; i < p.destinations().size()
-                    && viewIndices.size() < MAX_DEST_BUTTONS; i++) {
-                NaviDataPayload.Dest d = p.destinations().get(i);
-                if (!query.isEmpty() && !d.label().toLowerCase().contains(query)) continue;
-                viewIndices.add(i);
+            List<Integer> all = new ArrayList<>();
+            for (int i = 0; i < p.destinations().size(); i++) {
+                if (query.isEmpty() || p.destinations().get(i).label().toLowerCase().contains(query)) all.add(i);
             }
+            matching = all.size();
+            skipped = Math.max(0, Math.min(skipped, matching - rows()));
+            viewIndices.addAll(all.subList(skipped, Math.min(matching, skipped + rows())));
         }
         for (int row = 0; row < MAX_DEST_BUTTONS; row++) {
             boolean shown = row < viewIndices.size();
@@ -154,6 +161,20 @@ public class NaviScreen extends Screen {
             }
         }
         if (p != null) destSignature = signature(p);
+    }
+
+    /** The rows that fit between the search field and the buttons at the bottom. */
+    private int rows() {
+        return Math.max(1, Math.min(MAX_DEST_BUTTONS, (this.height - 34 - ROWS_TOP) / ROW_H));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount)) return true;
+        if (matching <= rows() || verticalAmount == 0) return false;
+        skipped -= (int) Math.signum(verticalAmount);
+        updateRows();
+        return true;
     }
 
     private static String signature(NaviDataPayload p) {
@@ -254,7 +275,7 @@ public class NaviScreen extends Screen {
         }
         if (p.listIncluded()) {
             context.text(this.font,
-                    Component.literal("目的地（☆/★ボタンでお気に入り切替）"),
+                    Component.literal(matching > rows() ? "目的地 " + (skipped + 1) + "〜" + (skipped + viewIndices.size()) + " / " + matching + "（ホイールで送る）" : "目的地（☆でお気に入り）"),
                     rightX(), 54, 0xFF9FB4C4);
             for (int row = 0; row < viewIndices.size(); row++) {
                 if (viewIndices.get(row) >= p.destinations().size()) continue;
@@ -274,14 +295,14 @@ public class NaviScreen extends Screen {
                 if (d.recent()) s.append(" ・ 最近");
                 context.text(this.font,
                         Component.literal(trim(s.toString(), RIGHT_W)),
-                        rightX(), 60 + row * 24, 0xFF9FB4C4);
+                        rightX(), ROWS_TOP + row * ROW_H, 0xFF9FB4C4);
             }
             if (viewIndices.isEmpty()) {
                 context.text(this.font,
                         Component.literal(query.isEmpty()
                                 ? "目的地がありません"
                                 : "検索に一致する目的地がありません"),
-                        rightX(), 60, 0xFF9FB4C4);
+                        rightX(), ROWS_TOP, 0xFF9FB4C4);
             }
         }
         // session5-navi: the map used to start at a fixed y=132, so with

@@ -39,6 +39,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
                 if (only.contains("crossing")) crossingLines(context, world);
                 if (only.contains("worlds")) otherWorlds(context, world);
                 if (only.contains("items")) items(context, world);
+                if (only.contains("small")) smallWindow(context, world);
                 return;
             }
             ownLine(context, world);
@@ -751,6 +752,78 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(40);
         context.takeScreenshot("phone");
         context.setScreen(() -> null);
+        smallWindow(context, world);
+    }
+
+    /** Every screen of the MOD in the window the game opens with, which is the smallest anybody plays in. */
+    private static void smallWindow(ClientGameTestContext context, TestSingleplayerContext world) {
+        context.getInput().resizeWindow(854, 480);
+        context.waitTicks(5);
+        run(world, "tp @s 0 -60 700 0 20");
+        run(world, "clear @s");
+        run(world, "ut phone");
+        context.waitTicks(20);
+        world.getServer().runOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            for (int i = 0; i < 8; i++) {
+                VehicleState car = VehicleManager.INSTANCE.spawn(i % 2 == 0 ? "ut:city_car" : "ut:city_bus", new Vec3(-20.5 + i * 6, -60, 712.5), 0);
+                player.getInventory().add(dev.ut.block.UtBlocks.makeKey(car.uuid, car.definitionId));
+            }
+            for (int i = 0; i < 6; i++) server.overworld().setBlock(new net.minecraft.core.BlockPos(-30 + i * 12, -61, 740 + i), dev.ut.block.UtBlocks.PARKING_BLOCK.defaultBlockState(), 3);
+        });
+        context.waitTicks(10);
+        context.getInput().pressKey(options -> options.keyUse);
+        context.waitTicks(40);
+        int at = 0;
+        for (String tab : List.of("タクシー", "車両管理", "お知らせ", "チャット", "ブラウザ", "管理", "SNS")) {
+            press(context, tab);
+            context.waitTicks(10);
+            context.takeScreenshot("small_phone_" + at++);
+        }
+        context.setScreen(() -> null);
+        world.getServer().runOnServer(server -> {
+            VehicleState car = VehicleManager.INSTANCE.all().iterator().next();
+            VehicleManager.INSTANCE.board(world.getConnection().getServerPlayer(), car, 0);
+        });
+        context.waitTicks(10);
+        String car = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.vehicleOf(world.getConnection().getServerPlayer().getUUID()).uuid.toString());
+        context.setScreen(() -> new dev.ut.client.screen.VehicleControlScreen(java.util.UUID.fromString(car),
+                () -> dev.ut.client.ClientVehicleStore.INSTANCE.all().stream().filter(v -> v.uuid().toString().equals(car)).findFirst().orElse(null)));
+        context.waitTicks(5);
+        context.takeScreenshot("small_control");
+        context.setScreen(dev.ut.client.screen.NaviScreen::new);
+        context.waitTicks(80);
+        context.takeScreenshot("small_navi");
+        context.setScreen(() -> null);
+        run(world, "ut drive menu");
+        context.waitTicks(80);
+        context.takeScreenshot("small_map");
+        context.setScreen(() -> null);
+        run(world, "ut leave");
+        clicks(world, new double[]{0, -60, 760, 1}, new double[]{80, -60, 760, 1});
+        run(world, "ut line finish");
+        context.waitTicks(5);
+        context.setScreen(dev.ut.client.screen.LinesScreen::new);
+        context.waitTicks(5);
+        context.takeScreenshot("small_lines");
+        context.setScreen(() -> new dev.ut.client.screen.UtSettingsScreen(null));
+        context.waitTicks(3);
+        context.takeScreenshot("small_settings");
+        context.setScreen(() -> null);
+        run(world, "ut line remove 1");
+    }
+
+    private static void press(ClientGameTestContext context, String words) {
+        context.runOnClient(client -> {
+            var screen = client.gui.screen();
+            for (var child : screen.children()) {
+                if (child instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().replace("•", "").equals(words)) {
+                    screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(b.getX() + 5, b.getY() + 5, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+                    return;
+                }
+            }
+            throw new AssertionError("no button " + words);
+        });
     }
 
     static void check(boolean fine, String otherwise) {

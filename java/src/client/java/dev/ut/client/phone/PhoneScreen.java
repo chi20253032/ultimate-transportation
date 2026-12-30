@@ -69,6 +69,8 @@ public class PhoneScreen extends Screen {
     private static final int PANEL_W = 340;
     private static final int PANEL_H = 240;
     private static final int MAX_ROWS = 6;
+    /** Rows scrolled past in the list of vehicles and of people. */
+    private static int skipped;
     private static final int MAX_DEST_ROWS = 4;
     private static final PhoneChatDataPayload EMPTY_CHAT =
             new PhoneChatDataPayload(List.of(), List.of(), "", List.of());
@@ -177,7 +179,7 @@ public class PhoneScreen extends Screen {
         tabNoticesButton = addRenderableWidget(Button.builder(Component.literal("お知らせ"),
                         b -> switchTab(2))
                 .bounds(x0 + 100, y0 + 24, 44, 18).build());
-        tabMessagesButton = addRenderableWidget(Button.builder(Component.literal("メッセージ"),
+        tabMessagesButton = addRenderableWidget(Button.builder(Component.literal("チャット"),
                         b -> switchTab(3))
                 .bounds(x0 + 147, y0 + 24, 44, 18).build());
         tabBrowserButton = addRenderableWidget(Button.builder(Component.literal("ブラウザ"),
@@ -244,9 +246,9 @@ public class PhoneScreen extends Screen {
         summonButtons.clear();
         lockButtons.clear();
         chestButtons.clear();
-        int shown = Math.min(MAX_ROWS, data.vehicles().size());
-        for (int i = 0; i < shown; i++) {
-            PhoneDataPayload.VehicleEntry e = data.vehicles().get(i);
+        List<PhoneDataPayload.VehicleEntry> vehicles = shown(data.vehicles());
+        for (int i = 0; i < vehicles.size(); i++) {
+            PhoneDataPayload.VehicleEntry e = vehicles.get(i);
             int ry = y0 + 52 + i * 24;
             Button summon = addRenderableWidget(Button.builder(Component.literal("呼ぶ"),
                             b -> send("summon", e.uuid()))
@@ -265,9 +267,8 @@ public class PhoneScreen extends Screen {
         }
 
         openThreadButtons.clear();
-        List<PartnerRow> rows = messagePartners();
-        int shownRows = Math.min(MAX_ROWS, rows.size());
-        for (int i = 0; i < shownRows; i++) {
+        List<PartnerRow> rows = shown(messagePartners());
+        for (int i = 0; i < rows.size(); i++) {
             PartnerRow row = rows.get(i);
             int ry = y0 + 52 + i * 24;
             Button open = addRenderableWidget(Button.builder(Component.literal("開く"),
@@ -415,7 +416,23 @@ public class PhoneScreen extends Screen {
                 "send_message", chat.openPartner(), text));
     }
 
+    /** The part of a list that is on the screen. */
+    private static <T> List<T> shown(List<T> all) {
+        int from = Math.max(0, Math.min(skipped, all.size() - MAX_ROWS));
+        return all.subList(from, Math.min(all.size(), from + MAX_ROWS));
+    }
+
+    private static String where(int all) {
+        int from = Math.max(0, Math.min(skipped, all - MAX_ROWS));
+        return (from + 1) + "〜" + Math.min(all, from + MAX_ROWS) + " / " + all;
+    }
+
     private void switchTab(int t) {
+        if (skipped != 0) {
+            skipped = 0;
+            this.tab = t;
+            rebuildWidgets();
+        }
         this.tab = t;
         if (t == 2) PhoneClient.markNoticesSeen(data.notices());
         if (t == 4) PhoneBrowser.ensureStarted();
@@ -464,8 +481,10 @@ public class PhoneScreen extends Screen {
 
     /** A tab button label: gold on the active tab, with count badges. */
     private Component tabLabel(String name, boolean active, int badge) {
-        Component label = Component.literal(name + (badge > 0 ? "(" + badge + ")" : ""));
-        return active ? label.copy().withStyle(ChatFormatting.GOLD) : label;
+        // The number would not fit on the button: a red dot says that there is something new.
+        var label = Component.literal(name);
+        if (active) label.withStyle(ChatFormatting.GOLD);
+        return badge > 0 ? label.append(Component.literal("•").withStyle(ChatFormatting.RED)) : label;
     }
 
     private void applyTabVisibility() {
@@ -515,7 +534,7 @@ public class PhoneScreen extends Screen {
         tabVehiclesButton.setMessage(tabLabel("車両管理", tab == 1, 0));
         tabNoticesButton.setMessage(tabLabel("お知らせ", tab == 2,
                 PhoneClient.unseenNotices(data.notices())));
-        tabMessagesButton.setMessage(tabLabel("メッセージ", tab == 3, unread));
+        tabMessagesButton.setMessage(tabLabel("チャット", tab == 3, unread));
         tabBrowserButton.setMessage(tabLabel("ブラウザ", tab == 4, 0));
         tabAdminButton.setMessage(tabLabel("管理", tab == 5, 0));
         // session5-sns
@@ -665,6 +684,12 @@ public class PhoneScreen extends Screen {
                     PhoneBrowser.scroll + (verticalAmount > 0 ? -3 : 3)));
             return true;
         }
+        int all = tab == 1 ? data.vehicles().size() : tab == 3 && !threadOpen() ? messagePartners().size() : 0;
+        if (all > MAX_ROWS && verticalAmount != 0) {
+            skipped = Math.max(0, Math.min(all - MAX_ROWS, skipped - (int) Math.signum(verticalAmount)));
+            rebuildWidgets();
+            return true;
+        }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
@@ -787,9 +812,9 @@ public class PhoneScreen extends Screen {
                         Component.literal("鍵を持つ車両がありません。"),
                         x0 + 10, y0 + 56, 0xFFB0B0B0);
             }
-            int shown = Math.min(MAX_ROWS, data.vehicles().size());
-            for (int i = 0; i < shown; i++) {
-                PhoneDataPayload.VehicleEntry e = data.vehicles().get(i);
+            List<PhoneDataPayload.VehicleEntry> vehicles = shown(data.vehicles());
+            for (int i = 0; i < vehicles.size(); i++) {
+                PhoneDataPayload.VehicleEntry e = vehicles.get(i);
                 int ry = y0 + 52 + i * 24;
                 String line = e.label() + "  " + e.distance() + "m  バッテリー" + e.battery() + "%  "
                         + (e.busy() ? "移動中" : e.locked() ? "施錠中" : "解錠中");
@@ -799,7 +824,7 @@ public class PhoneScreen extends Screen {
             }
             if (data.vehicles().size() > MAX_ROWS) {
                 context.text(this.font,
-                        Component.literal("…ほか " + (data.vehicles().size() - MAX_ROWS) + " 台（近い順に表示）"),
+                        Component.literal(where(data.vehicles().size()) + " 台目（近い順。ホイールで送る）"),
                         x0 + 10, y0 + 52 + MAX_ROWS * 24 + 2, 0xFF9FB4C4);
             }
         } else if (tab == 2) {
@@ -943,9 +968,9 @@ public class PhoneScreen extends Screen {
                         "メッセージできる相手がいません。ほかのプレイヤーがオンラインのとき、または会話履歴がある相手がここに表示されます。",
                         x0 + 10, y0 + 56, PANEL_W - 20, 0xFFB0B0B0);
             }
-            int shown = Math.min(MAX_ROWS, rows.size());
-            for (int i = 0; i < shown; i++) {
-                PartnerRow row = rows.get(i);
+            List<PartnerRow> onScreen = shown(rows);
+            for (int i = 0; i < onScreen.size(); i++) {
+                PartnerRow row = onScreen.get(i);
                 int ry = y0 + 52 + i * 24;
                 String name = row.name() + (row.unread() > 0 ? "（未読" + row.unread() + "）" : "");
                 context.text(this.font,
@@ -957,7 +982,7 @@ public class PhoneScreen extends Screen {
             }
             if (rows.size() > MAX_ROWS) {
                 context.text(this.font,
-                        Component.literal("…ほか " + (rows.size() - MAX_ROWS) + " 件"),
+                        Component.literal(where(rows.size()) + " 人目（ホイールで送る）"),
                         x0 + 10, y0 + 52 + MAX_ROWS * 24 + 2, 0xFF9FB4C4);
             }
             return;

@@ -38,15 +38,20 @@ public class VehicleControlScreen extends Screen {
 
     public VehicleControlScreen(UUID vehicleUuid,
                                 java.util.function.Supplier<VehicleSyncPayload.Entry> stateSupplier) {
-        super(Component.literal("ULTIMATE TRANSPORTATION — Control"));
+        super(Component.literal("操作画面"));
         this.vehicleUuid = vehicleUuid;
         this.stateSupplier = stateSupplier;
+    }
+
+    /** The first row of buttons: in the middle, but below the two columns of the state and with all rows on the screen. */
+    private int buttonsTop() {
+        return Math.min(Math.max(92, this.height / 2 - 10), this.height - 104);
     }
 
     @Override
     protected void init() {
         int cx = this.width / 2;
-        int y = this.height / 2 - 10;
+        int y = buttonsTop();
         accelButton = addRenderableWidget(Button.builder(Component.literal("加速 ▲"), b -> {
             throttle = Math.min(1.0, throttle + 0.25);
             brake = 0;
@@ -133,11 +138,8 @@ public class VehicleControlScreen extends Screen {
         super.extractRenderState(context);
         VehicleSyncPayload.Entry e = stateSupplier.get();
         int cx = this.width / 2;
-        // Status block sits higher than the button rows' anchor so the
-        // last line clears the first button row. Road EVs add two more
-        // lines (battery + lock), so the block moved up again when those
-        // were added (the lock line initially overlapped the buttons).
-        int top = this.height / 2 - 152;
+        // Two columns, so that the state fits above the buttons in a small window too.
+        int top = Math.max(6, buttonsTop() - 86);
         // NOTE: colours must be ARGB with an opaque alpha (0xFF......);
         // 24-bit RGB values have alpha 0 and render fully transparent
         // (the status text was invisible until session 6).
@@ -151,9 +153,9 @@ public class VehicleControlScreen extends Screen {
                 "車種: " + dev.ut.vehicle.Names.of(e.definitionId()),
                 String.format("現在速度: %.1f m/s (%.0f km/h)", e.speed(), e.speed() * 3.6),
                 String.format("位置: (%.1f, %.1f, %.1f)", e.x(), e.y(), e.z()),
-                String.format("進行方向 (yaw): %.0f°", e.yaw()),
+                "向き: " + compass(e.yaw()),
                 "ドア: " + (e.doorsOpen() ? "開" : "閉") + " / ライト: " + (e.lightsOn() ? "ON" : "OFF"),
-                String.format("スロットル: %.2f", throttle)));
+                throttle < 0 ? String.format("後退: %.0f%%", -throttle * 100) : String.format("アクセル: %.0f%%", throttle * 100)));
         // Road vehicles are EVs (battery charge synced in the snapshot)
         // and carry a key lock; show both in the status block.
         boolean road = e.definitionId().equals("ut:city_car")
@@ -163,15 +165,22 @@ public class VehicleControlScreen extends Screen {
             lines.add(String.format("バッテリー: %.0f%%", e.energy() * 100.0));
             lines.add("施錠: " + (e.locked() ? "あり（鍵が必要）" : "なし"));
         }
+        String notice = null;
         if ("ut:taxi".equals(e.definitionId())) {
-            lines.add("タクシー乗車中は操作できません。行き先はスマホで指定してください。");
+            notice = ("タクシー乗車中は操作できません。行き先はスマホで指定してください。");
         } else if (e.autopilot()) {
-            lines.add("自動運転中 — 手動運転ボタンは無効です（停止: Xキーを0.5秒長押し）");
+            notice = "自動運転中です。止めるには X キーを0.5秒押し続けてください。";
         }
+        if (notice != null) context.centeredText(this.font, Component.literal(notice), cx, top + 12, 0xFFFFD070);
         for (int i = 0; i < lines.size(); i++) {
-            context.centeredText(this.font,
-                    Component.literal(lines.get(i)), cx, top + 24 + i * 14, 0xFFE0E0E0);
+            context.text(this.font, Component.literal(lines.get(i)), i % 2 == 0 ? cx - 160 : cx + 10, top + 26 + i / 2 * 13, 0xFFE0E0E0);
         }
+    }
+
+    /** The way a vehicle points, in eight directions. */
+    private static String compass(float yaw) {
+        String[] names = {"南", "南西", "西", "北西", "北", "北東", "東", "南東"};
+        return names[Math.floorMod(Math.round(yaw / 45f), 8)];
     }
 
     @Override
