@@ -119,16 +119,8 @@ public final class VehicleRenderer {
                 : Math.min(0.1f, (now - lastFrameNanos) / 1_000_000_000f);
         lastFrameNanos = now;
 
-        // Camera forward (world space) for frustum culling: vehicles
-        // well behind the camera never submit vertices (session 3
-        // render optimization; the cone is generous and near vehicles
-        // are never culled).
-        float[] camFwd = null;
-        if (context.levelState().cameraRenderState.orientation != null) {
-            org.joml.Vector3f f = new org.joml.Vector3f(0, 0, -1);
-            context.levelState().cameraRenderState.orientation.transform(f);
-            camFwd = new float[]{f.x, f.y, f.z};
-        }
+        // What lies outside the picture is not drawn. Vehicles close by always are: their doors and lamps reach out.
+        var frustum = context.levelState().cameraRenderState.cullFrustum;
         final boolean rtActive = RtBridge.isActive();
         final boolean enh = GfxSettings.enhanced();
 
@@ -153,10 +145,10 @@ public final class VehicleRenderer {
             int[] lodD = GfxSettings.lodDistances();
             if (dist > lodD[2]) continue;
             int lod = dist < lodD[0] ? 0 : (dist < lodD[1] ? 1 : 2);
-            if (dist > 30 && camFwd != null) {
-                double dot = ((pos.x - cam.x) * camFwd[0] + (pos.y - cam.y) * camFwd[1]
-                        + (pos.z - cam.z) * camFwd[2]) / dist;
-                if (dot < -0.25) continue; // behind the camera: cull
+            if (dist > 30 && frustum != null) {
+                double reach = def.length() / 2 + def.width() / 2 + 2;
+                if (!frustum.isVisible(new net.minecraft.world.phys.AABB(pos.x - reach, pos.y - 2, pos.z - reach,
+                        pos.x + reach, pos.y + def.height() + 4, pos.z + reach))) continue;
             }
 
             // Advance the door animation toward the synced state.
