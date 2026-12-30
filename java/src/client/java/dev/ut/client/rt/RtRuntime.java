@@ -434,7 +434,8 @@ public final class RtRuntime implements RtApi {
         String[] order = {
                 "ut:city_car", "ut:taxi", "ut:city_bus", "ut:freight_truck",
                 "ut:commuter_train_front", "ut:commuter_train_car", "ut:shinkansen_front",
-                "ut:tram", "ut:maglev_shinkansen", "ut:small_plane", "ut:ferry"};
+                "ut:tram", "ut:maglev_shinkansen", "ut:small_plane", "ut:ferry",
+                "ut:shinkansen_car", "ut:express_front", "ut:express_car", "ut:helicopter"};
         List<Float> allVerts = new ArrayList<>();
         List<Float> allAttrs = new ArrayList<>();
         List<List<Float>> perDefVerts = new ArrayList<>();
