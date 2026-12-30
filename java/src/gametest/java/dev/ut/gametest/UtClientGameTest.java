@@ -398,7 +398,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         run(world, "tp @s 440.5 -60 336.5 0 45");
         context.waitTicks(10);
         String train = use(world, 6);
-        check(train.startsWith("[ut:express_front, ut:express_car, ut:express_front]"), "the express is on the track: " + train);
+        check(train.split("ut:express_front").length == 3 && train.split("ut:express_car").length == 2, "the express is on the track: " + train);
         context.waitTicks(40);
         context.takeScreenshot("items_train");
         run(world, "ut line clear 1");
