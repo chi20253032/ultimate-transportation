@@ -111,8 +111,18 @@ public final class UtClientGameTest implements FabricClientGameTest {
         return "";
     }
 
+    /** Whether the light of the road, or the crossing, holds the cars back now. */
+    private static boolean stops(TestSingleplayerContext world, boolean light) {
+        return world.getServer().computeOnServer(server -> {
+            var side = dev.ut.infra.Roadside.INSTANCE;
+            return light ? side.lightEntries().getFirst().aspect() == 2 : side.crossingEntries().getFirst().closed();
+        });
+    }
+
     /** A junction with lights and a crossing: a car drives itself along the road and waits where it has to. */
     private static void road(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 60 -58 600 -90 0");
+        context.waitTicks(40);
         run(world, "fill 0 -61 600 160 -61 604 ultimate_transportation:road_block");
         run(world, "fill 60 -61 560 64 -61 640 ultimate_transportation:road_block");
         world.getServer().runOnServer(server -> {
@@ -122,8 +132,8 @@ public final class UtClientGameTest implements FabricClientGameTest {
             }
         });
         run(world, "ut line finish");
-        run(world, "tp @s 0 -60 602 -90 0");
-        context.waitTicks(20);
+        check(world.getServer().computeOnServer(server -> server.overworld().getBlockState(new net.minecraft.core.BlockPos(80, -61, 602))
+                .is(dev.ut.block.UtBlocks.ROAD_BLOCK)), "a road to drive on");
         String made = world.getServer().computeOnServer(server -> {
             var side = dev.ut.infra.Roadside.INSTANCE;
             side.clickCrossing(new Vec3(110.5, -60, 602.5), false);
@@ -132,44 +142,50 @@ public final class UtClientGameTest implements FabricClientGameTest {
             side.clickLight(new Vec3(67.5, -60, 605.5), 270, false);
             side.clickLight(new Vec3(59.5, -60, 607.5), 0, false);
             side.clickLight(new Vec3(65.5, -60, 597.5), 180, false);
-            ServerPlayer player = world.getConnection().getServerPlayer();
-            var car = VehicleManager.INSTANCE.spawn("ut:city_car", new Vec3(4, -60, 602.5), -90);
-            VehicleManager.INSTANCE.board(player, car, 0);
-            return side.crossings() + " " + side.lights() + " " + dev.ut.road.RoadDriveManager.INSTANCE.startDrive(server, player, car,
-                    new dev.ut.road.RoadDriveManager.Destination("端", new Vec3(150, -60, 602.5), false, false));
+            return side.crossings() + " " + side.lights();
         });
-        check(made.startsWith("1 4 自動運転を開始"), "a car on its way past a crossing and four lights: " + made);
+        check(made.equals("1 4"), "a crossing and four lights: " + made);
         run(world, "ut line train 1 tram");
-        int waitedForLight = 0, waitedForTrain = 0;
-        boolean crossedClosed = false, ranRed = false, pictured = false, picturedLight = false;
-        double before = 4;
-        for (int i = 0; i < 900; i++) {
-            context.waitTicks(2);
-            double[] now = world.getServer().computeOnServer(server -> {
-                var car = VehicleManager.INSTANCE.all().stream().filter(v -> v.definitionId.equals("ut:city_car")).findFirst().orElseThrow();
-                var side = dev.ut.infra.Roadside.INSTANCE;
-                return new double[]{car.position.x, car.speed, side.crossingEntries().getFirst().closed() ? 1 : 0, side.lightEntries().getFirst().aspect()};
+        // A car comes to a light that has just turned red, and another one to a crossing that has just closed.
+        for (int leg = 0; leg < 2; leg++) {
+            boolean light = leg == 0;
+            boolean was = true, now = true;
+            for (int i = 0; i < 1500 && !(now && !was); i++) {
+                context.waitTicks(1);
+                was = now;
+                now = stops(world, light);
+            }
+            check(now && !was, light ? "the light turns red" : "the crossing closes");
+            double from = light ? 36 : 84, line = light ? 57.5 : 106.9, to = light ? 80 : 150;
+            String started = world.getServer().computeOnServer(server -> {
+                ServerPlayer player = world.getConnection().getServerPlayer();
+                for (var v : List.copyOf(VehicleManager.INSTANCE.all())) if (v.definitionId.equals("ut:city_car")) VehicleManager.INSTANCE.remove(v.uuid);
+                player.teleportTo(from, -60, 606);
+                var car = VehicleManager.INSTANCE.spawn("ut:city_car", new Vec3(from, -60, 602.5), -90);
+                VehicleManager.INSTANCE.board(player, car, 0);
+                return dev.ut.road.RoadDriveManager.INSTANCE.startDrive(server, player, car,
+                        new dev.ut.road.RoadDriveManager.Destination("この先", new Vec3(to, -60, 602.5), false, false));
             });
-            double front = now[0] + 2.2;
-            if (now[1] < 0.1 && front < 58) waitedForLight++;
-            if (now[1] < 0.1 && front > 95 && front < 110) waitedForTrain++;
-            if (before + 2.2 < 57.5 && front >= 57.5 && now[3] == 2) ranRed = true;
-            if (before + 2.2 < 106.8 && front >= 106.8 && now[2] == 1) crossedClosed = true;
-            if (!picturedLight && waitedForLight > 5) {
-                picturedLight = true;
-                context.takeScreenshot("road_red_light");
+            int waited = 0;
+            boolean ran = false, pictured = false;
+            double x = from;
+            for (int i = 0; i < 1000 && x < to - 5; i++) {
+                context.waitTicks(1);
+                boolean closed = stops(world, light);
+                double[] car = world.getServer().computeOnServer(server -> VehicleManager.INSTANCE.all().stream()
+                        .filter(v -> v.definitionId.equals("ut:city_car")).map(v -> new double[]{v.position.x, v.speed}).findFirst().orElseThrow());
+                if (x + 2.2 < line && car[0] + 2.2 >= line && closed) ran = true;
+                x = car[0];
+                if (car[1] < 0.1 && x + 2.2 < line && x > line - 14) waited++;
+                if (!pictured && waited > 15) {
+                    pictured = true;
+                    context.takeScreenshot(light ? "road_red_light" : "road_closed_crossing");
+                }
             }
-            if (!pictured && waitedForTrain > 40) {
-                pictured = true;
-                context.takeScreenshot("road_crossing");
-            }
-            before = now[0];
-            if (now[0] > 146) break;
+            System.out.println("UTTEST waited " + waited + " ticks at the " + (light ? "light" : "crossing") + ", got to " + x);
+            check(x >= to - 5, "the car arrives, not only to " + x + ": " + started);
+            check(!ran && waited > 15, "the car waits, it did for " + waited);
         }
-        check(before > 146, "the car arrives, not only to " + before);
-        check(!ranRed, "the car ran the red light");
-        check(!crossedClosed, "the car drove into the closed crossing");
-        System.out.println("UTTEST waited " + waitedForLight + " for the light and " + waitedForTrain + " for the train");
         run(world, "ut leave");
         for (String[] view : new String[][]{{"road_crossing_near", "104 -57 594 facing 111 -58 603"}, {"road_junction", "44 -53 590 facing 62 -57 602"}}) {
             run(world, "tp @s " + view[1]);
@@ -180,6 +196,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         String back = world.getServer().computeOnServer(server -> {
             ServerPlayer player = world.getConnection().getServerPlayer();
             var car = VehicleManager.INSTANCE.all().stream().filter(v -> v.definitionId.equals("ut:city_car")).findFirst().orElseThrow();
+            player.teleportTo(car.position.x, car.position.y, car.position.z + 4);
             VehicleManager.INSTANCE.board(player, car, 0);
             dev.ut.road.RoadDriveManager.INSTANCE.startDrive(server, player, car,
                     new dev.ut.road.RoadDriveManager.Destination("始まり", new Vec3(80, -60, 602.5), false, false));
