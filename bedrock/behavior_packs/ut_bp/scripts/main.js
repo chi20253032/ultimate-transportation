@@ -37,7 +37,7 @@
  *     train. Signal aspects and board live status derive from the
  *     fleet. There is still no physical autopilot on Bedrock.
  *   - Passenger information (Java session 18): "まもなく到着します"
- *     approach status from fleet ETAs, and "遅延 +N min" on the board
+ *     approach status from fleet ETAs, and "（N分遅れ）" on the board
  *     row served by a train that lost time to block conflicts.
  *   - Platform doors (Java session 14) cannot be rendered on Bedrock;
  *     the board shows their state only (ホームドア: 開/閉 from whether a
@@ -183,7 +183,7 @@ function buildMaglevPattern() {
 
 const DEFS = {
   "ut:commuter_train_front": {
-    displayName: "Commuter Train (Front)", category: "rail",
+    displayName: "通勤電車（先頭車）", category: "rail",
     maxSpeed: 33.3, acceleration: 0.9, brake: 1.1,
     powerType: "electric", couplable: true, isTrainHead: true,
     modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
@@ -197,7 +197,7 @@ const DEFS = {
     pattern: buildBoxPattern(3, 3, 10, "minecraft:white_concrete", "minecraft:glass"),
   },
   "ut:commuter_train_car": {
-    displayName: "Commuter Train (Car)", category: "rail",
+    displayName: "通勤電車（中間車）", category: "rail",
     maxSpeed: 33.3, acceleration: 0.9, brake: 1.1,
     powerType: "electric", couplable: true, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear", "pantograph"],
@@ -210,7 +210,7 @@ const DEFS = {
     pattern: buildBoxPattern(3, 3, 10, "minecraft:light_gray_concrete", "minecraft:glass"),
   },
   "ut:shinkansen_front": {
-    displayName: "Shinkansen (Front)", category: "rail",
+    displayName: "新幹線（先頭車）", category: "rail",
     maxSpeed: 88.9, acceleration: 0.7, brake: 0.9,
     powerType: "electric", couplable: true, isTrainHead: true,
     modelParts: ["body", "nose", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
@@ -229,7 +229,7 @@ const DEFS = {
     ],
   },
   "ut:city_car": {
-    displayName: "City Car", category: "road",
+    displayName: "乗用車", category: "road",
     maxSpeed: 27.8, acceleration: 3.0, brake: 6.0,
     powerType: "battery", couplable: false, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear"],
@@ -252,7 +252,7 @@ const DEFS = {
     ],
   },
   "ut:taxi": {
-    displayName: "Taxi", category: "road",
+    displayName: "タクシー", category: "road",
     maxSpeed: 25.0, acceleration: 2.6, brake: 5.5,
     powerType: "battery", couplable: false, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "taxi_sign"],
@@ -283,7 +283,7 @@ const DEFS = {
     ],
   },
   "ut:city_bus": {
-    displayName: "City Bus", category: "road",
+    displayName: "路線バス", category: "road",
     maxSpeed: 22.2, acceleration: 1.8, brake: 4.0,
     powerType: "battery", couplable: false, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_right", "lights_front", "lights_rear", "destination_sign"],
@@ -298,7 +298,7 @@ const DEFS = {
     pattern: buildBoxPattern(2, 3, 8, "minecraft:yellow_concrete", "minecraft:glass"),
   },
   "ut:freight_truck": {
-    displayName: "Freight Truck", category: "road",
+    displayName: "トラック", category: "road",
     maxSpeed: 19.4, acceleration: 1.2, brake: 3.5,
     powerType: "battery", couplable: false, isTrainHead: false,
     modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "cargo_box"],
@@ -329,7 +329,7 @@ const DEFS = {
     ],
   },
   "ut:small_plane": {
-    displayName: "Small Propeller Plane", category: "air",
+    displayName: "軽飛行機", category: "air",
     maxSpeed: 70.0, acceleration: 2.5, brake: 3.0,
     powerType: "diesel", couplable: false, isTrainHead: false,
     modelParts: ["body", "wings", "propeller", "tail", "lights_front"],
@@ -354,7 +354,7 @@ const DEFS = {
     ],
   },
   "ut:ferry": {
-    displayName: "Passenger Ferry", category: "water",
+    displayName: "フェリー", category: "water",
     maxSpeed: 12.0, acceleration: 0.5, brake: 0.6,
     powerType: "diesel", couplable: false, isTrainHead: false,
     modelParts: ["body", "bridge", "lights_front", "lights_rear"],
@@ -374,7 +374,7 @@ const DEFS = {
     ],
   },
   "ut:tram": {
-    displayName: "Tram", category: "rail",
+    displayName: "路面電車", category: "rail",
     maxSpeed: 16.7, acceleration: 1.0, brake: 1.3,
     powerType: "electric", couplable: false, isTrainHead: true,
     modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
@@ -403,7 +403,7 @@ const DEFS = {
   },
   // Pack 2.0.0: the four new vehicles of the Java edition.
   "ut:shinkansen_car": {
-    displayName: "Shinkansen (Car)", category: "rail",
+    displayName: "新幹線（中間車）", category: "rail",
     maxSpeed: 88.9, acceleration: 0.7, brake: 0.9,
     powerType: "electric", couplable: true, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear", "pantograph"],
@@ -421,7 +421,7 @@ const DEFS = {
     ],
   },
   "ut:express_front": {
-    displayName: "Panorama Express (Front Car)", category: "rail",
+    displayName: "展望特急（先頭車）", category: "rail",
     maxSpeed: 44.4, acceleration: 0.9, brake: 1.1,
     powerType: "electric", couplable: true, isTrainHead: true,
     modelParts: ["body", "cab", "wheels", "doors_left", "doors_right", "lights_front", "lights_rear", "pantograph"],
@@ -442,7 +442,7 @@ const DEFS = {
     ],
   },
   "ut:express_car": {
-    displayName: "Panorama Express (Car)", category: "rail",
+    displayName: "展望特急（中間車）", category: "rail",
     maxSpeed: 44.4, acceleration: 0.9, brake: 1.1,
     powerType: "electric", couplable: true, isTrainHead: false,
     modelParts: ["body", "wheels", "doors_left", "doors_right", "lights_rear"],
@@ -458,7 +458,7 @@ const DEFS = {
     ],
   },
   "ut:helicopter": {
-    displayName: "Helicopter", category: "air",
+    displayName: "ヘリコプター", category: "air",
     maxSpeed: 55.0, acceleration: 5.0, brake: 7.0,
     powerType: "diesel", couplable: false, isTrainHead: false,
     modelParts: ["body", "rotor", "tail", "skids", "doors_left", "doors_right", "lights_front"],
@@ -480,7 +480,7 @@ const DEFS = {
     ],
   },
   "ut:maglev_shinkansen": {
-    displayName: "Maglev Shinkansen (Front)", category: "rail",
+    displayName: "リニア新幹線", category: "rail",
     maxSpeed: 138.9, acceleration: 2.0, brake: 1.4,
     powerType: "electric", couplable: false, isTrainHead: true,
     modelParts: ["body", "nose", "doors_left", "doors_right", "lights_front", "lights_rear", "levitation_skirt"],
@@ -977,7 +977,7 @@ function routeWithArcs(path, stops) {
 
 const ROUTES = {
   "ut:loop_line": {
-    name: "Central Loop Line",
+    name: "中央線",
     category: "rail",
     headwayS: 1200,
     firstDepartureS: 0,
@@ -998,13 +998,13 @@ const ROUTES = {
         { x: 180, y: 64, z: 20 }, { x: 240, y: 64, z: 0 },
       ],
       [
-        { name: "Central Station", pathIndex: 0, travelOffsetS: 0 },
-        { name: "Harbor Station", pathIndex: 2, travelOffsetS: 150 },
-        { name: "Airport Station", pathIndex: 4, travelOffsetS: 300 },
+        { name: "中央駅", pathIndex: 0, travelOffsetS: 0 },
+        { name: "港駅", pathIndex: 2, travelOffsetS: 150 },
+        { name: "空港駅", pathIndex: 4, travelOffsetS: 300 },
       ]),
   },
   "ut:airport_express": {
-    name: "Airport Express Line",
+    name: "空港特急線",
     category: "rail",
     headwayS: 900,
     firstDepartureS: 0,
@@ -1023,12 +1023,12 @@ const ROUTES = {
         { x: 160, y: 64, z: -16 }, { x: 240, y: 64, z: 0 },
       ],
       [
-        { name: "Central Station", pathIndex: 0, travelOffsetS: 0 },
-        { name: "Airport Station", pathIndex: 3, travelOffsetS: 240 },
+        { name: "中央駅", pathIndex: 0, travelOffsetS: 0 },
+        { name: "空港駅", pathIndex: 3, travelOffsetS: 240 },
       ]),
   },
   "ut:city_bus_1": {
-    name: "City Bus Route 1",
+    name: "路線バス1号系統",
     category: "road",
     headwayS: 900,
     firstDepartureS: 0,
@@ -1038,8 +1038,8 @@ const ROUTES = {
     ...routeWithArcs(
       [{ x: 8, y: 64, z: 12 }, { x: 60, y: 64, z: 30 }],
       [
-        { name: "Central Bus Stop", pathIndex: 0, travelOffsetS: 0 },
-        { name: "Station Front", pathIndex: 1, travelOffsetS: 120 },
+        { name: "中央バス停", pathIndex: 0, travelOffsetS: 0 },
+        { name: "駅前", pathIndex: 1, travelOffsetS: 120 },
       ]),
   },
 };
@@ -1303,7 +1303,7 @@ function liveStatusLine(route, stopIndex, nowS) {
 
 /**
  * Departure-board rows for one stop: the timetable rows, with
- * " 遅延 +N min" appended to the first row when the train that will
+ * "（N分遅れ）" appended to the first row when the train that will
  * serve this stop next has lost at least one service minute to block
  * conflicts (Java session 18 format; on-time trains get no suffix).
  * Pure.
@@ -1312,7 +1312,7 @@ function boardRows(route, stopIndex, nowS, count = 3) {
   const rows = departureBoardLines(route, stopIndex, nowS, count);
   const next = nextArrival(route, stopIndex, nowS);
   const delayMin = next ? Math.floor(next.train.delayS / 60) : 0;
-  if (rows.length > 0 && delayMin >= 1) rows[0] += ` 遅延 +${delayMin} min`;
+  if (rows.length > 0 && delayMin >= 1) rows[0] += `（${delayMin}分遅れ）`;
   return rows;
 }
 
@@ -1352,7 +1352,7 @@ function transferGuidance(stationName, nowS) {
     if (options.length < 2) continue;
     options.sort((a, b) => a.dep - b.dep);
     const mins = Math.floor((options[0].dep - nowS) / 60);
-    lines.push(`乗換案内: ${dest.replace(/ Station$/, "")} 行き次発は ${options[0].route.name} (${mins} min)`);
+    lines.push(`乗り換え: ${dest}へは${options[0].route.name}が先（${mins <= 0 ? "まもなく" : `あと${mins}分`}）`);
   }
   return lines;
 }
@@ -2694,7 +2694,7 @@ async function openMainForm(player) {
   }
   if (res.selection === 2) {
     const lines = [...vehicles.values()].map(
-      (v) => `- ${v.scrap ? "（片づけ待ち）" : ""}${DEFS[v.definitionId]?.displayName ?? v.definitionId} (${v.uuid}) speed=${v.speed.toFixed(1)}m/s`);
+      (v) => `- ${v.scrap ? "（片づけ待ち）" : ""}${DEFS[v.definitionId]?.displayName ?? v.definitionId} ${(Math.abs(v.speed) * 3.6).toFixed(0)} km/h（${v.uuid}）`);
     player.sendMessage("§b[UT] 車両一覧§r\n" + (lines.join("\n") || "(なし)"));
   }
   if (res.selection === 3) {
@@ -2737,7 +2737,7 @@ async function openMainForm(player) {
       trains.forEach((t, i) => {
         lines.push(`${route.name} 列車${i + 1}: 起点から ${t.arcM.toFixed(0)}m` +
           `${t.dwelling ? `、${route.stops[t.stopIndex].name} に${t.retreating ? "退避" : ""}停車中` : ""}` +
-          `${t.delayS >= 60 ? `（遅延 +${Math.floor(t.delayS / 60)} min）` : ""}`);
+          `${t.delayS >= 60 ? `（${Math.floor(t.delayS / 60)}分遅れ）` : ""}`);
       });
       for (const ex of simulatedExtras(route, nowS)) {
         lines.push(`${route.name} ${DEFS[ex.type]?.displayName ?? ex.type}: 起点から ${ex.arcM.toFixed(0)}m` +

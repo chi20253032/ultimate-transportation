@@ -164,7 +164,7 @@ check("t=160s: dwelling at Harbor (stop 1)", dwelling.active && dwelling.dwellin
 check("t=160s: arc = Harbor arc", approx(dwelling.arcM, loop.stops[1].arcM, 0.01));
 check("t=400s: service finished (inactive)", simulatedService(loop, 400).active === false);
 check("t=1210s: next service active", simulatedService(loop, 1210).active === true);
-check("live status: Harbor 停車中", liveStatusLine(loop, 1, 160) === "Harbor Station: 停車中", liveStatusLine(loop, 1, 160));
+check("live status: Harbor 停車中", liveStatusLine(loop, 1, 160) === "港駅: 停車中", liveStatusLine(loop, 1, 160));
 check("live status: Airport 列車接近中 約126m", liveStatusLine(loop, 2, 160).includes("列車接近中 約126m"), liveStatusLine(loop, 2, 160));
 const sig = signalLines(loop, 160);
 check("signal 3 RED + occupied at t=160s", sig[2].includes("赤（停止）") && sig[2].includes("列車在線"), sig[2]);
@@ -199,7 +199,7 @@ const express = ROUTES["ut:airport_express"];
 check("express exists, rail", !!express && express.category === "rail");
 check("express length ≈ 243.17m", approx(express.lengthM, 243.17, 0.01), `${express.lengthM}`);
 check("express has 2 stops (Central/Airport)", express.stops.length === 2 &&
-  express.stops[0].name === "Central Station" && express.stops[1].name === "Airport Station");
+  express.stops[0].name === "中央駅" && express.stops[1].name === "空港駅");
 check("express stop arcs 0 / full length", approx(express.stops[0].arcM, 0, 0.001) && approx(express.stops[1].arcM, express.lengthM, 0.001));
 check("express headway 900s / offsets 0,240",
   express.headwayS === 900 && express.stops.map((s) => s.travelOffsetS).join(",") === "0,240");
@@ -248,23 +248,23 @@ check("ETA: loop train at t=145 reaches Harbor in ≈5s", approx(arrivalEtaS(loo
   `${arrivalEtaS(loop, simulatedFleet(loop, 145)[0], 1)}`);
 
 console.log("[10] Passenger information: approach / delay / platform doors / transfer (follow-up: Java sessions 13/14/18)");
-check("approach status at t=145 Harbor", liveStatusLine(loop, 1, 145) === "Harbor Station: まもなく到着します", liveStatusLine(loop, 1, 145));
+check("approach status at t=145 Harbor", liveStatusLine(loop, 1, 145) === "港駅: まもなく到着します", liveStatusLine(loop, 1, 145));
 const harborDelay = boardRows(loop, 1, 560, 2);
 // Session 22: at t=560 the serving train has retreated to Central
 // (120 s lost), so the suffix grew from +1 min (hold-in-place era)
 // to +2 min.
-check("Harbor board t=560 first row has 遅延 +2 min (retreat)", harborDelay[0].includes("遅延 +2 min"), harborDelay[0]);
+check("Harbor board t=560 first row has 遅延 +2 min (retreat)", harborDelay[0].includes("2分遅れ"), harborDelay[0]);
 const harborOnTime = boardRows(loop, 1, 160, 2);
-check("Harbor board t=160 has no delay suffix", !harborOnTime[0].includes("遅延"), harborOnTime[0]);
+check("Harbor board t=160 has no delay suffix", !harborOnTime[0].includes("遅れ"), harborOnTime[0]);
 check("platform door open while dwelling (Harbor t=160)", platformDoorLine(loop, 1, 160) === "ホームドア: 開", platformDoorLine(loop, 1, 160));
 check("platform door closed otherwise (Central t=160)", platformDoorLine(loop, 0, 160) === "ホームドア: 閉", platformDoorLine(loop, 0, 160));
-const guideCentral = transferGuidance("Central Station", 100);
+const guideCentral = transferGuidance("中央駅", 100);
 check("transfer guidance at Central picks the express (13 min)", guideCentral.length === 1 &&
-  guideCentral[0] === "乗換案内: Airport 行き次発は Airport Express Line (13 min)", JSON.stringify(guideCentral));
-const guideAirport = transferGuidance("Airport Station", 100);
+  guideCentral[0] === "乗り換え: 空港駅へは空港特急線が先（あと13分）", JSON.stringify(guideCentral));
+const guideAirport = transferGuidance("空港駅", 100);
 check("transfer guidance at Airport picks the express (2 min)", guideAirport.length === 1 &&
-  guideAirport[0] === "乗換案内: Central 行き次発は Airport Express Line (2 min)", JSON.stringify(guideAirport));
-check("no transfer guidance at Harbor (single route)", transferGuidance("Harbor Station", 100).length === 0);
+  guideAirport[0] === "乗り換え: 中央駅へは空港特急線が先（あと2分）", JSON.stringify(guideAirport));
+check("no transfer guidance at Harbor (single route)", transferGuidance("港駅", 100).length === 0);
 
 console.log("[11] Tram + maglev (session 22: Java sessions 19/20 parity)");
 const tram = DEFS["ut:tram"];
@@ -291,11 +291,11 @@ console.log("[12] Station structures + platform doors (session 22: Java session 
 const stations = uniqueStations(true);
 check("3 unique rail stations across routes", stations.length === 3, `${stations.length}`);
 check("5 unique stops including bus stops", uniqueStations().length === 5, `${uniqueStations().length}`);
-const central = stations.find((s) => s.name === "Central Station");
+const central = stations.find((s) => s.name === "中央駅");
 check("Central served by 2 routes, Airport by 2, Harbor by 1",
   central.serves.length === 2 &&
-  stations.find((s) => s.name === "Airport Station").serves.length === 2 &&
-  stations.find((s) => s.name === "Harbor Station").serves.length === 1);
+  stations.find((s) => s.name === "空港駅").serves.length === 2 &&
+  stations.find((s) => s.name === "港駅").serves.length === 1);
 check("stop world positions retained (Central = origin)", loop.stops[0].pos.x === 0 && loop.stops[0].pos.y === 64 && loop.stops[0].pos.z === 0,
   JSON.stringify(loop.stops[0].pos));
 const plan = stationPlan({ x: 0, y: 64, z: 0 });
