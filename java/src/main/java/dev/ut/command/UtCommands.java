@@ -219,7 +219,7 @@ public final class UtCommands {
         if (def != null && "road".equals(def.category())) {
             v.locked = true;
             boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, defId));
-            if (!given) player.drop(UtBlocks.makeKey(v.uuid, defId), false, net.minecraft.world.entity.player.Prediction.TODO);
+            if (!given) player.drop(UtBlocks.makeKey(v.uuid, defId), false, net.minecraft.util.Prediction.SERVER_ONLY);
             ctx.getSource().sendSuccess(() -> Component.literal(
                     "この道路車両は施錠状態でスポーンし、対応する車両キーを渡しました。"
                             + "鍵がないと運転できません（/ut unlock で解錠、/ut key で再発行）。"), false);
@@ -842,7 +842,7 @@ public final class UtCommands {
         boolean given = player.getInventory().add(
                 new net.minecraft.world.item.ItemStack(dev.ut.phone.PhoneItems.SMARTPHONE));
         if (!given) {
-            player.drop(new net.minecraft.world.item.ItemStack(dev.ut.phone.PhoneItems.SMARTPHONE), false, net.minecraft.world.entity.player.Prediction.TODO);
+            player.drop(new net.minecraft.world.item.ItemStack(dev.ut.phone.PhoneItems.SMARTPHONE), false, net.minecraft.util.Prediction.SERVER_ONLY);
         }
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "スマートフォンを渡しました。手に持って右クリックで開きます。"), false);
@@ -909,7 +909,7 @@ public final class UtCommands {
             return 0;
         }
         boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, v.definitionId));
-        if (!given) player.drop(UtBlocks.makeKey(v.uuid, v.definitionId), false, net.minecraft.world.entity.player.Prediction.TODO);
+        if (!given) player.drop(UtBlocks.makeKey(v.uuid, v.definitionId), false, net.minecraft.util.Prediction.SERVER_ONLY);
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "車両キーを発行しました: " + v.definitionId + " " + v.uuid), false);
         return 1;

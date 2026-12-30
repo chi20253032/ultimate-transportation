@@ -22,4 +22,5 @@ jobs:
           echo "$JARS"
           CP=$(echo "$JARS" | tr '\n' ':')
           for j in $JARS; do unzip -l $j | awk '{print $4}' | grep -E '^(net/minecraft/client/(renderer|gui)|com/mojang/(blaze3d|renderpearl|math))' | grep '\.class$' ; done | sort -u | sed 's/^/CLS /'
-          for c in $(cat ../.github/tmp/api.txt); do echo "=== $c"; javap -p -cp "$CP" "$c" 2>&1 | grep -v "Compiled from\|lambda\\$"; done
+          for j in $JARS; do unzip -l $j | awk '{print $4}' | grep -E '^com/mojang/renderpearl/api' | grep '\.class$'; done | sed 's/^/CLS /'
+          javap -p -cp "$CP" $(cat ../.github/tmp/api.txt) 2>&1 | grep -v "lambda\\$" | sed -E 's/^Compiled from.*/=/' > /tmp/o; cat /tmp/o

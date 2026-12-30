@@ -13,7 +13,7 @@ import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
-import net.minecraft.world.level.block.entity.SignText;
+import net.minecraft.world.level.block.entity.SignTextSlot;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
@@ -318,10 +318,10 @@ public final class StationBuilder {
         if (!world.getBlockState(pos).is(Blocks.OAK_SIGN)) return false;
         if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
         String shortName = stop.name().replace(" Station", "");
-        SignText text = new SignText()
-                .setMessage(0, Component.literal(shortName))
-                .setMessage(1, Component.literal("Station"));
-        sign.setText(text, true);
+        sign.updateText(text -> text.asMutable()
+                .setLine(0, Component.literal(shortName))
+                .setLine(1, Component.literal("Station"))
+                .asImmutable(), SignTextSlot.FRONT);
         sign.setChanged();
         world.getChunkSource().blockChanged(pos);
         return true;
