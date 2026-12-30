@@ -59,6 +59,9 @@ pub fn build_parts(
     let body_color = match def.id.as_str() {
         "ut:maglev_shinkansen" => 0xEDEDF2,
         "ut:tram" => 0xE8E8E8,
+        "ut:shinkansen_car" => 0xEDEFF2,
+        "ut:express_front" | "ut:express_car" => 0xC8372D,
+        "ut:helicopter" => 0xD9E2EA,
         _ => 0x3A6EA5,
     };
     parts.push(PartBox {
@@ -135,6 +138,28 @@ pub fn build_parts(
             size: Vec3::new(1.6, raise, 0.2),
             color: 0x555555,
         });
+    }
+    if def.model_parts.iter().any(|p| p == "rotor") {
+        // Helicopter (2.0.0): two blades that turn once it flies.
+        for turn in [0.0, 90.0] {
+            let long = (wheel_angle_deg + turn).rem_euclid(180.0) < 90.0;
+            parts.push(PartBox {
+                part: "rotor".into(),
+                center: Vec3::new(0.0, h, l * 0.05),
+                size: if long { Vec3::new(9.4, 0.06, 0.3) } else { Vec3::new(0.3, 0.06, 9.4) },
+                color: 0x2B2F33,
+            });
+        }
+    }
+    if def.model_parts.iter().any(|p| p == "skids") {
+        for side in [-1.0, 1.0] {
+            parts.push(PartBox {
+                part: "skid".into(),
+                center: Vec3::new(side * w * 0.42, 0.06, 0.0),
+                size: Vec3::new(0.12, 0.12, l * 0.45),
+                color: 0x50565B,
+            });
+        }
     }
     if state.lights_on && def.model_parts.iter().any(|p| p == "lights_front") {
         parts.push(PartBox {
@@ -262,5 +287,17 @@ mod tests {
         let parts = build_parts(&d, &s, Lod::Full, 0.0);
         assert!(parts.iter().any(|p| p.part == "headlight_glow"));
         assert!(build_parts(&d, &s, Lod::Culled, 0.0).is_empty());
+    }
+
+    #[test]
+    fn helicopter_has_a_rotor_and_skids_instead_of_wheels() {
+        let mut d = def();
+        d.id = "ut:helicopter".into();
+        d.model_parts = ["body", "rotor", "tail", "skids", "lights_front"].map(String::from).to_vec();
+        let s = VehicleState::new("v", "ut:helicopter", Vec3::default(), 0.0);
+        let parts = build_parts(&d, &s, Lod::Full, 0.0);
+        assert_eq!(parts.iter().filter(|p| p.part == "rotor").count(), 2);
+        assert_eq!(parts.iter().filter(|p| p.part == "skid").count(), 2);
+        assert!(!parts.iter().any(|p| p.part.starts_with("wheel")));
     }
 }

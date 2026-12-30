@@ -17,6 +17,7 @@ pub mod network;
 pub mod rescue;
 pub mod road;
 pub mod roadnav;
+pub mod roadside;
 pub mod route;
 pub mod smoothing;
 pub mod sns;
@@ -24,6 +25,7 @@ pub mod station;
 pub mod signal;
 pub mod storage;
 pub mod taxi;
+pub mod track;
 pub mod traffic;
 pub mod vehicle;
 
@@ -313,7 +315,7 @@ mod tests {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../common/vehicle-definitions.json");
         let json = std::fs::read_to_string(path).expect("common vehicle definitions exist");
         let mut world = TransportWorld::new();
-        assert_eq!(world.load_definitions_json(&json).unwrap(), 11);
+        assert_eq!(world.load_definitions_json(&json).unwrap(), 15);
         // Java session 2: the taxi — a battery road car with the
         // roof sign, driven by the TaxiService state machine
         // (crate::taxi).
