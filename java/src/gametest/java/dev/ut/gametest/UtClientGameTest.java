@@ -117,6 +117,15 @@ public final class UtClientGameTest implements FabricClientGameTest {
         return "";
     }
 
+    /** Roads out to where nobody is: the command for it only reaches what is loaded. */
+    static void pave(net.minecraft.server.MinecraftServer server, int x0, int z0, int x1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                server.overworld().setBlockAndUpdate(new net.minecraft.core.BlockPos(x, -61, z), dev.ut.block.UtBlocks.ROAD_BLOCK.defaultBlockState());
+            }
+        }
+    }
+
     /** Whether the light of the road, or the crossing, holds the cars back now. */
     private static boolean stops(TestSingleplayerContext world, boolean light) {
         return world.getServer().computeOnServer(server -> {
@@ -129,8 +138,10 @@ public final class UtClientGameTest implements FabricClientGameTest {
     private static void road(ClientGameTestContext context, TestSingleplayerContext world) {
         run(world, "tp @s 60 -58 600 -90 0");
         context.waitTicks(40);
-        run(world, "fill 0 -61 600 160 -61 604 ultimate_transportation:road_block");
-        run(world, "fill 60 -61 560 64 -61 640 ultimate_transportation:road_block");
+        world.getServer().runOnServer(server -> {
+            pave(server, 0, 600, 160, 604);
+            pave(server, 60, 560, 64, 640);
+        });
         world.getServer().runOnServer(server -> {
             ServerPlayer player = world.getConnection().getServerPlayer();
             for (double[] c : new double[][]{{110, -60, 540}, {110, -60, 602}, {110, -60, 670}}) {

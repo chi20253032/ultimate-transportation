@@ -57,7 +57,7 @@ final class TwoPlayers {
             String mine = context.computeOnClient(client -> client.getGameProfile().name());
             server.runOnServer(s -> {
                 ServerPlayer driver = s.getPlayerList().getPlayerByName(mine), other = other(s, mine);
-                s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), "fill 0 -61 0 150 -61 4 ultimate_transportation:road_block");
+                UtClientGameTest.pave(s, 0, 0, 150, 4);
                 driver.teleportTo(4, -60, 6);
                 other.teleportTo(6, -60, 6);
                 for (double[] c : new double[][]{{20, 20}, {70, 24}, {130, 20}}) TrackDrafts.INSTANCE.click(driver, new Vec3(c[0], -60, c[1]), false);
