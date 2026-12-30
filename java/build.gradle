@@ -1,5 +1,5 @@
 plugins {
-    id 'fabric-loom' version '1.11-SNAPSHOT'
+    id 'fabric-loom' version "${loom_version}"
     id 'maven-publish'
 }
 
@@ -11,7 +11,25 @@ base {
 }
 
 repositories {
-    // Add repositories to retrieve artifacts from in here.
+    // Rinku, the optional browser the Web UI draws with. It is only compiled against, never bundled.
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { name = 'JogAmp'; url = 'https://jogamp.org/deployment/maven' } }
+        filter { includeGroup 'org.jogamp.jogl'; includeGroup 'org.jogamp.gluegen' }
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        ultimate_transportation {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
 }
 
 dependencies {
@@ -19,6 +37,19 @@ dependencies {
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    modClientCompileOnly "maven.modrinth:rinku:${project.rinku_version}"
+
+    // Ray tracing talks to Vulkan itself, and the built-in browser needs JCEF: both travel inside the jar.
+    for (dep in ["org.lwjgl:lwjgl-vulkan:${project.lwjgl_version}",
+                 "me.friwi:jcefmaven:${project.jcefmaven_version}",
+                 "me.friwi:jcef-api:${project.jcef_api_version}",
+                 "org.jogamp.jogl:jogl-all:2.4.0",
+                 "org.jogamp.gluegen:gluegen-rt:2.4.0",
+                 "org.apache.commons:commons-compress:1.28.0"]) {
+        clientImplementation(dep) { transitive = false }
+        include(dep) { transitive = false }
+    }
 }
 
 processResources {
@@ -30,6 +61,8 @@ processResources {
 
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 21
+    it.options.encoding = 'UTF-8'
+    it.options.compilerArgs << '-Xmaxerrs' << '2000'
 }
 
 java {
@@ -40,6 +73,6 @@ java {
 
 jar {
     from("LICENSE") {
-        rename { "${it}_${project.archivesBaseName}" }
+        rename { "${it}_${project.archives_base_name}" }
     }
 }
