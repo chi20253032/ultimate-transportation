@@ -32,6 +32,17 @@ loom {
     }
 }
 
+// The game itself is started and looked at: gradle runClientGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "ultimate_transportation_gametest"
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"

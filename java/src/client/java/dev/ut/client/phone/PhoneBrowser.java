@@ -1,5 +1,6 @@
 package dev.ut.client.phone;
 
+import net.minecraft.client.Minecraft;
 import dev.ut.parallel.UtExecutors;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;

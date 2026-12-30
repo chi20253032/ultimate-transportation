@@ -178,13 +178,13 @@ public final class VehicleRenderer {
 
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-e.yaw()));
+            matrices.rotate(com.mojang.math.Axis.YP.rotationDegrees(-e.yaw()));
             // Road vehicles pitch with the terrain (session 15): the synced
             // pitch is nose-up positive and the model's front is +Z, so a
             // negative X rotation raises the nose. Other categories keep
             // their existing (flat) presentation.
             if ("road".equals(def.category()) && e.pitch() != 0f) {
-                matrices.mulPose(com.mojang.math.Axis.XP.rotationDegrees(-e.pitch()));
+                matrices.rotate(com.mojang.math.Axis.XP.rotationDegrees(-e.pitch()));
             }
             // 1.21.11 rendering goes through the ordered command queue: the
             // matrix entry is captured at submission time and the geometry is

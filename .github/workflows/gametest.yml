@@ -1,0 +1,46 @@
+name: Play the game
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gametest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  client:
+    name: Real game with a player in it
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: java
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "9.9.4"
+      - name: A screen and a graphics card made of software
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri fonts-noto-cjk imagemagick
+      - name: Play
+        run: xvfb-run -a -s "-screen 0 1280x720x24" gradle --no-daemon --console=plain runClientGameTest
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: java/build/run/clientGameTest/screenshots
+          if-no-files-found: warn
+      - name: Pictures for the log
+        if: always() && github.ref != 'refs/heads/main'
+        run: "[ ! -f ../.github/tmp/shots.py ] || python3 ../.github/tmp/shots.py build/run/clientGameTest"

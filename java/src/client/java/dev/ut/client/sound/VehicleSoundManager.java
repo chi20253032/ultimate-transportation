@@ -185,7 +185,7 @@ public final class VehicleSoundManager {
 
             // --- engine loop lifecycle --------------------------------
             VehicleEngineSound loop = loops.get(e.uuid());
-            if (loop != null && loop.isDone()) {
+            if (loop != null && loop.isStopped()) {
                 loops.remove(e.uuid());
                 loop = null;
             }

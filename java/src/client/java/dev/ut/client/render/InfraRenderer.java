@@ -65,7 +65,7 @@ public final class InfraRenderer {
             if (cam.distanceTo(pos) > 320) continue;
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.mulPose(Axis.YP.rotationDegrees(-s.yaw()));
+            matrices.rotate(Axis.YP.rotationDegrees(-s.yaw()));
             context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawSignal(buffer, entry, s.aspect()));
             matrices.popPose();
@@ -75,7 +75,7 @@ public final class InfraRenderer {
             if (cam.distanceTo(pos) > 320) continue;
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.mulPose(Axis.YP.rotationDegrees(-b.yaw()));
+            matrices.rotate(Axis.YP.rotationDegrees(-b.yaw()));
             context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawBoard(buffer, entry));
             drawBoardText(context, matrices, b);
@@ -103,7 +103,7 @@ public final class InfraRenderer {
             final float open = cur;
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
-            matrices.mulPose(Axis.YP.rotationDegrees(-d.yaw()));
+            matrices.rotate(Axis.YP.rotationDegrees(-d.yaw()));
             context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawPlatformDoor(buffer, entry, open));
             matrices.popPose();

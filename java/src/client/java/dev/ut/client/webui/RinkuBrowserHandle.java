@@ -95,7 +95,8 @@ final class RinkuBrowserHandle implements WebBrowserHandle {
         if (browser == null || closed) return false;
         try {
             if (!browser.isTextureReady()) return false;
-            Identifier textureId = browser.getTextureIdentifier();
+            // Asked by name: the build this compiles against still has the old names of the game in it.
+            Identifier textureId = (Identifier) browser.getClass().getMethod("getTextureIdentifier").invoke(browser);
             RinkuRenderer renderer = browser.getRenderer();
             if (textureId == null || renderer == null) return false;
             int texW = renderer.getTextureWidth();
