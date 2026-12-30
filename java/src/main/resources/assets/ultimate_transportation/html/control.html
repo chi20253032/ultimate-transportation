@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>車両操作</title>
+<link rel="stylesheet" href="ut.css">
+<script src="ut.js"></script>
+<style>
+  .status { padding: 10px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+  .controls { display: flex; gap: 8px; padding: 10px 8px; flex-wrap: wrap; }
+  .controls button { font-size: 15px; padding: 10px 18px; }
+  .speed-line { display: flex; align-items: baseline; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <h1>ULTIMATE TRANSPORTATION — 操作</h1>
+    <span class="sub" id="defid"></span>
+  </header>
+  <main>
+    <div class="status" id="status">
+      <div class="speed-line"><span class="big" id="speed">--</span><span class="muted">km/h</span></div>
+      <div id="lines" class="muted" style="font-size:13px; line-height:1.7"></div>
+      <div id="note" class="gold-text"></div>
+    </div>
+    <div class="controls">
+      <button id="accel">加速 ▲</button>
+      <button id="decel">減速 ▼</button>
+      <button id="stop">停止 ■</button>
+      <button id="doors">ドア開閉</button>
+      <button id="lights">ライト</button>
+    </div>
+  </main>
+  <footer>
+    <button id="close">閉じる</button>
+  </footer>
+</div>
+<script>
+(function () {
+    var E = UT.esc, el = UT.el;
+    el('accel').addEventListener('click', function () { UT.action('accel'); });
+    el('decel').addEventListener('click', function () { UT.action('decel'); });
+    el('stop').addEventListener('click', function () { UT.action('stop'); });
+    el('doors').addEventListener('click', function () { UT.action('doors'); });
+    el('lights').addEventListener('click', function () { UT.action('lights'); });
+    el('close').addEventListener('click', function () { UT.action('close'); });
+
+    UT.onPageReady(function (d) {
+        if (!d || d.page !== 'control') return;
+        if (d.empty) {
+            el('speed').textContent = '--';
+            el('lines').innerHTML = '<span style="color:#FF8080">車両データがありません</span>';
+            return;
+        }
+        el('defid').textContent = d.definitionId || '';
+        el('speed').textContent = (d.speedKmh != null ? d.speedKmh : '--');
+        var lines = [];
+        lines.push('現在速度: ' + d.speed.toFixed(1) + ' m/s');
+        lines.push('位置: (' + d.x.toFixed(1) + ', ' + d.y.toFixed(1) + ', ' + d.z.toFixed(1) + ')');
+        lines.push('進行方向 (yaw): ' + Math.round(d.yaw) + '°');
+        lines.push('ドア: ' + (d.doorsOpen ? '開' : '閉') + ' / ライト: ' + (d.lightsOn ? 'ON' : 'OFF'));
+        lines.push('スロットル: ' + d.throttle.toFixed(2));
+        if (d.road) {
+            lines.push('バッテリー: ' + Math.round(d.energy * 100) + '%');
+            lines.push('施錠: ' + (d.locked ? 'あり（鍵が必要）' : 'なし'));
+        }
+        el('lines').innerHTML = lines.map(E).join('<br>');
+        var driveLocked = d.autopilot || d.taxi;
+        el('accel').disabled = driveLocked;
+        el('decel').disabled = driveLocked;
+        el('stop').disabled = driveLocked;
+        el('doors').disabled = d.taxi;
+        el('lights').disabled = d.taxi;
+        el('doors').textContent = 'ドア開閉（現在: ' + (d.doorsOpen ? '開' : '閉') + '）';
+        el('lights').textContent = 'ライト（現在: ' + (d.lightsOn ? 'ON' : 'OFF') + '）';
+        el('note').textContent = d.taxi
+            ? 'タクシー乗車中は操作できません。行き先はスマホで指定してください。'
+            : (d.autopilot ? '自動運転中 — 手動運転ボタンは無効です（停止: Xキーを0.5秒長押し）' : '');
+    });
+})();
+</script>
+</body>
+</html>

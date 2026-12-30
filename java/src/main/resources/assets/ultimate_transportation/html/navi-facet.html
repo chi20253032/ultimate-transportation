@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>カーナビ</title>
+<link rel="stylesheet" href="ut.css">
+<script src="ut.js"></script>
+<style>
+  #facet-root { height: 100%; }
+  /* session5-navi: main becomes a column flex box and the grid grows
+     with its content instead of being pinned to height:100% of main.
+     Before, banner + 100%-grid overflowed main, and at short heights
+     the left column's lower buttons spilled past the grid and could
+     not be scrolled into view at all. */
+  main { display: flex; flex-direction: column; }
+  .navi-grid { display: flex; gap: 12px; flex: 1 0 auto; min-height: 368px; padding: 8px; }
+  .navi-left { width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .turn-box { background: #22303E; border: 1px solid #4A6B84; border-radius: 8px; padding: 12px; text-align: center; }
+  .turn-arrow { font-size: 52px; line-height: 1.1; color: #7FD4FF; }
+  .turn-dist { font-size: 20px; font-weight: 600; }
+  .stat-grid { display: flex; gap: 8px; }
+  .stat { flex: 1; background: #22303E; border: 1px solid #4A6B84; border-radius: 8px; padding: 8px; text-align: center; }
+  .stat .v { font-size: 21px; font-weight: 700; color: #FFF; }
+  .stat .k { font-size: 11px; color: #9FB4C4; }
+  .navi-right { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .map-wrap { position: relative; flex: 1; display: flex; min-height: 100px; }
+  #navimap { flex: 1; width: 100%; min-height: 100px; }
+  .map-toggles { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+  .map-toggles button { font-size: 11px; padding: 2px 8px; opacity: .92; }
+  .then-line { font-size: 14px; color: #9FB4C4; min-height: 18px; }
+  .banner { margin: 8px 8px 0; padding: 6px 10px; border-radius: 6px; font-size: 14px; text-align: center; }
+  .banner.arrived { background: #14532D; color: #A7F3C9; border: 1px solid #50E080; }
+  .banner.ended { background: #4A3410; color: #FFD9A0; border: 1px solid #FFA040; }
+  .banner.reroute { background: #22303E; color: #7FD4FF; border: 1px solid #4A6B84; }
+  .banner.stale { background: #4A1010; color: #FFB0B0; border: 1px solid #E05050; }
+  .dest-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; padding: 5px 8px;
+    background: #14202A; color: #E8E8E8; border: 1px solid #4A6B84; border-radius: 6px; }
+  /* session5-navi: the list was hard-capped at 150px while the map
+     flexed to fill the panel; it now shares the free height. */
+  .dest-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .dest-scroll { flex: 1; min-height: 48px; overflow-y: auto; }
+  /* session5-navi: narrow/portrait widths — the fixed 300px left
+     column crushed the destination column to a few dozen px. */
+  @media (max-width: 640px) {
+    .navi-grid { flex-direction: column; min-height: 0; }
+    .navi-left { width: auto; }
+    .map-wrap { flex: none; height: 180px; }
+    .dest-scroll { flex: none; max-height: 220px; }
+  }
+  .dest-scroll .row .star { min-width: 30px; color: #FFD070; font-size: 15px; }
+  .dest-scroll .row .detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { margin-left: 6px; padding: 0 5px; font-size: 10px; color: #0E1A24;
+    background: #7FD4FF; border-radius: 3px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div id="facet-root"></div>
+<script src="navi-facet.js"></script>
+</body>
+</html>

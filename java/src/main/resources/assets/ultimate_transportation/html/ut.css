@@ -1,0 +1,83 @@
+/*
+ * ULTIMATE TRANSPORTATION — shared Web UI theme (session 3, team N).
+ * Dark blue-grey panels echoing the vanilla UT screens (#1C2733 panel,
+ * #4A6B84 frame, gold accents) so the web UI and the vanilla fallback
+ * feel like the same product.
+ */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+    height: 100%;
+    font-family: "Segoe UI", "Noto Sans JP", sans-serif;
+    color: #E8E8E8;
+    background: rgba(10, 14, 18, 0.55);
+    overflow: hidden;
+    -webkit-user-select: none;
+    user-select: none;
+}
+.panel {
+    position: absolute; inset: 14px;
+    background: rgba(24, 33, 43, 0.96);
+    border: 1px solid #4A6B84;
+    border-radius: 10px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+header {
+    padding: 10px 14px 6px 14px;
+    display: flex; align-items: baseline; gap: 10px;
+}
+header h1 { font-size: 17px; font-weight: 600; color: #FFFFFF; }
+header .sub { font-size: 11px; color: #9FB4C4; }
+main { flex: 1; overflow-y: auto; padding: 6px 14px 12px 14px; }
+footer { padding: 8px 14px 12px 14px; display: flex; gap: 8px; justify-content: flex-end; }
+
+button {
+    background: #2C3E50; color: #E8E8E8;
+    border: 1px solid #4A6B84; border-radius: 6px;
+    padding: 6px 12px; font-size: 13px; cursor: pointer;
+    font-family: inherit;
+}
+button:hover:not(:disabled) { background: #3A5068; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: #1F6F43; border-color: #2E9E63; }
+button.primary:hover:not(:disabled) { background: #278553; }
+button.danger { background: #6E2A2A; border-color: #9E4444; }
+button.gold { background: #6B5A1F; border-color: #A98F2F; color: #FFD76A; }
+
+input[type="text"], input[type="number"] {
+    background: #10161D; color: #E8E8E8;
+    border: 1px solid #4A6B84; border-radius: 6px;
+    padding: 6px 8px; font-size: 13px; font-family: inherit;
+}
+input:focus { outline: 1px solid #7FD4FF; }
+
+.tabs { display: flex; gap: 4px; padding: 4px 14px 0 14px; flex-wrap: wrap; }
+.tabs button { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: none; padding: 6px 10px; font-size: 12.5px; }
+.tabs button.active { background: #22303E; color: #FFD76A; }
+.tabbody { border-top: 1px solid #4A6B84; }
+
+.row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 8px; border-bottom: 1px solid rgba(74,107,132,0.35);
+}
+.row .grow { flex: 1; min-width: 0; }
+.row .title { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .detail { font-size: 11.5px; color: #9FB4C4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.chosen { background: rgba(255, 215, 106, 0.08); }
+.row.chosen .title { color: #FFD76A; }
+.badge {
+    background: #A33327; color: #FFF; border-radius: 8px;
+    font-size: 10.5px; padding: 1px 6px; margin-left: 6px;
+}
+.muted { color: #9FB4C4; font-size: 12.5px; }
+.gold-text { color: #FFD76A; }
+.big { font-size: 30px; font-weight: 700; color: #FFF; }
+.notice-line { padding: 5px 8px; border-bottom: 1px solid rgba(74,107,132,0.25); font-size: 13px; }
+.msg { margin: 6px 0; }
+.msg .meta { font-size: 11px; color: #9FB4C4; }
+.msg .body { font-size: 13.5px; padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
+.msg.mine .body { color: #9FD8FF; }
+canvas.map { background: #14202A; border: 1px solid #4A6B84; border-radius: 6px; display: block; }
+::-webkit-scrollbar { width: 9px; }
+::-webkit-scrollbar-thumb { background: #3A5068; border-radius: 5px; }
+::-webkit-scrollbar-track { background: transparent; }

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>スマートフォン</title>
+<link rel="stylesheet" href="ut.css">
+<script src="ut.js"></script>
+<style>
+  .dest-row { cursor: pointer; }
+  .dest-row:hover { background: rgba(127,212,255,0.07); }
+  #coord-row { display: flex; gap: 6px; align-items: center; padding: 8px; }
+  #coord-row input { width: 74px; }
+  .pager { display: flex; gap: 6px; align-items: center; padding: 6px 8px; }
+  #msg-input-row { display: flex; gap: 6px; padding: 8px; }
+  #msg-input-row input { flex: 1; }
+  .browser-box { padding: 12px 8px; display: flex; flex-direction: column; gap: 10px; }
+  .browser-box .urlrow { display: flex; gap: 6px; }
+  .browser-box input { flex: 1; }
+  /* session5-sns */
+  #sns-input-row { display: flex; gap: 6px; padding: 8px; }
+  #sns-input-row input { flex: 1; }
+  .sns-post { margin: 6px 0; padding: 6px 8px; border-bottom: 1px solid #33424F; }
+  .sns-post .meta { font-size: 11px; color: #9FB4C4; display: flex; gap: 6px; align-items: center; }
+  .sns-post .meta .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sns-post .body { font-size: 13px; margin-top: 2px; word-break: break-all; }
+  .sns-like.liked { color: #FF8FB2; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <h1>スマートフォン</h1>
+    <span class="sub">ULTIMATE TRANSPORTATION</span>
+  </header>
+  <div class="tabs" id="tabs">
+    <button data-tab="0" class="active">タクシー</button>
+    <button data-tab="1">車両管理</button>
+    <button data-tab="2">お知らせ<span id="notices-badge"></span></button>
+    <button data-tab="3">メッセージ<span id="unread-badge"></span></button>
+    <button data-tab="4">ブラウザ</button>
+    <button data-tab="5">管理</button>
+    <!-- session5-sns -->
+    <button data-tab="6">SNS</button>
+  </div>
+  <main class="tabbody">
+    <!-- タクシー -->
+    <section id="tab-0">
+      <div class="notice-line" id="taxi-status">読み込み中…</div>
+      <div class="notice-line gold-text" id="taxi-chosen"></div>
+      <div id="taxi-dests"></div>
+      <div class="pager" id="taxi-pager" style="display:none">
+        <button id="dest-prev">◀ 前へ</button>
+        <span class="muted" id="dest-page-label"></span>
+        <button id="dest-next">次へ ▶</button>
+      </div>
+      <div id="coord-row">
+        <span class="muted">座標</span>
+        <input type="text" id="coord-x" placeholder="X">
+        <input type="text" id="coord-z" placeholder="Z">
+        <button id="coord-set">座標を行き先に設定</button>
+      </div>
+      <div class="pager">
+        <button class="primary" id="call-taxi">タクシーを呼ぶ</button>
+        <button id="cancel-taxi">呼び出しをキャンセル</button>
+      </div>
+    </section>
+    <!-- 車両管理 -->
+    <section id="tab-1" style="display:none"><div id="vehicles"></div></section>
+    <!-- お知らせ -->
+    <section id="tab-2" style="display:none"><div id="notices"></div></section>
+    <!-- メッセージ -->
+    <section id="tab-3" style="display:none">
+      <div id="partners"></div>
+      <div id="thread" style="display:none">
+        <div class="row"><div class="grow"><div class="title" id="thread-title"></div></div>
+          <button id="thread-back">戻る</button></div>
+        <div id="thread-messages"></div>
+        <div id="msg-input-row">
+          <input type="text" id="msg-input" maxlength="200" placeholder="メッセージを入力">
+          <button class="primary" id="msg-send">送信</button>
+        </div>
+      </div>
+    </section>
+    <!-- ブラウザ -->
+    <section id="tab-4" style="display:none">
+      <div class="browser-box">
+        <div class="muted">Webブラウザ（Chromium）を別画面で開きます。URLを入力してください。開けない場合は自動でテキスト版になります。</div>
+        <div class="urlrow">
+          <input type="text" id="browser-url" placeholder="https://example.com">
+          <button class="primary" id="browser-open">開く</button>
+        </div>
+        <div class="urlrow">
+          <button data-url="https://www.google.com">Google</button>
+          <button data-url="https://ja.wikipedia.org">Wikipedia</button>
+          <button data-url="https://www.youtube.com">YouTube</button>
+        </div>
+        <div class="urlrow">
+          <button id="browser-open-text">テキスト版で開く（軽量・スクリプトなし）</button>
+        </div>
+      </div>
+    </section>
+    <!-- 管理 -->
+    <section id="tab-5" style="display:none"><div id="admin"></div></section>
+    <!-- SNS (session5-sns) -->
+    <section id="tab-6" style="display:none">
+      <div id="sns-input-row">
+        <input type="text" id="sns-input" maxlength="140" placeholder="いまどうしてる？（140文字まで）">
+        <button class="primary" id="sns-send">投稿</button>
+      </div>
+      <div id="sns-feed"></div>
+    </section>
+  </main>
+  <footer>
+    <button id="refresh">更新</button>
+    <button id="close">閉じる</button>
+  </footer>
+</div>
+<script>
+(function () {
+    var E = UT.esc, el = UT.el;
+    var tab = 0, initialTabApplied = false;
+    var destPage = 0, DEST_PER_PAGE = 4;
+    var last = null;
+    var confirmRemove = '';
+
+    function switchTab(t) {
+        tab = t;
+        // Keep the Java side in sync so a screen rebuild (or a
+        // fallback to the vanilla phone) reopens on the same tab.
+        UT.action('tab', '', '', t);
+        var buttons = document.querySelectorAll('#tabs button');
+        for (var i = 0; i < buttons.length; i++) {
+            buttons[i].classList.toggle('active', Number(buttons[i].getAttribute('data-tab')) === t);
+            el('tab-' + buttons[i].getAttribute('data-tab')).style.display =
+                Number(buttons[i].getAttribute('data-tab')) === t ? '' : 'none';
+        }
+        if (t === 5 && last && !last.admin) UT.action('admin_refresh');
+        if (t === 2) UT.action('notices_seen');
+    }
+    var tabButtons = document.querySelectorAll('#tabs button');
+    for (var i = 0; i < tabButtons.length; i++) {
+        tabButtons[i].addEventListener('click', function () {
+            switchTab(Number(this.getAttribute('data-tab')));
+        });
+    }
+
+    el('call-taxi').addEventListener('click', function () { UT.action('call_taxi'); });
+    el('cancel-taxi').addEventListener('click', function () { UT.action('cancel_taxi'); });
+    el('coord-set').addEventListener('click', function () {
+        UT.action('taxi_coord', el('coord-x').value.trim(), el('coord-z').value.trim());
+    });
+    el('dest-prev').addEventListener('click', function () { if (destPage > 0) { destPage--; render(last); } });
+    el('dest-next').addEventListener('click', function () { destPage++; render(last); });
+    el('refresh').addEventListener('click', function () {
+        UT.action(tab === 5 ? 'admin_refresh' : 'refresh');
+    });
+    el('close').addEventListener('click', function () { UT.action('close'); });
+    el('thread-back').addEventListener('click', function () { UT.action('open_thread', ''); });
+    el('msg-send').addEventListener('click', sendMessage);
+    el('msg-input').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') sendMessage();
+    });
+    function sendMessage() {
+        var v = el('msg-input').value.trim();
+        if (!v || !last || !last.chat || !last.chat.openPartner) return;
+        UT.action('send_message', last.chat.openPartner, v);
+        el('msg-input').value = '';
+    }
+    // session5-sns
+    el('sns-send').addEventListener('click', sendSnsPost);
+    el('sns-input').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') sendSnsPost();
+    });
+    function sendSnsPost() {
+        var v = el('sns-input').value.trim();
+        if (!v) return;
+        UT.action('sns_post', '', v);
+        el('sns-input').value = '';
+    }
+    el('browser-open').addEventListener('click', function () {
+        UT.action('open_browser', '', el('browser-url').value.trim());
+    });
+    el('browser-open-text').addEventListener('click', function () {
+        UT.action('open_text_browser', '', el('browser-url').value.trim());
+    });
+    el('browser-url').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') UT.action('open_browser', '', el('browser-url').value.trim());
+    });
+    var presets = document.querySelectorAll('[data-url]');
+    for (var p = 0; p < presets.length; p++) {
+        presets[p].addEventListener('click', function () {
+            UT.action('open_browser', '', this.getAttribute('data-url'));
+        });
+    }
+
+    function renderTaxi(d) {
+        el('taxi-status').textContent = d.taxiStatus || '';
+        var chosen = el('taxi-chosen');
+        if (d.taxiChosen) {
+            chosen.textContent = '行き先: ' + d.taxiChosen + '（乗車後、発進キーを0.5秒長押しで出発）';
+        } else if (d.taxiDests && d.taxiDests.length) {
+            chosen.textContent = '行き先: 未選択 — 下のリストから選んでください';
+        } else {
+            chosen.textContent = '行き先: タクシーが到着すると、ここで選べます';
+        }
+        var dests = d.taxiDests || [];
+        var pages = Math.max(1, Math.ceil(dests.length / DEST_PER_PAGE));
+        if (destPage >= pages) destPage = pages - 1;
+        if (destPage < 0) destPage = 0;
+        var html = '';
+        if (dests.length) {
+            html += '<div class="notice-line muted">行き先一覧</div>';
+            for (var r = 0; r < DEST_PER_PAGE; r++) {
+                var idx = destPage * DEST_PER_PAGE + r;
+                if (idx >= dests.length) break;
+                var e = dests[idx];
+                html += '<div class="row dest-row' + (e.chosen ? ' chosen' : '') + '" data-dest="' + idx + '">'
+                    + '<div class="grow"><div class="title">' + (idx + 1) + '. ' + E(e.label) + '</div>'
+                    + '<div class="detail">約' + e.distance + 'm</div></div>'
+                    + '<button ' + (e.chosen ? 'disabled' : '') + '>' + (e.chosen ? '選択中' : '選択') + '</button></div>';
+            }
+        }
+        el('taxi-dests').innerHTML = html;
+        var rows = document.querySelectorAll('[data-dest]');
+        for (var k = 0; k < rows.length; k++) {
+            rows[k].addEventListener('click', function () {
+                UT.action('taxi_dest', this.getAttribute('data-dest'));
+            });
+        }
+        el('taxi-pager').style.display = pages > 1 ? '' : 'none';
+        el('dest-page-label').textContent = (destPage + 1) + ' / ' + pages + ' ページ';
+        el('dest-prev').disabled = destPage <= 0;
+        el('dest-next').disabled = destPage >= pages - 1;
+    }
+
+    function renderVehicles(d) {
+        var vs = d.vehicles || [];
+        if (!vs.length) {
+            el('vehicles').innerHTML = '<div class="notice-line muted">鍵を持つ車両がありません。</div>';
+            return;
+        }
+        var html = '';
+        vs.forEach(function (v) {
+            html += '<div class="row"><div class="grow"><div class="title">' + E(v.label) + '</div>'
+                + '<div class="detail">' + v.distance + 'm ・ バッテリー' + v.battery + '% ・ '
+                + (v.busy ? '移動中' : (v.locked ? '施錠中' : '解錠中')) + '</div></div>'
+                + '<button data-summon="' + E(v.uuid) + '"' + (v.busy ? ' disabled' : '') + '>呼ぶ</button>'
+                + '<button data-lock="' + E(v.uuid) + '">' + (v.locked ? '解錠' : '施錠') + '</button>'
+                + '<button data-chest="' + E(v.uuid) + '">収納</button></div>';
+        });
+        if (vs.length >= 12) html += '<div class="notice-line muted">近い順に12台まで表示しています</div>';
+        el('vehicles').innerHTML = html;
+        bindUuidButtons('[data-summon]', 'summon');
+        bindUuidButtons('[data-lock]', 'toggle_lock');
+        bindUuidButtons('[data-chest]', 'open_chest');
+    }
+
+    function renderNotices(d) {
+        el('notices-badge').innerHTML = d.noticesUnseen > 0
+            ? '<span class="badge">' + d.noticesUnseen + '</span>' : '';
+        var ns = d.notices || [];
+        if (!ns.length) {
+            el('notices').innerHTML = '<div class="notice-line muted">お知らせはありません。</div>';
+            return;
+        }
+        el('notices').innerHTML = ns.map(function (n) {
+            return '<div class="notice-line">' + E(n) + '</div>';
+        }).join('');
+    }
+
+    function renderMessages(d) {
+        var chat = d.chat || { players: [], threads: [], openPartner: '', openMessages: [] };
+        var unread = 0;
+        (chat.threads || []).forEach(function (t) { unread += t.unread || 0; });
+        el('unread-badge').innerHTML = unread > 0 ? '<span class="badge">' + unread + '</span>' : '';
+        var open = chat.openPartner && chat.openPartner.length > 0;
+        el('partners').style.display = open ? 'none' : '';
+        el('thread').style.display = open ? '' : 'none';
+        if (!open) {
+            var rows = [];
+            var threaded = {};
+            (chat.threads || []).forEach(function (t) {
+                threaded[t.partnerUuid] = true;
+                rows.push({ uuid: t.partnerUuid, name: t.partnerName,
+                    detail: t.time + '  ' + t.preview, unread: t.unread });
+            });
+            (chat.players || []).forEach(function (p) {
+                if (!threaded[p.uuid]) rows.push({ uuid: p.uuid, name: p.name, detail: 'オンライン', unread: 0 });
+            });
+            if (!rows.length) {
+                el('partners').innerHTML = '<div class="notice-line muted">メッセージできる相手がいません。ほかのプレイヤーがオンラインのとき、または会話履歴がある相手がここに表示されます。</div>';
+                return;
+            }
+            el('partners').innerHTML = rows.map(function (r) {
+                return '<div class="row"><div class="grow"><div class="title">' + E(r.name)
+                    + (r.unread > 0 ? '<span class="badge">未読' + r.unread + '</span>' : '')
+                    + '</div><div class="detail">' + E(r.detail) + '</div></div>'
+                    + '<button data-open="' + E(r.uuid) + '">開く</button></div>';
+            }).join('');
+            bindUuidButtons('[data-open]', 'open_thread');
+            return;
+        }
+        var name = chat.openPartner;
+        (chat.threads || []).forEach(function (t) { if (t.partnerUuid === chat.openPartner) name = t.partnerName; });
+        (chat.players || []).forEach(function (p) { if (p.uuid === chat.openPartner) name = p.name; });
+        el('thread-title').textContent = name + ' さんとの会話';
+        var msgs = chat.openMessages || [];
+        el('thread-messages').innerHTML = msgs.length ? msgs.map(function (m) {
+            return '<div class="msg' + (m.mine ? ' mine' : '') + '"><div class="meta">'
+                + E(m.senderName) + '  ' + E(m.time) + '</div><div class="body">' + E(m.text) + '</div></div>';
+        }).join('') : '<div class="notice-line muted">まだメッセージがありません。下の欄に入力して送信してください。</div>';
+        var tm = el('thread-messages');
+        tm.scrollTop = tm.scrollHeight;
+    }
+
+    // session5-sns: the SNS timeline. All user text goes through
+    // E() (UT.esc); post ids are server-issued numbers.
+    function renderSns(d) {
+        var posts = d.sns || [];
+        var box = el('sns-feed');
+        if (!posts.length) {
+            box.innerHTML = '<div class="notice-line muted">まだ投稿がありません。上の欄に書いて「投稿」を押すと、このサーバーの全員のタイムラインに表示されます。</div>';
+            return;
+        }
+        box.innerHTML = posts.map(function (p) {
+            return '<div class="sns-post"><div class="meta"><span class="grow">'
+                + E(p.author) + ' ・ ' + E(p.time) + (p.mine ? '（自分）' : '') + '</span>'
+                + '<button class="sns-like' + (p.liked ? ' liked' : '') + '" data-sns-like="' + p.id + '">'
+                + (p.liked ? '♥ ' : '♡ ') + p.likes + '</button>'
+                + (p.mine ? '<button data-sns-del="' + p.id + '">削除</button>' : '')
+                + '</div><div class="body">' + E(p.text) + '</div></div>';
+        }).join('');
+        var likes = document.querySelectorAll('[data-sns-like]');
+        for (var i = 0; i < likes.length; i++) {
+            likes[i].addEventListener('click', function () {
+                UT.action('sns_like', this.getAttribute('data-sns-like'));
+            });
+        }
+        var dels = document.querySelectorAll('[data-sns-del]');
+        for (var j = 0; j < dels.length; j++) {
+            dels[j].addEventListener('click', function () {
+                UT.action('sns_delete', this.getAttribute('data-sns-del'));
+            });
+        }
+    }
+
+    function renderAdmin(d) {
+        var box = el('admin');
+        if (!d.admin) {
+            box.innerHTML = '<div class="notice-line muted">管理データを取得中…</div>';
+            return;
+        }
+        var a = d.admin;
+        if (!a.isOp) {
+            box.innerHTML = '<div class="notice-line muted">管理機能にはOP権限（権限レベル2以上）が必要です。コマンド版は /ut admin です。</div>';
+            return;
+        }
+        var html = (a.summary || []).map(function (s) {
+            return '<div class="notice-line">' + E(s) + '</div>';
+        }).join('');
+        html += '<div class="pager"><button id="admin-refresh">管理データを更新</button></div>';
+        (a.vehicles || []).forEach(function (v) {
+            html += '<div class="row"><div class="grow"><div class="title">' + E(v.label) + '</div>'
+                + '<div class="detail">' + E(v.category) + ' ・ ' + E(v.state) + '</div></div>'
+                + '<button data-astop="' + E(v.uuid) + '"' + (v.autopilot ? '' : ' disabled') + '>停止</button>'
+                + '<button data-alock="' + E(v.uuid) + '">' + (v.locked ? '解錠' : '施錠') + '</button>'
+                + '<button class="danger" data-aremove="' + E(v.uuid) + '">'
+                + (confirmRemove === v.uuid ? '本当に削除？' : '削除') + '</button></div>';
+        });
+        box.innerHTML = html;
+        el('admin-refresh').addEventListener('click', function () { UT.action('admin_refresh'); });
+        bindUuidButtons('[data-astop]', 'admin_stop');
+        bindUuidButtons('[data-alock]', 'admin_lock');
+        var rms = document.querySelectorAll('[data-aremove]');
+        for (var i = 0; i < rms.length; i++) {
+            rms[i].addEventListener('click', function () {
+                var uuid = this.getAttribute('data-aremove');
+                if (confirmRemove === uuid) {
+                    confirmRemove = '';
+                    UT.action('admin_remove', uuid);
+                } else {
+                    confirmRemove = uuid;
+                    render(last);
+                }
+            });
+        }
+    }
+
+    function bindUuidButtons(selector, actionName) {
+        var bs = document.querySelectorAll(selector);
+        for (var i = 0; i < bs.length; i++) {
+            bs[i].addEventListener('click', function () {
+                var attr = this.getAttribute('data-summon') || this.getAttribute('data-lock')
+                    || this.getAttribute('data-chest')
+                    || this.getAttribute('data-open') || this.getAttribute('data-astop')
+                    || this.getAttribute('data-alock');
+                UT.action(actionName, attr);
+            });
+        }
+    }
+
+    function render(d) {
+        if (!d || d.page !== 'phone') return;
+        last = d;
+        if (!initialTabApplied && typeof d.initialTab === 'number') {
+            initialTabApplied = true;
+            switchTab(d.initialTab);
+        }
+        renderTaxi(d);
+        renderVehicles(d);
+        renderNotices(d);
+        renderMessages(d);
+        renderAdmin(d);
+        renderSns(d);
+    }
+
+    UT.onPageReady(render);
+})();
+</script>
+</body>
+</html>

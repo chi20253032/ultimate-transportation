@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>カーナビ</title>
+<link rel="stylesheet" href="ut.css">
+<script src="ut.js"></script>
+<style>
+  /* session5-navi: main becomes a column flex box and the grid grows
+     with its content instead of being pinned to height:100% of main.
+     Before, banner + 100%-grid overflowed main, and at short heights
+     the left column's lower buttons spilled past the grid and could
+     not be scrolled into view at all. */
+  main { display: flex; flex-direction: column; }
+  .navi-grid { display: flex; gap: 12px; flex: 1 0 auto; min-height: 368px; padding: 8px; }
+  .navi-left { width: 300px; display: flex; flex-direction: column; gap: 8px; }
+  .turn-box { background: #22303E; border: 1px solid #4A6B84; border-radius: 8px; padding: 12px; text-align: center; }
+  .turn-arrow { font-size: 52px; line-height: 1.1; color: #7FD4FF; }
+  .turn-dist { font-size: 20px; font-weight: 600; }
+  .then-line { font-size: 14px; color: #9FB4C4; min-height: 18px; }
+  .stat-grid { display: flex; gap: 8px; }
+  .stat { flex: 1; background: #22303E; border: 1px solid #4A6B84; border-radius: 8px; padding: 8px; text-align: center; }
+  .stat .v { font-size: 21px; font-weight: 700; color: #FFF; }
+  .stat .k { font-size: 11px; color: #9FB4C4; }
+  .navi-right { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .map-wrap { position: relative; flex: 1; display: flex; min-height: 100px; }
+  #navimap { flex: 1; width: 100%; min-height: 100px; }
+  .map-toggles { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; }
+  .map-toggles button { font-size: 11px; padding: 2px 8px; opacity: .92; }
+  .banner { margin: 8px 8px 0; padding: 6px 10px; border-radius: 6px; font-size: 14px; text-align: center; }
+  .banner.arrived { background: #14532D; color: #A7F3C9; border: 1px solid #50E080; }
+  .banner.ended { background: #4A3410; color: #FFD9A0; border: 1px solid #FFA040; }
+  .banner.reroute { background: #22303E; color: #7FD4FF; border: 1px solid #4A6B84; }
+  .banner.stale { background: #4A1010; color: #FFB0B0; border: 1px solid #E05050; }
+  .dest-search { width: 100%; box-sizing: border-box; margin-bottom: 6px; padding: 5px 8px;
+    background: #14202A; color: #E8E8E8; border: 1px solid #4A6B84; border-radius: 6px; }
+  /* session5-navi: the list was hard-capped at 150px while the map
+     flexed to fill the panel; it now shares the free height. */
+  .dest-wrap { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .dest-scroll { flex: 1; min-height: 48px; overflow-y: auto; }
+  /* session5-navi: narrow/portrait widths — the fixed 300px left
+     column crushed the destination column to a few dozen px. */
+  @media (max-width: 640px) {
+    .navi-grid { flex-direction: column; min-height: 0; }
+    .navi-left { width: auto; }
+    .map-wrap { flex: none; height: 180px; }
+    .dest-scroll { flex: none; max-height: 220px; }
+  }
+  .dest-scroll .row .star { min-width: 30px; color: #FFD070; font-size: 15px; }
+  .dest-scroll .row .detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tag { margin-left: 6px; padding: 0 5px; font-size: 10px; color: #0E1A24;
+    background: #7FD4FF; border-radius: 3px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <h1>カーナビ</h1>
+    <span class="sub" id="defid"></span>
+    <span class="sub gold-text" id="message"></span>
+  </header>
+  <main>
+    <div id="banner-slot"></div>
+    <div class="navi-grid">
+      <div class="navi-left">
+        <div class="turn-box">
+          <div class="turn-arrow" id="turn-arrow">▲</div>
+          <div class="turn-dist" id="turn-text">案内待機中</div>
+          <div class="then-line" id="then-text"></div>
+          <div class="muted" id="dest-label"></div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><div class="v" id="remain">--</div><div class="k">残り距離</div></div>
+          <div class="stat"><div class="v" id="eta">--</div><div class="k">到着予測</div></div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><div class="v" id="speed">--</div><div class="k">速度 km/h</div></div>
+          <div class="stat"><div class="v" id="state">--</div><div class="k">状態</div></div>
+        </div>
+        <button class="danger" id="stop" style="display:none">自動運転を停止</button>
+        <button id="list">目的地リストを更新</button>
+      </div>
+      <div class="navi-right">
+        <div class="map-wrap">
+          <canvas id="navimap" class="map"></canvas>
+          <div class="map-toggles">
+            <button id="orient">進行方向</button>
+            <button id="zoom">自動ズーム</button>
+          </div>
+        </div>
+        <div class="muted">目的地（クリックで自動運転開始・☆でお気に入り）</div>
+        <div class="dest-wrap">
+          <input class="dest-search" id="dest-search" type="text" placeholder="目的地を検索（名前の一部）">
+          <div class="dest-scroll" id="dests"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <button id="close">閉じる</button>
+  </footer>
+</div>
+<script>
+(function () {
+    var E = UT.esc, el = UT.el;
+    var data = null;
+    var lastPushAt = 0;
+    var orient = 'heading'; // 'heading' | 'north'
+    var zoom = 'auto';      // 'auto' | 'full'
+    var canvas = el('navimap'), ctx = canvas.getContext('2d');
+
+    el('close').addEventListener('click', function () { UT.action('close'); });
+    el('stop').addEventListener('click', function () { UT.action('stop'); });
+    el('list').addEventListener('click', function () { UT.action('list'); });
+    el('orient').addEventListener('click', function () {
+        orient = orient === 'heading' ? 'north' : 'heading';
+        this.textContent = orient === 'heading' ? '進行方向' : '北固定';
+        drawMap();
+    });
+    el('zoom').addEventListener('click', function () {
+        zoom = zoom === 'auto' ? 'full' : 'auto';
+        this.textContent = zoom === 'auto' ? '自動ズーム' : '全体表示';
+        drawMap();
+    });
+    el('dest-search').addEventListener('input', function () { renderDests(); });
+
+    var ARROWS = { '直進': '▲', '左折': '↩', '右折': '↪', 'Uターン': '↺', '到着': '◎' };
+    var STALE_MS = window.UT_NAVI_STALE_MS || 5000;
+
+    function fmtDist(m) {
+        if (m == null) return '--';
+        return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m';
+    }
+    function fmtEta(sec) {
+        if (sec == null) return '--';
+        // session5-navi: minutes were printed unbounded ("約2083分");
+        // switch to hours past 60 minutes (same rule as the facet page).
+        if (sec < 60) return '約' + Math.max(1, Math.round(sec)) + '秒';
+        if (sec < 3600) return '約' + Math.round(sec / 60) + '分';
+        var h = Math.floor(sec / 3600);
+        var m = Math.round((sec % 3600) / 60);
+        if (m === 60) { h++; m = 0; }
+        return m === 0 ? '約' + h + '時間' : '約' + h + '時間' + m + '分';
+    }
+
+    function drawMap() {
+        var W = canvas.clientWidth, H = canvas.clientHeight;
+        if (!W || !H) return;
+        // session5-navi: size the backing store in device pixels so
+        // the map is not upscaled/blurry on HiDPI displays.
+        var dpr = Math.min(2, window.devicePixelRatio || 1);
+        var bw = Math.round(W * dpr), bh = Math.round(H * dpr);
+        if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        if (!data) return;
+        var pts = (data.route || []).slice();
+        var vx = data.vehicleX, vz = data.vehicleZ;
+        var yawRad = (data.yaw || 0) * Math.PI / 180;
+        var fwd = { x: -Math.sin(yawRad), z: Math.cos(yawRad) };
+        var scale, cxW, czW;
+        if (zoom === 'full' || !pts.length) {
+            var minX = vx, maxX = vx, minZ = vz, maxZ = vz;
+            pts.forEach(function (p) {
+                minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+                minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+            });
+            var spanX = Math.max(30, maxX - minX), spanZ = Math.max(30, maxZ - minZ);
+            scale = Math.min(W / spanX, H / spanZ) * 0.92;
+            cxW = (minX + maxX) / 2; czW = (minZ + maxZ) / 2;
+        } else {
+            var turnM = data.nextTurnM != null ? data.nextTurnM : 200;
+            var span = Math.min(900, Math.max(90, turnM * 2.4, (data.speedKmh || 0) * 1.6));
+            scale = Math.min(W, H) / span;
+            var ahead = orient === 'heading' ? span * 0.22 : 0;
+            cxW = vx + fwd.x * ahead; czW = vz + fwd.z * ahead;
+        }
+        function px(x, z) {
+            var dx = x - cxW, dz = z - czW;
+            if (orient === 'heading') {
+                var rx = -fwd.z, rz = fwd.x;
+                return [W / 2 + (dx * rx + dz * rz) * scale, H / 2 - (dx * fwd.x + dz * fwd.z) * scale];
+            }
+            return [W / 2 + dx * scale, H / 2 + dz * scale];
+        }
+        if (pts.length) {
+            function trace() {
+                ctx.beginPath();
+                var s = px(vx, vz); ctx.moveTo(s[0], s[1]);
+                pts.forEach(function (p) { var q = px(p.x, p.z); ctx.lineTo(q[0], q[1]); });
+            }
+            ctx.strokeStyle = '#10303F'; ctx.lineWidth = 5.5; trace(); ctx.stroke();
+            ctx.strokeStyle = '#7FD4FF'; ctx.lineWidth = 2.5; trace(); ctx.stroke();
+            var t = pts[pts.length - 1], tp = px(t.x, t.z);
+            ctx.strokeStyle = '#50E080'; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(tp[0], tp[1], 10, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = '#50E080';
+            ctx.beginPath(); ctx.arc(tp[0], tp[1], 5.5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.beginPath(); ctx.arc(tp[0], tp[1], 5.5, 0, Math.PI * 2); ctx.stroke();
+            function mark(idx, r, fill) {
+                if (idx == null || idx < 0 || idx >= pts.length) return;
+                var q = px(pts[idx].x, pts[idx].z);
+                ctx.fillStyle = fill;
+                ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.2;
+                ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, Math.PI * 2); ctx.stroke();
+            }
+            mark(data.thenRouteIndex, 4, '#FFD070');
+            mark(data.turnRouteIndex, 6, '#FFA040');
+        }
+        var c = px(vx, vz);
+        var sf = orient === 'heading' ? { x: 0, y: -1 } : { x: fwd.x, y: fwd.z };
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(c[0] + sf.x * 9, c[1] + sf.y * 9);
+        ctx.lineTo(c[0] - sf.y * 6 - sf.x * 5, c[1] + sf.x * 6 - sf.y * 5);
+        ctx.lineTo(c[0] + sf.y * 6 - sf.x * 5, c[1] - sf.x * 6 - sf.y * 5);
+        ctx.closePath(); ctx.fill();
+    }
+
+    function renderDests() {
+        if (!data) return;
+        var ds = data.destinations || [];
+        if (!data.listIncluded) {
+            el('dests').innerHTML = '<div class="notice-line muted">「目的地リストを更新」で候補を表示します</div>';
+            return;
+        }
+        var q = el('dest-search').value.trim().toLowerCase();
+        // Filtering keeps the ORIGINAL indices: go/fav address the
+        // server's merged list, not the visible subset.
+        var rows = [];
+        ds.forEach(function (e, i) {
+            if (q && String(e.label || '').toLowerCase().indexOf(q) < 0) return;
+            var reach = e.routeKnown
+                ? (e.reachable ? '<span style="color:#50E080">到達可能</span>'
+                    : '<span style="color:#E05050">到達不可' + (e.failReason ? '（' + E(e.failReason) + '）' : '') + '</span>')
+                : '<span class="muted">ルート未計算</span>';
+            rows.push('<div class="row">'
+                + '<button class="star" data-fav="' + i + '" title="お気に入り切替">' + (e.favorite ? '★' : '☆') + '</button>'
+                + '<div class="grow"><div class="title">' + E(e.label)
+                + (e.recent ? '<span class="tag">最近</span>' : '') + '</div>'
+                + '<div class="detail">約' + fmtDist(e.distanceM) + ' ・ ' + reach + '</div></div>'
+                + '<button data-go="' + i + '"' + (e.routeKnown && !e.reachable ? ' disabled' : '') + '>出発</button></div>');
+        });
+        el('dests').innerHTML = rows.length ? rows.join('')
+            : '<div class="notice-line muted">' + (ds.length
+                ? '検索に一致する目的地がありません'
+                : '目的地がありません（駐車ブロック・駅・構造物が候補になります）') + '</div>';
+        var bs = document.querySelectorAll('[data-go]');
+        for (var i = 0; i < bs.length; i++) {
+            bs[i].addEventListener('click', function () {
+                UT.action('go', '', '', Number(this.getAttribute('data-go')));
+            });
+        }
+        var fs = document.querySelectorAll('[data-fav]');
+        for (var j = 0; j < fs.length; j++) {
+            fs[j].addEventListener('click', function () {
+                UT.action('fav', '', '', Number(this.getAttribute('data-fav')));
+            });
+        }
+    }
+
+    function renderBanner() {
+        var html = '';
+        if (data) {
+            if (data.driving && data.rerouted) {
+                html = '<div class="banner reroute">ルートを再計算しました</div>';
+            } else if (!data.driving && data.driveState === 'arrived') {
+                html = '<div class="banner arrived">目的地に到着しました</div>';
+            } else if (!data.driving && data.driveState === 'ended') {
+                html = '<div class="banner ended">自動運転が終了しました（目的地には到達していません）</div>';
+            }
+        }
+        el('banner-slot').innerHTML = html;
+    }
+
+    // Stale-data warning: while driving, pushes arrive every 10 ticks;
+    // seconds of silence mean the display no longer reflects the car.
+    setInterval(function () {
+        var slot = el('banner-slot');
+        if (data && data.driving && lastPushAt > 0 && Date.now() - lastPushAt > STALE_MS) {
+            slot.innerHTML = '<div class="banner stale">サーバーからのデータが止まっています（表示が古い可能性があります）</div>';
+        } else if (slot.querySelector('.stale')) {
+            renderBanner();
+        }
+    }, 1000);
+
+    UT.onPageReady(function (d) {
+        if (!d || d.page !== 'navi') return;
+        data = d;
+        lastPushAt = Date.now();
+        el('defid').textContent = d.definitionId || '';
+        el('message').textContent = d.message || '';
+        el('speed').textContent = d.speedKmh != null ? d.speedKmh : '--';
+        el('stop').style.display = d.driving ? '' : 'none';
+        if (d.driving) {
+            el('state').textContent = '自動運転中';
+            el('turn-arrow').textContent = ARROWS[d.nextTurn] || '▲';
+            el('turn-text').textContent = (d.nextTurn || '直進') + ' ・ ' + fmtDist(d.nextTurnM);
+            el('then-text').textContent = d.thenTurn
+                ? ('その先: ' + d.thenTurn + ' ・ ' + fmtDist(d.thenTurnM)) : '';
+            el('dest-label').textContent = '目的地: ' + (d.destLabel || '');
+            el('remain').textContent = fmtDist(d.remainingM);
+            el('eta').textContent = fmtEta(d.etaSec);
+        } else {
+            el('state').textContent = d.driveState === 'arrived' ? '到着'
+                : d.driveState === 'ended' ? '終了（未到達）' : '手動/停止';
+            el('turn-arrow').textContent = d.driveState === 'arrived' ? '◎' : '▲';
+            el('turn-text').textContent = d.driveState === 'arrived' ? '到着しました'
+                : d.driveState === 'ended' ? '自動運転が終了しました' : '案内待機中';
+            el('then-text').textContent = '';
+            el('dest-label').textContent = d.destLabel ? ('目的地: ' + d.destLabel) : '右のリストから目的地を選んでください';
+            el('remain').textContent = '--';
+            el('eta').textContent = '--';
+        }
+        renderBanner();
+        renderDests();
+        drawMap();
+    });
+    window.addEventListener('resize', drawMap);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>自動運転 — 目的地マップ</title>
+<link rel="stylesheet" href="ut.css">
+<script src="ut.js"></script>
+<style>
+  .mapwrap { padding: 8px; display: flex; flex-direction: column; gap: 6px; height: 100%; }
+  #map { flex: 1; width: 100%; min-height: 120px; }
+  #info { font-size: 13px; text-align: center; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <header>
+    <h1>自動運転 — 目的地マップ</h1>
+    <span class="sub">上が北 (-Z) / 水色: 駐車ブロック / 黄色: 駅 / 白: 自車 / 緑線: 予定ルート / 青線: 現在のルート</span>
+  </header>
+  <main>
+    <div class="mapwrap">
+      <canvas id="map" class="map"></canvas>
+      <div id="info">目的地の点にカーソルを合わせてクリック（ルートが線で表示されます）</div>
+    </div>
+  </main>
+  <footer>
+    <button id="close">閉じる</button>
+  </footer>
+</div>
+<script>
+(function () {
+    var el = UT.el;
+    var data = null, hovered = -1;
+    var canvas = el('map'), ctx = canvas.getContext('2d');
+
+    el('close').addEventListener('click', function () { UT.action('close'); });
+
+    function range() {
+        var r = 60;
+        if (!data) return r;
+        data.destinations.forEach(function (e) {
+            r = Math.max(r, Math.abs(e.x - data.originX), Math.abs(e.z - data.originZ));
+            (e.route || []).forEach(function (p) {
+                r = Math.max(r, Math.abs(p.x - data.originX), Math.abs(p.z - data.originZ));
+            });
+        });
+        (data.activeRoute || []).forEach(function (p) {
+            r = Math.max(r, Math.abs(p.x - data.originX), Math.abs(p.z - data.originZ));
+        });
+        return Math.min(r * 1.15, 320);
+    }
+
+    function toPx(wx, wz, W, H) {
+        var rg = range();
+        var size = Math.min(W, H);
+        var ox = (W - size) / 2, oy = (H - size) / 2;
+        return [
+            ox + (wx - data.originX) / rg * (size / 2) + size / 2,
+            oy + (wz - data.originZ) / rg * (size / 2) + size / 2
+        ];
+    }
+
+    function draw() {
+        var W = canvas.clientWidth, H = canvas.clientHeight;
+        if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+        ctx.clearRect(0, 0, W, H);
+        if (!data) return;
+        function route(points, color, fromOrigin) {
+            if (!points || !points.length) return;
+            ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+            var start = fromOrigin ? [data.originX, data.originZ] : [points[0].x, points[0].z];
+            var s = toPx(start[0], start[1], W, H);
+            ctx.moveTo(s[0], s[1]);
+            points.forEach(function (p) {
+                var q = toPx(p.x, p.z, W, H);
+                ctx.lineTo(q[0], q[1]);
+            });
+            ctx.stroke();
+        }
+        if (data.activeRoute && data.activeRoute.length) route(data.activeRoute, '#7FD4FF', true);
+        if (hovered >= 0 && data.destinations[hovered]) {
+            var h = data.destinations[hovered];
+            if (h.routeKnown && h.route && h.route.length) {
+                route(h.route, h.reachable ? '#50E080' : '#E05050', true);
+                if (!h.reachable) {
+                    var c = toPx(h.x, h.z, W, H);
+                    ctx.strokeStyle = '#E05050'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(c[0] - 6, c[1] - 6); ctx.lineTo(c[0] + 6, c[1] + 6);
+                    ctx.moveTo(c[0] - 6, c[1] + 6); ctx.lineTo(c[0] + 6, c[1] - 6);
+                    ctx.stroke();
+                }
+            }
+        }
+        data.destinations.forEach(function (e, i) {
+            var p = toPx(e.x, e.z, W, H);
+            ctx.fillStyle = e.parking ? '#35C8DC' : '#F2C230';
+            ctx.fillRect(p[0] - 3.5, p[1] - 3.5, 7, 7);
+            if (i === hovered) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.strokeRect(p[0] - 6, p[1] - 6, 12, 12);
+            }
+        });
+        var v = toPx(data.originX, data.originZ, W, H);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(v[0] - 3.5, v[1] - 3.5, 7, 7);
+        updateInfo();
+    }
+
+    function updateInfo() {
+        var info = el('info');
+        if (!data) { info.textContent = ''; return; }
+        if (hovered >= 0 && data.destinations[hovered]) {
+            var h = data.destinations[hovered];
+            info.textContent = h.label + (h.routeKnown && !h.reachable
+                ? ' — 到達できません（クリックで理由を表示）'
+                : ' — クリックで自動運転開始');
+            return;
+        }
+        if (!data.destinations.length) {
+            info.innerHTML = '<span style="color:#FF8080">目的地がありません（駐車ブロックを置くか /ut drive point を使用）</span>';
+            return;
+        }
+        info.textContent = '目的地の点にカーソルを合わせてクリック（ルートが線で表示されます）';
+    }
+
+    function pick(mx, my) {
+        if (!data) return -1;
+        var W = canvas.clientWidth, H = canvas.clientHeight;
+        for (var i = 0; i < data.destinations.length; i++) {
+            var p = toPx(data.destinations[i].x, data.destinations[i].z, W, H);
+            if (Math.abs(mx - p[0]) <= 7 && Math.abs(my - p[1]) <= 7) return i;
+        }
+        return -1;
+    }
+
+    canvas.addEventListener('mousemove', function (ev) {
+        var r = canvas.getBoundingClientRect();
+        var n = pick(ev.clientX - r.left, ev.clientY - r.top);
+        if (n !== hovered) { hovered = n; draw(); }
+    });
+    canvas.addEventListener('click', function (ev) {
+        var r = canvas.getBoundingClientRect();
+        var n = pick(ev.clientX - r.left, ev.clientY - r.top);
+        if (n >= 0) UT.action('go', '', '', n);
+    });
+    window.addEventListener('resize', draw);
+
+    UT.onPageReady(function (d) {
+        if (!d || d.page !== 'map') return;
+        data = d;
+        hovered = -1;
+        draw();
+    });
+})();
+</script>
+</body>
+</html>
