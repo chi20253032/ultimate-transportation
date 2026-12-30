@@ -18,6 +18,8 @@ or the adapter spawns a game entity.
 | Paint and words on the signs | ported | `vehicle::VehicleState::set_paint`, `set_sign` (data only; drawing them is the renderer's) |
 | Seats and drives after rejoining | ported | `rides::RideMemory` |
 | Lamps that switch themselves at night, lit cabins, beams | not ported | the platform knows the light at a place; drawing is the renderer's |
+| Branch lines, and crossings on the level where trains take turns | not ported | one line's trains know nothing of another's yet |
+| Vehicles as items, recipes, vehicles in the Nether and the End | not portable | the platform's business; `VehicleState` has no world |
 | Fixed: place on a sloping line | — | `RouteLine::arc_of` measured level distances on a line whose arc counts the slope, and ignored the height where a track crosses itself |
 
 ## 2.0.0 (2026-12-30)

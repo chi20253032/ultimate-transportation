@@ -818,7 +818,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             var screen = client.gui.screen();
             for (var child : screen.children()) {
                 if (child instanceof net.minecraft.client.gui.components.Button b && b.getMessage().getString().replace("•", "").equals(words)) {
-                    screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(b.getX() + 5, b.getY() + 5, new net.minecraft.client.input.MouseButtonInfo(0, 0)), false);
+                    screen.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(b.getX() + 5, b.getY() + 5, new net.minecraft.client.input.MouseButtonInfo(1, 0)), false);
                     return;
                 }
             }

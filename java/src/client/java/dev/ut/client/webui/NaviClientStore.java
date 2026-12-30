@@ -5,6 +5,8 @@ import dev.ut.phone.NaviDataPayload;
 /** Latest navi snapshot received from the server (session 3, team N). */
 public final class NaviClientStore {
     private static volatile NaviDataPayload latest;
+    /** The newest one that came with the destinations: what follows while driving brings only the state. */
+    private static volatile NaviDataPayload list;
     private static volatile long receivedAtMs;
 
     private NaviClientStore() {
@@ -12,11 +14,16 @@ public final class NaviClientStore {
 
     public static void set(NaviDataPayload payload) {
         latest = payload;
+        if (payload.listIncluded()) list = payload;
         receivedAtMs = System.currentTimeMillis();
     }
 
     public static NaviDataPayload latest() {
         return latest;
+    }
+
+    public static NaviDataPayload list() {
+        return list;
     }
 
     /**
@@ -32,6 +39,7 @@ public final class NaviClientStore {
 
     public static void clear() {
         latest = null;
+        list = null;
         receivedAtMs = 0;
     }
 }

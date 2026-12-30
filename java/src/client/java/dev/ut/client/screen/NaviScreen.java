@@ -135,8 +135,8 @@ public class NaviScreen extends Screen {
     /** Recomputes which destinations the rows show (list + search filter). */
     private void updateRows() {
         viewIndices.clear();
-        NaviDataPayload p = NaviClientStore.latest();
-        if (p != null && p.listIncluded()) {
+        NaviDataPayload p = NaviClientStore.list();
+        if (p != null) {
             List<Integer> all = new ArrayList<>();
             for (int i = 0; i < p.destinations().size(); i++) {
                 if (query.isEmpty() || p.destinations().get(i).label().toLowerCase().contains(query)) all.add(i);
@@ -194,7 +194,8 @@ public class NaviScreen extends Screen {
         if (stopButton != null) {
             stopButton.active = p != null && p.driving();
         }
-        if (p != null && p.listIncluded() && !signature(p).equals(destSignature)) {
+        NaviDataPayload list = NaviClientStore.list();
+        if (list != null && !signature(list).equals(destSignature)) {
             updateRows();
         }
     }
@@ -253,12 +254,14 @@ public class NaviScreen extends Screen {
             lines.add("目的地に到着しました");
             colors.add(0xFF50E080);
         } else if ("ended".equals(p.driveState())) {
-            lines.add("自動運転は終了しました（目的地には到達していません）");
+            lines.add("目的地に着く前に終わりました");
             colors.add(0xFFFFA040);
-            lines.add("右のボタンから目的地を選んでください。");
+            lines.add("右の「出発」で走り出します。");
             colors.add(0xFFE8E8E8);
         } else {
-            lines.add("自動運転は停止中です。右のボタンから目的地を選んでください。");
+            lines.add("自動運転は止まっています。");
+            colors.add(0xFFE8E8E8);
+            lines.add("右の「出発」で走り出します。");
             colors.add(0xFFE8E8E8);
         }
         if (!p.message().isEmpty()) {
@@ -273,13 +276,14 @@ public class NaviScreen extends Screen {
                     Component.literal(trim(lines.get(i), leftW())),
                     contentX(), 40 + i * 13, colors.get(i));
         }
-        if (p.listIncluded()) {
+        NaviDataPayload list = NaviClientStore.list();
+        if (list != null) {
             context.text(this.font,
                     Component.literal(matching > rows() ? "目的地 " + (skipped + 1) + "〜" + (skipped + viewIndices.size()) + " / " + matching + "（ホイールで送る）" : "目的地（☆でお気に入り）"),
                     rightX(), 54, 0xFF9FB4C4);
             for (int row = 0; row < viewIndices.size(); row++) {
-                if (viewIndices.get(row) >= p.destinations().size()) continue;
-                NaviDataPayload.Dest d = p.destinations().get(viewIndices.get(row));
+                if (viewIndices.get(row) >= list.destinations().size()) continue;
+                NaviDataPayload.Dest d = list.destinations().get(viewIndices.get(row));
                 // session5-navi: the detail used the raw metre count
                 // ("約123456m") and was never trimmed, so far-away
                 // destinations pushed it past the screen's right edge.
