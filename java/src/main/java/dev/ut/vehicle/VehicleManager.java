@@ -793,6 +793,8 @@ public class VehicleManager {
         //      followers with them on the next tick.
         tickStuckRecovery(server);
         if (server.getTickCount() % 10 == 0) switchLamps(server);
+        // What drives is somewhere else at the next autosave.
+        if (server.getTickCount() % 100 == 0 && vehicles.values().stream().anyMatch(v -> v.speed != 0)) dirty();
         // 3) Rider follow: teleport each rider to their seat.
         //    Improvement session item 13: only the POSITION is glued to
         //    the seat; the view rotation is the player's own. Session 2

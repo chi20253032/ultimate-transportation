@@ -148,7 +148,7 @@ public class VehicleControlScreen extends Screen {
             return;
         }
         java.util.List<String> lines = new java.util.ArrayList<>(java.util.List.of(
-                "車種: " + e.definitionId(),
+                "車種: " + dev.ut.vehicle.Names.of(e.definitionId()),
                 String.format("現在速度: %.1f m/s (%.0f km/h)", e.speed(), e.speed() * 3.6),
                 String.format("位置: (%.1f, %.1f, %.1f)", e.x(), e.y(), e.z()),
                 String.format("進行方向 (yaw): %.0f°", e.yaw()),

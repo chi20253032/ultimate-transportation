@@ -42,6 +42,7 @@ public class VehiclePersistentState extends SavedData {
             VehicleManager.INSTANCE.restore(VehicleState.fromNbt(list.getCompoundOrEmpty(i)));
         }
         RideMemory.load(nbt.getListOrEmpty("rides"));
+        dev.ut.phone.NaviService.load(nbt.getListOrEmpty("navi"));
         return state;
     }
 
@@ -53,6 +54,7 @@ public class VehiclePersistentState extends SavedData {
         }
         nbt.put("vehicles", list);
         nbt.put("rides", RideMemory.save());
+        nbt.put("navi", dev.ut.phone.NaviService.save());
         return nbt;
     }
 

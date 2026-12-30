@@ -110,7 +110,7 @@ public final class RouteNetwork {
     /** The original loop line: Central - Harbor - Airport via the south side. */
     public static RouteNetwork loopLine() {
         return new RouteNetwork(
-                LOOP_ROUTE_ID, "Central Loop Line", "Loop Line",
+                LOOP_ROUTE_ID, "中央線", "中央線",
                 new Vec3[]{
                         new Vec3(0, 64, 0),
                         new Vec3(60, 64, 20),
@@ -120,15 +120,15 @@ public final class RouteNetwork {
                 },
                 300.0, 1200.0,
                 List.of(
-                        new StopSpec("ut:central", "Central Station", 0),
-                        new StopSpec("ut:harbor", "Harbor Station", 2),
-                        new StopSpec("ut:airport", "Airport Station", 4)));
+                        new StopSpec("ut:central", "中央駅", 0),
+                        new StopSpec("ut:harbor", "港駅", 2),
+                        new StopSpec("ut:airport", "空港駅", 4)));
     }
 
     /** Nonstop Central <-> Airport express via the north side. */
     public static RouteNetwork airportExpress() {
         return new RouteNetwork(
-                EXPRESS_ROUTE_ID, "Airport Express Line", "Express Line",
+                EXPRESS_ROUTE_ID, "空港特急線", "特急線",
                 new Vec3[]{
                         new Vec3(0, 64, 0),
                         new Vec3(80, 64, -16),
@@ -137,8 +137,8 @@ public final class RouteNetwork {
                 },
                 240.0, 900.0,
                 List.of(
-                        new StopSpec("ut:central", "Central Station", 0),
-                        new StopSpec("ut:airport", "Airport Station", 3)));
+                        new StopSpec("ut:central", "中央駅", 0),
+                        new StopSpec("ut:airport", "空港駅", 3)));
     }
 
     public String id() {

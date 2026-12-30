@@ -80,7 +80,7 @@ public class WebNaviScreen extends WebScreen {
             root.addProperty("message", "サーバーからの応答を待っています…");
             return root.toString();
         }
-        root.addProperty("definitionId", p.definitionId());
+        root.addProperty("definitionId", dev.ut.vehicle.Names.of(p.definitionId()));
         root.addProperty("speedKmh", p.speedKmh());
         root.addProperty("driving", p.driving());
         root.addProperty("destLabel", p.destLabel());

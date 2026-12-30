@@ -222,7 +222,7 @@ public final class PhoneService {
     }
 
     private static String shortName(String definitionId) {
-        return definitionId.startsWith("ut:") ? definitionId.substring(3) : definitionId;
+        return dev.ut.vehicle.Names.of(definitionId);
     }
 
     // ------------------------------------------------------------------
@@ -344,6 +344,7 @@ public final class PhoneService {
             return;
         }
         v.locked = !v.locked;
+        VehicleManager.INSTANCE.markDirty();
         String msg = (v.locked ? "施錠しました: " : "解錠しました: ") + shortName(v.definitionId);
         NotifyLog.push(player.getUUID(), msg);
         player.sendSystemMessage(Component.literal(msg));

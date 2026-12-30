@@ -756,7 +756,7 @@ public class TaxiService {
                     continue;
                 }
                 int top = world.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-                for (int y = top - 1; y >= top - 4 && y >= 1; y--) {
+                for (int y = top - 1; y >= top - 4 && y >= world.getMinY(); y--) {
                     m.set(x, y, z);
                     if (world.getBlockState(m).is(dev.ut.block.UtBlocks.PARKING_BLOCK)) {
                         seenColumns.add(packColumn(x, z));
@@ -835,7 +835,7 @@ public class TaxiService {
         }
         int free = 0;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
-            if (isFreeTaxi(v)) free++;
+            if (isFreeTaxi(v) && v.world == net.minecraft.world.level.Level.OVERWORLD) free++;
         }
         if (free > 0) return "待機中のタクシー: " + free + "台";
         if (countTaxis() < MAX_TAXIS) return "タクシーを呼べます（新しいタクシーを手配します）";
@@ -1042,7 +1042,7 @@ public class TaxiService {
                 Vec3 spot = new Vec3(x + 0.5, topY, z + 0.5);
                 boolean clear = true;
                 for (VehicleState other : VehicleManager.INSTANCE.all()) {
-                    if (other.position.distanceToSqr(spot) < 12.25) {
+                    if (other.world == world.dimension() && other.position.distanceToSqr(spot) < 12.25) {
                         clear = false;
                         break;
                     }

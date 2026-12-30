@@ -7,6 +7,9 @@ import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.core.UUIDUtil;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -207,6 +210,7 @@ public final class NaviService {
             favs.add(dest);
             msg = "お気に入りに追加しました: " + dest.label();
         }
+        VehicleManager.INSTANCE.markDirty();
         player.sendSystemMessage(Component.literal(msg));
         send(server, player, true, msg);
     }
@@ -217,6 +221,7 @@ public final class NaviService {
         removeMatching(list, dest);
         list.add(0, dest);
         while (list.size() > MAX_RECENTS) list.remove(list.size() - 1);
+        VehicleManager.INSTANCE.markDirty();
     }
 
     /** Two list entries are "the same place" by label + target proximity. */
@@ -542,6 +547,38 @@ public final class NaviService {
         if (d >= 180.0) d -= 360.0;
         if (d < -180.0) d += 360.0;
         return d;
+    }
+
+    /** The favourites and the last destinations of everybody, for the save. */
+    public static ListTag save() {
+        ListTag list = new ListTag();
+        for (boolean favorite : new boolean[]{true, false}) {
+            (favorite ? favorites : recents).forEach((player, places) -> places.forEach(d -> {
+                CompoundTag c = new CompoundTag();
+                c.store("player", UUIDUtil.CODEC, player);
+                c.putBoolean("favorite", favorite);
+                c.putString("label", d.label());
+                c.putDouble("x", d.target().x);
+                c.putDouble("y", d.target().y);
+                c.putDouble("z", d.target().z);
+                c.putBoolean("parking", d.parking());
+                c.putBoolean("level", d.heightSensitive());
+                list.add(c);
+            }));
+        }
+        return list;
+    }
+
+    public static void load(ListTag list) {
+        favorites.clear();
+        recents.clear();
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag c = list.getCompoundOrEmpty(i);
+            c.read("player", UUIDUtil.CODEC).ifPresent(player -> (c.getBooleanOr("favorite", false) ? favorites : recents)
+                    .computeIfAbsent(player, k -> new ArrayList<>()).add(new RoadDriveManager.Destination(c.getStringOr("label", ""),
+                            new Vec3(c.getDoubleOr("x", 0), c.getDoubleOr("y", 64), c.getDoubleOr("z", 0)),
+                            c.getBooleanOr("parking", false), c.getBooleanOr("level", false))));
+        }
     }
 
     /** Drop all runtime state (world stop / switch). */

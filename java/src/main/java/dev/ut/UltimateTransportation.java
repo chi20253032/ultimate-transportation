@@ -326,7 +326,7 @@ public class UltimateTransportation implements ModInitializer {
                     VehicleState v = VehicleManager.INSTANCE.disembarkToGround(player);
                     if (v != null) {
                         player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(
-                                "降車しました（" + v.definitionId + "）。"));
+                                dev.ut.vehicle.Names.of(v) + "から降りました。"));
                     }
                 }
                 case VehicleActionPayload.ACTION_PARK_ASSIST -> {

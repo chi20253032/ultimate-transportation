@@ -343,7 +343,7 @@ public final class StationBuilder {
         if (!world.getBlockState(pos).is(Blocks.OAK_SIGN)) return false;
         if (!(world.getBlockEntity(pos) instanceof SignBlockEntity sign)) return false;
         String shortName = stop.name().replace(" Station", "");
-        boolean japanese = stop.name().endsWith("駅");
+        boolean japanese = !stop.name().endsWith(" Station");
         sign.updateText(text -> text.asMutable()
                 .setLine(japanese ? 1 : 0, Component.literal(shortName))
                 .setLine(japanese ? 0 : 1, Component.literal(japanese ? "" : "Station"))

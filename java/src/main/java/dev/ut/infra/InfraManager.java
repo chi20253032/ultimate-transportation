@@ -822,15 +822,14 @@ public final class InfraManager {
      */
     public String buildStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
-            return "Unknown station: " + key + " (known: "
-                    + String.join(", ", stationKeys()) + ", all)";
+            return "できません。その名前の駅はありません: " + key + "（"
+                    + String.join("、", stationKeys()) + "、all から選べます）";
         }
         if (!anchorSet) {
-            return "Set the route anchor first with /ut infra anchor.";
+            return "できません。先に /ut infra anchor で見本の路線を置いてください。";
         }
         List<String> parts = new ArrayList<>();
         int totalPlaced = 0;
-        boolean anySign = false;
         for (LineOps line : lines) {
             if (line.own != null) continue;
             for (Station stop : line.route.stops()) {
@@ -838,27 +837,22 @@ public final class InfraManager {
                 StationBuilder.Result r = StationBuilder.build(world, line.anchor(), line.route, stop);
                 builtStations.add(builtKey(line.route, stop));
                 totalPlaced += r.placed();
-                anySign |= r.signTextSet();
-                parts.add(stop.name() + " (" + line.route.shortName() + "): "
-                        + r.placed() + " blocks placed of " + r.cells() + " planned");
+                parts.add(stop.name() + "（" + line.route.shortName() + "）" + r.placed() + " / " + r.cells() + " ブロック");
             }
         }
-        if (parts.isEmpty()) return "No station matched: " + key;
+        if (parts.isEmpty()) return "できません。当てはまる駅がありません: " + key;
         dirty();
-        return "Built station structures — " + String.join("; ", parts)
-                + ". Total placed: " + totalPlaced
-                + (anySign ? ". Station name sign text set." : ".")
-                + " Platform doors are live at built stations.";
+        return "駅を建てました: " + String.join("、", parts) + "。合わせて " + totalPlaced + " ブロックです。";
     }
 
     /** Remove the generated blocks for one station (or all). */
     public String clearStation(ServerLevel world, String key) {
         if (!stationKeys().contains(key) && !"all".equals(key)) {
-            return "Unknown station: " + key + " (known: "
-                    + String.join(", ", stationKeys()) + ", all)";
+            return "できません。その名前の駅はありません: " + key + "（"
+                    + String.join("、", stationKeys()) + "、all から選べます）";
         }
         if (!anchorSet) {
-            return "Set the route anchor first with /ut infra anchor.";
+            return "できません。先に /ut infra anchor で見本の路線を置いてください。";
         }
         List<String> parts = new ArrayList<>();
         int totalRemoved = 0;
@@ -869,14 +863,12 @@ public final class InfraManager {
                 int removed = StationBuilder.clear(world, line.anchor(), line.route, stop);
                 builtStations.remove(builtKey(line.route, stop));
                 totalRemoved += removed;
-                parts.add(stop.name() + " (" + line.route.shortName() + "): "
-                        + removed + " blocks removed");
+                parts.add(stop.name() + "（" + line.route.shortName() + "）" + removed + " ブロック");
             }
         }
-        if (parts.isEmpty()) return "No station matched: " + key;
+        if (parts.isEmpty()) return "できません。当てはまる駅がありません: " + key;
         dirty();
-        return "Cleared station structures — " + String.join("; ", parts)
-                + ". Total removed: " + totalRemoved + ".";
+        return "駅を片づけました: " + String.join("、", parts) + "。合わせて " + totalRemoved + " ブロックです。";
     }
 
     /**
@@ -1025,8 +1017,7 @@ public final class InfraManager {
             v.throttle = 0;
             v.brake = 0;
             dirty();
-            return "Autopilot OFF for " + v.definitionId
-                    + " (" + existing.route.name() + ")";
+            return dev.ut.vehicle.Names.of(v) + "の自動運転を止めました（" + existing.route.name() + "）。";
         }
         LineOps line = assignedLine(v);
         if (line == null) {
@@ -1035,9 +1026,8 @@ public final class InfraManager {
         Auto a = newAuto(line, v);
         line.autopilots.put(v.uuid, a);
         dirty();
-        return "Autopilot ON (" + line.route.name() + "): "
-                + (a.dwelling ? "dwelling at " : "heading to ")
-                + line.route.stop(a.targetStop).name() + multiTrainNote(line);
+        return line.route.name() + "で自動運転を始めました。今は" + line.route.stop(a.targetStop).name()
+                + (a.dwelling ? "に停車中です。" : "へ向かっています。") + multiTrainNote(line);
     }
 
     /** The autopilot for a train where it stands now: waiting when it is at a stop, otherwise on its way to the next. */
@@ -1096,8 +1086,7 @@ public final class InfraManager {
     /** Note appended when a line gains a second (or later) autopilot train. */
     private String multiTrainNote(LineOps line) {
         int n = line.autopilots.size();
-        return n > 1 ? " — train " + n + " on this line"
-                + " (block spacing and yielding are automatic)" : "";
+        return n > 1 ? "この路線の電車は" + n + "本になりました。間隔は自動で空けます。" : "";
     }
 
     /** One server tick. Called after VehicleManager.tick. */
@@ -1543,7 +1532,7 @@ public final class InfraManager {
                 if (d < c.limitDist) {
                     c.limitDist = d;
                     c.blocker = null;
-                    c.obstacleKind = vd.displayName() + " on the track";
+                    c.obstacleKind = "線路上の" + dev.ut.vehicle.Names.of(v);
                 }
             }
             for (ServerPlayer player
@@ -1563,7 +1552,7 @@ public final class InfraManager {
                 if (d < c.limitDist) {
                     c.limitDist = d;
                     c.blocker = null;
-                    c.obstacleKind = "player on the track";
+                    c.obstacleKind = "線路上の人";
                 }
             }
             // (d) Solid blocks in the track centre band ahead.
@@ -1571,7 +1560,7 @@ public final class InfraManager {
             if (blockD < c.limitDist) {
                 c.limitDist = blockD;
                 c.blocker = null;
-                c.obstacleKind = "solid block on the track";
+                c.obstacleKind = "線路をふさぐブロック";
             }
         }
         return c;
@@ -1937,10 +1926,10 @@ public final class InfraManager {
             String next = route.stop((stopIndex + 1) % (last + 1)).name();
             double[] live = bestDeparture(line, stopIndex, +1);
             if (live != null) {
-                rows.add("for " + next + "  " + liveMinutesText(live[0]) + delayText(live[1]));
+                rows.add(next + "方面  " + liveMinutesText(live[0]) + delayText(live[1]));
             } else {
                 for (DepartureBoard.Row r : DepartureBoard.board(0, route.headwayS(), stop.travelOffsetS(), next, nowS, 1)) {
-                    rows.add("for " + r.destination() + "  " + (r.minutesUntil() <= 0 ? "due" : r.minutesUntil() + " min"));
+                    rows.add(r.destination() + "方面  " + minutesText(r.minutesUntil()));
                 }
             }
             rows.add(liveStatus(line, stopIndex));
@@ -1949,29 +1938,27 @@ public final class InfraManager {
         if (stopIndex < last) {
             double[] live = bestDeparture(line, stopIndex, +1);
             if (live != null) {
-                rows.add("for " + route.stop(last).name() + "  "
+                rows.add(route.stop(last).name() + "方面  "
                         + liveMinutesText(live[0]) + delayText(live[1]));
             } else {
                 for (DepartureBoard.Row r : DepartureBoard.board(
                         0, route.headwayS(), stop.travelOffsetS(),
                         route.stop(last).name(), nowS, 1)) {
-                    rows.add("for " + r.destination() + "  "
-                            + (r.minutesUntil() <= 0 ? "due" : r.minutesUntil() + " min"));
+                    rows.add(r.destination() + "方面  " + minutesText(r.minutesUntil()));
                 }
             }
         }
         if (stopIndex > 0) {
             double[] live = bestDeparture(line, stopIndex, -1);
             if (live != null) {
-                rows.add("for " + route.stop(0).name() + "  "
+                rows.add(route.stop(0).name() + "方面  "
                         + liveMinutesText(live[0]) + delayText(live[1]));
             } else {
                 double reverseOffset = route.scheduledEndToEndS() - stop.travelOffsetS();
                 for (DepartureBoard.Row r : DepartureBoard.board(
                         0, route.headwayS(), reverseOffset,
                         route.stop(0).name(), nowS, 1)) {
-                    rows.add("for " + r.destination() + "  "
-                            + (r.minutesUntil() <= 0 ? "due" : r.minutesUntil() + " min"));
+                    rows.add(r.destination() + "方面  " + minutesText(r.minutesUntil()));
                 }
             }
         }
@@ -2036,9 +2023,11 @@ public final class InfraManager {
             }
         }
         if (bestLine == null || destName == null) return null;
-        String destShort = destName.replace(" Station", "");
-        return "乗換案内: " + destShort + " 行き次発は " + bestLine.route.shortName()
-                + " (" + (bestMinutes <= 0 ? "due" : bestMinutes + " min") + ")";
+        return "乗り換え: " + destName + "へは" + bestLine.route.shortName() + "が先（" + minutesText(bestMinutes) + "）";
+    }
+
+    private static String minutesText(long minutes) {
+        return minutes <= 0 ? "まもなく" : "あと" + minutes + "分";
     }
 
     /** World position of a trackside item at arc s, offset to one side. */
@@ -2214,58 +2203,54 @@ public final class InfraManager {
     /** Multi-line status for /ut infra status (works from console too). */
     public String statusText(MinecraftServer server) {
         StringBuilder sb = new StringBuilder();
-        sb.append("Network: ").append(lines.size()).append(" lines, anchor ")
-                .append(String.format("(%.1f, %.1f, %.1f)", anchor.x, anchor.y, anchor.z))
-                .append("\n");
+        sb.append(inUse().size()).append("路線");
+        if (anchorSet) sb.append(String.format("（見本の路線の起点は %.0f, %.0f, %.0f）", anchor.x, anchor.y, anchor.z));
+        sb.append("\n");
         if (builtStations.isEmpty()) {
-            sb.append("Built stations: none (use /ut infra build <station>)\n");
+            sb.append("見本の駅はまだ建てていません（/ut infra build <駅>）\n");
         } else {
             List<String> names = new ArrayList<>();
             for (LineOps line : lines) {
                 for (Station s : line.route.stops()) {
                     if (isStationBuilt(line.route, s)) {
-                        names.add(s.name() + " (" + line.route.shortName() + ")");
+                        names.add(s.name() + "（" + line.route.shortName() + "）");
                     }
                 }
             }
-            sb.append("Built stations: ").append(String.join(", ", names)).append("\n");
+            sb.append("建ててある駅: ").append(String.join("、", names)).append("\n");
         }
         double nowS = serviceNowS(server);
-        for (LineOps line : lines) {
+        for (LineOps line : inUse()) {
             RouteNetwork route = line.route;
-            sb.append("Route ").append(route.id()).append(" (")
-                    .append(route.name()).append("), length ")
-                    .append(String.format("%.1f", route.length())).append(" m\n");
+            sb.append("■ ").append(route.name()).append(String.format("（%.0f m）\n", route.length()));
             List<Double> arcs = railArcs(line);
             double[] arr = arcs.stream().mapToDouble(Double::doubleValue).toArray();
             List<Boolean> occupied = SignalLogic.occupancy(line.blocks, arr);
             for (int i = 0; i < line.blocks.size(); i++) {
                 SignalLogic.Block b = line.blocks.get(i);
-                sb.append("Signal ").append(i).append(" [")
-                        .append(String.format("%.0f-%.0f", b.startM(), b.endM())).append(" m]: ")
-                        .append(SignalLogic.aspectFor(i, occupied, route.ring()))
-                        .append(occupied.get(i) ? " (block occupied)" : "").append("\n");
+                sb.append("信号 ").append(i + 1).append(String.format("（%.0f〜%.0f m）", b.startM(), b.endM()))
+                        .append(switch (SignalLogic.aspectFor(i, occupied, route.ring())) {
+                            case GREEN -> "青";
+                            case YELLOW -> "黄";
+                            case RED -> "赤";
+                        }).append(occupied.get(i) ? "、電車がいます" : "").append("\n");
             }
             for (int i = 0; i < route.stops().size(); i++) {
-                sb.append("Board @ ").append(route.stop(i).name()).append(": ")
+                sb.append(route.stop(i).name()).append("の発車案内: ")
                         .append(String.join(" | ", boardSection(line, i, nowS))).append("\n");
             }
             if (line.autopilots.isEmpty()) {
-                sb.append("Autopilot: off\n");
+                sb.append("自動運転: なし\n");
             } else {
                 for (Map.Entry<UUID, Auto> e : line.autopilots.entrySet()) {
                     Auto a = e.getValue();
-                    sb.append("Autopilot: vehicle ").append(e.getKey())
-                            .append(" arc ").append(String.format("%.1f", a.arc))
-                            .append(" speed ").append(String.format("%.1f", a.speed))
-                            .append(a.yielding ? " yielding at "
-                                    : a.dwelling ? " dwelling at "
-                                    : a.retreating ? " retreating to " : " heading to ")
+                    VehicleState train = VehicleManager.INSTANCE.get(e.getKey());
+                    sb.append("自動運転: ").append(train == null ? "電車" : dev.ut.vehicle.Names.of(train))
+                            .append(String.format("、%.0f m 地点、%.0f km/h、", a.arc, a.speed * 3.6))
                             .append(route.stop(a.targetStop).name())
+                            .append(a.yielding ? "で待ち合わせ中" : a.dwelling ? "に停車中" : a.retreating ? "へ後退中" : "へ走行中")
                             .append(delayText(a.delayS))
-                            .append(a.obstacleHold != null
-                                    ? " [stopped: obstacle ahead — " + a.obstacleHold + "]"
-                                    : "")
+                            .append(a.obstacleHold != null ? "（" + a.obstacleHold + "のため停止中）" : "")
                             .append("\n");
                 }
             }
@@ -2334,7 +2319,7 @@ public final class InfraManager {
      */
     private String delayText(double delayRealS) {
         long min = (long) Math.floor(delayRealS * SERVICE_S_PER_REAL_S / 60.0);
-        return min < 1 ? "" : " 遅延 +" + min + " min";
+        return min < 1 ? "" : "（" + min + "分遅れ）";
     }
 
     /** When a train will be where, in real seconds from now; -1 for never within the time looked ahead. */
@@ -2437,7 +2422,7 @@ public final class InfraManager {
     /** Board minutes text for a live prediction, on the service clock. */
     private String liveMinutesText(double etaRealS) {
         long min = (long) Math.floor(etaRealS * SERVICE_S_PER_REAL_S / 60.0);
-        return (min <= 0 ? "due" : min + " min") + " (live)";
+        return minutesText(min);
     }
 
     // ------------------------------------------------------------------

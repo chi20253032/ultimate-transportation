@@ -47,7 +47,7 @@ public class WebControlScreen extends WebScreen {
             return root.toString();
         }
         root.addProperty("empty", false);
-        root.addProperty("definitionId", e.definitionId());
+        root.addProperty("definitionId", dev.ut.vehicle.Names.of(e.definitionId()));
         root.addProperty("speed", e.speed());
         root.addProperty("speedKmh", (int) Math.round(Math.abs(e.speed()) * 3.6));
         root.addProperty("x", e.x());

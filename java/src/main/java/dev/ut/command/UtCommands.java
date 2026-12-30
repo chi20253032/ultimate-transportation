@@ -165,39 +165,26 @@ public final class UtCommands {
 
     private static int help(CommandContext<CommandSourceStack> ctx) {
         ctx.getSource().sendSuccess(() -> Component.literal(String.join("\n",
-                "ULTIMATE TRANSPORTATION — commands (vehicles are data objects; no entity is ever created):",
-                "/ut help — show this help",
-                "/ut spawn <definition> — spawn a vehicle 3 m ahead (ids: run without a valid id to see suggestions, e.g. ut:commuter_train_front, ut:city_car, ut:city_bus, ut:small_plane, ut:ferry)",
-                "/ut list — list all vehicles with position and speed",
-                "/ut board — board the nearest vehicle within 12 m (driver seat)",
-                "/ut leave — disembark (you are placed on a safe spot beside the vehicle). While riding, the Leave key (default L) or a sneak tap while seated does the same",
-                "/ut stand — stand up / sit down inside the vehicle you are riding (walk around the interior; the vehicle carries you)",
-                "/ut stop — brake the vehicle you are driving to a stop (server-side brake hold; driving input cannot override it until the vehicle has stopped and the throttle is released)",
-                "/ut couple — form a consist from couplable rail vehicles within 40 m",
-                "/ut remove <uuid> — remove one vehicle safely (full uuid or unique prefix; refuses while riders are aboard, a taxi session is active, or the vehicle belongs to a multi-car consist; its autopilot/summon is stopped first). Removal is persistent: the vehicle does not return after a restart",
-                "/ut remove near — remove the nearest vehicle within 16 m (same safety rules)",
-                "/ut remove consist <uuid> — remove the whole consist the vehicle belongs to (refused while anyone is aboard any car)",
-                "/ut remove type <definition|all> — bulk removal: lists the targets first, then run /ut remove confirm within 30 s to execute (vehicles that cannot be removed safely are skipped and reported)",
-                "/ut admin — mod-wide management (same foundation as the smartphone management tab): /ut admin status = statistics, /ut admin list [rail|road|air|water] = detailed list, /ut admin info <uuid> = one vehicle in detail, /ut admin tp <uuid> = teleport to a vehicle, /ut admin stopall = stop every autopilot/summon/park assist, /ut admin remove <uuid> = same safe removal as /ut remove",
-                "/ut line tool — get the track tool: right-click the ground point by point (sneaking = a station), then the air to finish (or /ut line finish). Clicking the air again opens the list of your lines; /ut line train <line> <commuter|shinkansen|express|tram|maglev> [cars] runs a train",
-                "/ut paint <color|#RRGGBB|元> — paint the vehicle you are in (or next to); /ut sign <words> — write on its destination sign",
-                "/ut infra anchor — anchor the rail network at your position (local Central maps to where you stand; signals + station boards appear along both lines)",
-                "/ut infra status — signal aspects, block occupancy and departure boards (live)",
-                "/ut infra auto — toggle autopilot on the nearest rail vehicle (assigned to the line it stands on; runs that line, stopping at stations). Multiple autopilot trains per line are supported: they follow block signals, keep spacing behind the train ahead, and yield at stations instead of colliding",
-                "/ut infra build <central|harbor|airport|all> — build real block station structures (platform, roof, benches, name sign) at a station; platform doors then operate there, linked to dwelling trains",
-                "/ut infra clear <central|harbor|airport|all> — remove the generated station blocks (only blocks still matching the generated plan)",
-                "/ut drive list — list destinations for the road vehicle you are driving (parking blocks found nearby + stations). Road blocks (ultimate_transportation:road_block) form the road network; parking spots are ultimate_transportation:parking_block — since the block merge, a parking block also charges a stopped EV by itself (ultimate_transportation:charger_block is legacy: still registered and still works next to a parking block, but no longer required)",
-                "/ut drive go <n> — autopilot to destination n from the list (prefers the road network, drives on the left; off-road legs use terrain following; a parking destination ends centred on the parking block). Any manual driving input cancels",
-                "/ut drive menu — open the autopilot destination map (top-down schematic; click a destination dot to start driving)",
-                "/ut drive point <x> <z> — autopilot to raw coordinates (works with no roads at all)",
-                "/ut drive stop — cancel road autopilot",
-                "/ut taxi — call a taxi to your position (it drives itself to you; board it without a key, pick the destination in the smartphone's taxi tab, then hold the taxi-start key for 0.5 s to depart). The same call is available from the smartphone",
-                "/ut phone — receive the smartphone item (right-click it: call a taxi, summon/lock your keyed vehicles, read vehicle notifications)",
-                "/ut lock / /ut unlock — lock or unlock the road vehicle you are driving (or the nearest within 12 m). Unlocking needs the vehicle's key item; road vehicles spawn locked and the spawner receives the key",
-                "/ut key — receive a key for the nearest road vehicle within 8 m (stand next to your vehicle if you lost the key)",
-                "/ut battery [set <0-100>] — show (or set, admin/debug) the battery charge of the road EV you are driving. Road vehicles are EVs: driving drains the battery, a flat battery will not drive, and a stopped EV on a parking block recharges (the parking block charges by itself since the block merge; a legacy charger block is no longer required)",
-                "Driving: W = accelerate, S = brake, A/D = steer (road vehicles). Press G while riding for the control screen (speed / position / doors / lights).",
-                "Parking assist: while driving a road vehicle, press the Park Assist key (default P) and the vehicle creeps onto the nearest parking block (every parking block is a charging spot since the block merge, so charging starts once stopped). Any manual driving input cancels the assist.")), false);
+                "ULTIMATE TRANSPORTATION の使い方",
+                "【運転】W 加速、S ブレーキ、A / D ハンドル。G 操作画面、L 降りる、P 駐車アシスト、X 長押しで自動運転を止める",
+                "/ut spawn <車両> — 3 m 先に車両を出す（途中まで打つと候補が出ます）",
+                "/ut board — 12 m 以内のいちばん近い車両に乗る ・ /ut leave — 降りる ・ /ut stand — 車内で立つ、座る",
+                "/ut stop — 運転中の車両をブレーキで止める",
+                "/ut list — 車両の一覧 ・ /ut couple — 40 m 以内の車両をつないで編成にする",
+                "/ut paint <色|#RRGGBB|元> — 塗装する ・ /ut sign <文字> — 行先表示に書く",
+                "【線路】/ut line tool — 線路の道具をもらう。地面を順に右クリック（しゃがむと駅）、最後に空中を右クリックで完成",
+                "/ut line train <路線> <commuter|shinkansen|express|tram|maglev> [両数] — 電車を走らせる",
+                "【道路】/ut drive list — 行き先の一覧 ・ /ut drive go <番号> — そこへ自動運転 ・ /ut drive menu — 地図から選ぶ",
+                "/ut drive point <x> <z> — 座標へ自動運転 ・ /ut drive stop — やめる（ハンドルやペダルに触れても止まります）",
+                "/ut taxi — タクシーを呼ぶ。乗ったらスマホで行き先を選び、H 長押しで発進",
+                "/ut phone — スマートフォンをもらう（タクシー、呼び寄せ、施錠、お知らせ）",
+                "/ut lock・/ut unlock — 施錠と解錠（鍵が必要） ・ /ut key — 8 m 以内の道路車両の鍵をもらう",
+                "/ut battery — 電池の残り。駐車ブロックに止めると充電されます",
+                "【片づけ】/ut remove near — 16 m 以内のいちばん近い車両を消す ・ /ut remove <UUID> — 選んで消す",
+                "/ut remove consist <UUID> — 編成ごと消す ・ /ut remove type <車両|all> — まとめて消す（30 秒以内に /ut remove confirm）",
+                "/ut admin status・list・info・tp・stopall — 全体の管理",
+                "【見本の路線】/ut infra anchor — 今いる所を起点に置く ・ /ut infra build <駅|all>・clear — 駅を建てる、消す",
+                "/ut infra auto — 近くの電車の自動運転 ・ /ut infra status — 信号と発車案内")), false);
         return 1;
     }
 
@@ -213,14 +200,13 @@ public final class UtCommands {
         Vec3 pos = player.position().add(0, 0, 3);
         VehicleState v = VehicleManager.INSTANCE.spawn(defId, player.level(), pos, player.getYRot());
         if (v == null) {
-            ctx.getSource().sendFailure(Component.literal("Unknown vehicle definition: " + defId));
+            ctx.getSource().sendFailure(Component.literal("その名前の車両はありません: " + defId));
             return 0;
         }
         VehicleManager.INSTANCE.setCurrentPlayers(ctx.getSource().getServer().getPlayerList().getPlayers());
         VehicleManager.INSTANCE.broadcastAll();
         final VehicleState spawned = v;
-        ctx.getSource().sendSuccess(() -> Component.literal("Spawned " + defId + " as data object " + spawned.uuid
-                + " (no entity created)"), false);
+        ctx.getSource().sendSuccess(() -> Component.literal(dev.ut.vehicle.Names.of(spawned) + "を出しました。"), false);
         // Road vehicles are EVs with a key: they spawn locked and the
         // spawner receives the key item bound to this vehicle.
         VehicleDefinition def = VehicleManager.INSTANCE.definition(defId);
@@ -237,15 +223,15 @@ public final class UtCommands {
 
     private static int list(CommandContext<CommandSourceStack> ctx) {
         ctx.getSource().sendSuccess(() -> {
-            StringBuilder sb = new StringBuilder("Vehicles (data objects):\n");
+            StringBuilder sb = new StringBuilder("車両の一覧:\n");
             for (VehicleState v : VehicleManager.INSTANCE.all()) {
-                sb.append("- ").append(v.definitionId).append(" ").append(v.uuid)
-                        .append(String.format(" @ (%.1f, %.1f, %.1f) speed=%.1f m/s",
-                                v.position.x, v.position.y, v.position.z, v.speed));
+                sb.append("- ").append(dev.ut.vehicle.Names.of(v)).append(" ").append(v.uuid)
+                        .append(String.format("（%.0f, %.0f, %.0f）%.0f km/h",
+                                v.position.x, v.position.y, v.position.z, v.speed * 3.6));
                 VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
                 if (def != null && "road".equals(def.category())) {
-                    sb.append(String.format(" battery=%.0f%%", v.energy * 100.0));
-                    if ("battery".equals(def.powerType())) sb.append(v.locked ? " locked" : " unlocked");
+                    sb.append(String.format(" 電池 %.0f%%", v.energy * 100.0));
+                    if ("battery".equals(def.powerType())) sb.append(v.locked ? " 施錠中" : " 解錠");
                 }
                 sb.append("\n");
             }
@@ -356,7 +342,7 @@ public final class UtCommands {
         final String defId = all ? null
                 : (rawDef.contains(":") ? rawDef : "ut:" + rawDef);
         if (!all && VehicleManager.INSTANCE.definition(defId) == null) {
-            ctx.getSource().sendFailure(Component.literal("Unknown vehicle definition: " + defId));
+            ctx.getSource().sendFailure(Component.literal("その名前の車両はありません: " + defId));
             return 0;
         }
         List<VehicleState> targets = new ArrayList<>();
@@ -476,7 +462,8 @@ public final class UtCommands {
         String raw = StringArgument.getString(ctx, "uuid");
         VehicleState v = resolveVehicle(ctx, raw);
         if (v == null) return 0;
-        player.teleportTo(v.position.x, v.position.y + 1.0, v.position.z);
+        ServerLevel there = VehicleManager.levelOf(ctx.getSource().getServer(), v);
+        player.teleportTo(there, v.position.x, v.position.y + 1.0, v.position.z, java.util.Set.of(), player.getYRot(), player.getXRot(), true);
         ctx.getSource().sendSuccess(() -> Component.literal(
                 "車両へテレポートしました: " + UtAdmin.describe(v)), false);
         return 1;
@@ -501,13 +488,13 @@ public final class UtCommands {
         }
         near.sort((a, b) -> Double.compare(b.position.z, a.position.z)); // head = largest z first
         if (near.size() < 2) {
-            ctx.getSource().sendFailure(Component.literal("Need at least 2 couplable vehicles nearby"));
+            ctx.getSource().sendFailure(Component.literal("つなげる車両が、40 m 以内に2両以上必要です。"));
             return 0;
         }
         List<UUID> ids = new ArrayList<>();
         for (VehicleState v : near) ids.add(v.uuid);
         UUID consistId = VehicleManager.INSTANCE.formConsist(ids);
-        ctx.getSource().sendSuccess(() -> Component.literal("Formed consist " + consistId + " with " + ids.size() + " cars"), false);
+        ctx.getSource().sendSuccess(() -> Component.literal(ids.size() + "両をつないで編成にしました。"), false);
         return 1;
     }
 
@@ -524,7 +511,7 @@ public final class UtCommands {
             }
         }
         if (best == null) {
-            ctx.getSource().sendFailure(Component.literal("No vehicle within 12 m"));
+            ctx.getSource().sendFailure(Component.literal("12 m 以内に車両がありません。"));
             return 0;
         }
         // Session 2: board() itself enforces the vehicle key on
@@ -534,7 +521,7 @@ public final class UtCommands {
             ctx.getSource().sendFailure(Component.literal(refusal));
             return 0;
         }
-        ctx.getSource().sendSuccess(() -> Component.literal("Boarded (seat 0). Use the UT control screen or /ut stop."), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("運転席に乗りました。W で進み、S で止まり、L で降ります。"), false);
         return 1;
     }
 
@@ -550,7 +537,7 @@ public final class UtCommands {
         if (player == null || elsewhere(ctx)) return 0;
         InfraManager.INSTANCE.setAnchor(player.position());
         ctx.getSource().sendSuccess(() -> Component.literal(String.format(
-                "Network anchored at (%.1f, %.1f, %.1f). %d signals and %d station boards are now rendered along %d lines (%.0f m total).",
+                "（%.0f, %.0f, %.0f）を起点に、見本の路線を置きました。信号機 %d 基、駅 %d か所、%d 路線、全長 %.0f m です。",
                 player.position().x, player.position().y, player.position().z,
                 InfraManager.INSTANCE.totalBlocks(), InfraManager.INSTANCE.stationCount(),
                 InfraManager.INSTANCE.routes().size(),
@@ -569,7 +556,7 @@ public final class UtCommands {
         if (elsewhere(ctx)) return 0;
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.buildStation(world, key);
-        if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
+        if (result.startsWith("できません")) {
             ctx.getSource().sendFailure(Component.literal(result));
             return 0;
         }
@@ -582,7 +569,7 @@ public final class UtCommands {
         if (elsewhere(ctx)) return 0;
         ServerLevel world = ctx.getSource().getLevel();
         String result = InfraManager.INSTANCE.clearStation(world, key);
-        if (result.startsWith("Unknown") || result.startsWith("Set the route anchor")) {
+        if (result.startsWith("できません")) {
             ctx.getSource().sendFailure(Component.literal(result));
             return 0;
         }
@@ -605,7 +592,7 @@ public final class UtCommands {
             }
         }
         if (best == null) {
-            ctx.getSource().sendFailure(Component.literal("No rail vehicle within 25 m"));
+            ctx.getSource().sendFailure(Component.literal("25 m 以内に電車がありません。"));
             return 0;
         }
         VehicleState head = VehicleManager.INSTANCE.consistHead(best);
@@ -620,14 +607,14 @@ public final class UtCommands {
         // Aboard in any mode counts: a standing player disembarks too.
         VehicleState v = VehicleManager.INSTANCE.vehicleAboard(player.getUUID());
         if (v == null) {
-            ctx.getSource().sendFailure(Component.literal("You are not riding a vehicle."));
+            ctx.getSource().sendFailure(Component.literal("車両に乗っていません。"));
             return 0;
         }
         // Easy disembark (session 2 additions): land beside the vehicle
         // on a safe spot instead of being left at the seat position.
         VehicleManager.INSTANCE.disembarkToGround(player);
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "Disembarked from " + v.definitionId + "."), false);
+                dev.ut.vehicle.Names.of(v) + "から降りました。"), false);
         return 1;
     }
 
@@ -637,7 +624,7 @@ public final class UtCommands {
         if (player == null) return 0;
         String msg = VehicleManager.INSTANCE.toggleStand(player);
         if (msg == null) {
-            ctx.getSource().sendFailure(Component.literal("You are not riding a vehicle."));
+            ctx.getSource().sendFailure(Component.literal("車両に乗っていません。"));
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(msg), false);
@@ -649,7 +636,7 @@ public final class UtCommands {
         if (player == null) return 0;
         VehicleState ridden = VehicleManager.INSTANCE.vehicleOf(player.getUUID());
         if (ridden == null) {
-            ctx.getSource().sendFailure(Component.literal("You are not riding a vehicle."));
+            ctx.getSource().sendFailure(Component.literal("車両に乗っていません。"));
             return 0;
         }
         // Brake the consist head, exactly where driving input lands:
@@ -659,8 +646,7 @@ public final class UtCommands {
         VehicleState v = VehicleManager.INSTANCE.consistHead(ridden);
         if (InfraManager.INSTANCE.isAutopilot(v.uuid)) {
             ctx.getSource().sendSuccess(() -> Component.literal(
-                    "Autopilot is driving this vehicle, so /ut stop has no effect. "
-                            + "Disable it with /ut infra auto first."), false);
+                    "自動運転中なので、/ut stop では止まりません。先に X を長押しして自動運転を止めてください。"), false);
             return 1;
         }
         v.throttle = 0;
@@ -671,9 +657,8 @@ public final class UtCommands {
         v.stopHold = true;
         final VehicleState target = v;
         ctx.getSource().sendSuccess(() -> Component.literal(String.format(
-                "Stopping %s (%.1f m/s) — brake hold engaged. "
-                        + "It clears once the vehicle has stopped and the throttle is released.",
-                target.definitionId, target.speed)), false);
+                "%sを止めています（%.0f km/h）。止まってからアクセルを離すと、また走れます。",
+                dev.ut.vehicle.Names.of(target), target.speed * 3.6)), false);
         return 1;
     }
 
@@ -887,7 +872,7 @@ public final class UtCommands {
             return 0;
         }
         v.locked = true;
-        ctx.getSource().sendSuccess(() -> Component.literal("施錠しました: " + v.definitionId), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("施錠しました: " + dev.ut.vehicle.Names.of(v)), false);
         return 1;
     }
 
@@ -900,7 +885,7 @@ public final class UtCommands {
             return 0;
         }
         if (!v.locked) {
-            ctx.getSource().sendSuccess(() -> Component.literal("すでに解錠されています: " + v.definitionId), false);
+            ctx.getSource().sendSuccess(() -> Component.literal("すでに解錠されています: " + dev.ut.vehicle.Names.of(v)), false);
             return 1;
         }
         if (!UtBlocks.hasKey(player, v.uuid)) {
@@ -908,7 +893,7 @@ public final class UtCommands {
             return 0;
         }
         v.locked = false;
-        ctx.getSource().sendSuccess(() -> Component.literal("解錠しました: " + v.definitionId), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("解錠しました: " + dev.ut.vehicle.Names.of(v)), false);
         return 1;
     }
 
@@ -923,7 +908,7 @@ public final class UtCommands {
         boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, v.definitionId));
         if (!given) player.drop(UtBlocks.makeKey(v.uuid, v.definitionId), false, net.minecraft.util.Prediction.SERVER_ONLY);
         ctx.getSource().sendSuccess(() -> Component.literal(
-                "車両キーを発行しました: " + v.definitionId + " " + v.uuid), false);
+                "車両キーを渡しました: " + dev.ut.vehicle.Names.of(v)), false);
         return 1;
     }
 
@@ -936,7 +921,7 @@ public final class UtCommands {
             return 0;
         }
         ctx.getSource().sendSuccess(() -> Component.literal(String.format(
-                "バッテリー: %.0f%% (%s)", v.energy * 100.0, v.definitionId)), false);
+                "バッテリー: %.0f%%（%s）", v.energy * 100.0, dev.ut.vehicle.Names.of(v))), false);
         return 1;
     }
 

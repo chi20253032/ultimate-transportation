@@ -340,7 +340,7 @@ public class RoadDriveManager {
     private final Map<UUID, Drive> drives = new ConcurrentHashMap<>();
     /** Last destination list computed per player (for /ut drive go <n>). */
     private final Map<UUID, List<Destination>> lastDestinations = new ConcurrentHashMap<>();
-    /** Located structures, cached per type id (empty = searched, not found). */
+    /** Located structures, cached per type, world and region (empty = searched, not found). */
     private final Map<String, Optional<Destination>> structureCache = new ConcurrentHashMap<>();
 
     private RoadDriveManager() {
@@ -727,7 +727,7 @@ public class RoadDriveManager {
         BlockPos origin = BlockPos.containing(v.position);
         for (String[] type : STRUCTURE_TYPES) {
             // The nearest one of here: another world, or a place far away, has others.
-            String key = type[0] + " " + world.dimension().identifier() + " " + (origin.getX() >> 9) + " " + (origin.getZ() >> 9);
+            String key = type[0] + " " + world.dimension().identifier() + " " + (origin.getX() >> 11) + " " + (origin.getZ() >> 11);
             Optional<Destination> cached = structureCache.get(key);
             if (cached == null) {
                 cached = locateStructure(world, type[0], type[1], origin);
@@ -865,7 +865,9 @@ public class RoadDriveManager {
         }
         int minX = (int) Math.floor(v.position.x), maxX = minX;
         int minZ = (int) Math.floor(v.position.z), maxZ = minZ;
+        // One scan serves all that are near. A village a kilometre away would pull its box off the vehicle.
         for (Destination d : dests) {
+            if (dests.size() > 1 && !near(v, d, 160)) continue;
             minX = Math.min(minX, (int) Math.floor(d.target().x));
             maxX = Math.max(maxX, (int) Math.floor(d.target().x));
             minZ = Math.min(minZ, (int) Math.floor(d.target().z));
@@ -873,15 +875,21 @@ public class RoadDriveManager {
         }
         Planner planner = new Planner(world, minX - 28, maxX + 28, minZ - 28, maxZ + 28,
                 v.position, v.uuid);
-        int cap = Math.min(dests.size(), 16);
+        int cap = Math.min(dests.size(), 16), apart = 0;
         for (int i = 0; i < dests.size(); i++) {
-            if (i < cap) {
+            if (i < cap && (dests.size() == 1 || near(v, dests.get(i), 160))) {
                 out.add(withTotal(planner.plan(v.position, dests.get(i), new Exclusions()), t0));
+            } else if (near(v, dests.get(i), 320) && apart++ < 4) {
+                out.add(planRoute(world, v.position, dests.get(i), v.uuid, new Exclusions()));
             } else {
                 out.add(null);
             }
         }
         return out;
+    }
+
+    private static boolean near(VehicleState v, Destination d, double within) {
+        return Math.max(Math.abs(d.target().x - v.position.x), Math.abs(d.target().z - v.position.z)) <= within;
     }
 
     /** Remaining route of an active drive (for the map's live route line). */

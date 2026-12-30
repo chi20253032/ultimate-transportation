@@ -206,7 +206,7 @@ public class NaviScreen extends Screen {
         }
         List<String> lines = new ArrayList<>();
         List<Integer> colors = new ArrayList<>();
-        lines.add("車種: " + p.definitionId() + " ・ 速度: " + p.speedKmh() + " km/h");
+        lines.add("車種: " + dev.ut.vehicle.Names.of(p.definitionId()) + " ・ 速度: " + p.speedKmh() + " km/h");
         colors.add(0xFFE8E8E8);
         if (p.driving()) {
             lines.add("目的地: " + p.destLabel());

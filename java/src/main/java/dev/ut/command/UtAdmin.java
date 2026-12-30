@@ -4,6 +4,7 @@ import dev.ut.infra.InfraManager;
 import dev.ut.phone.RemoteDriveManager;
 import dev.ut.phone.TaxiService;
 import dev.ut.road.RoadDriveManager;
+import dev.ut.vehicle.Names;
 import dev.ut.vehicle.VehicleDefinition;
 import dev.ut.vehicle.VehicleManager;
 import dev.ut.vehicle.VehicleState;
@@ -49,7 +50,7 @@ public final class UtAdmin {
     /** One-line description of a vehicle for lists and confirmations. */
     public static String describe(VehicleState v) {
         StringBuilder sb = new StringBuilder();
-        sb.append(v.definitionId).append(" [").append(shortId(v.uuid)).append("]");
+        sb.append(Names.of(v)).append(" [").append(shortId(v.uuid)).append("]");
         sb.append(String.format(" @ (%.1f, %.1f, %.1f) 速度 %.1f m/s",
                 v.position.x, v.position.y, v.position.z, v.speed));
         VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
