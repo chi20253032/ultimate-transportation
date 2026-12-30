@@ -1,6 +1,7 @@
 package dev.ut.client.webui;
 
 import com.google.gson.JsonObject;
+import dev.ut.client.ClientVehicleStore;
 import dev.ut.client.screen.VehicleControlScreen;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
