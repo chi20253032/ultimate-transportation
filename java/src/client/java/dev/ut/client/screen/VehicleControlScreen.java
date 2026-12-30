@@ -131,6 +131,13 @@ public class VehicleControlScreen extends Screen {
         if (brake > 0) brake = 0; // one-shot brake pulse; holding is via repeated input
     }
 
+    /** The words have to be readable in front of a bright windscreen too. */
+    @Override
+    public void extractBackground(GuiGraphicsExtractor context) {
+        super.extractBackground(context);
+        context.fill(0, 0, this.width, this.height, 0x90101418);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
         int mouseX = context.mouseX(), mouseY = context.mouseY();

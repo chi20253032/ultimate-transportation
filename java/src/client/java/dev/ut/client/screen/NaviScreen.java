@@ -209,6 +209,13 @@ public class NaviScreen extends Screen {
         super.removed();
     }
 
+    /** The words have to be readable in front of a bright windscreen too. */
+    @Override
+    public void extractBackground(GuiGraphicsExtractor context) {
+        super.extractBackground(context);
+        context.fill(0, 0, this.width, this.height, 0x90101418);
+    }
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor context) {
         int mouseX = context.mouseX(), mouseY = context.mouseY();
