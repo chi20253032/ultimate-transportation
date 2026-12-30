@@ -17,6 +17,11 @@ import java.util.List;
 public final class UtClientGameTest implements FabricClientGameTest {
     @Override
     public void runTest(ClientGameTestContext context) {
+        String role = System.getenv("UT_ROLE");
+        if (role != null) {
+            TwoPlayers.play(context, role);
+            return;
+        }
         context.getInput().resizeWindow(1280, 720);
         MixinEnvironment.getCurrentEnvironment().audit();
         context.takeScreenshot("title");
