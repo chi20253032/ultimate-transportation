@@ -31,18 +31,6 @@ public final class UtClientGameTest implements FabricClientGameTest {
             world.getConnection().waitForChunksRender();
             run(world, "time set 5000");
             run(world, "gamerule minecraft:advance_time false");
-            String only = System.getenv("UT_ONLY");
-            if (only != null && !only.isBlank()) {
-                // Some of it alone, while looking into a fault.
-                context.runOnClient(client -> client.gui.hud.toggle());
-                if (only.contains("branch")) branchLine(context, world);
-                if (only.contains("crossing")) crossingLines(context, world);
-                if (only.contains("eight")) eight(context, world);
-                if (only.contains("worlds")) otherWorlds(context, world);
-                if (only.contains("items")) items(context, world);
-                if (only.contains("small")) smallWindow(context, world);
-                return;
-            }
             ownLine(context, world);
             ringLine(context, world);
             branchLine(context, world);
