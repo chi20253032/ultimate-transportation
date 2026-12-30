@@ -55,6 +55,10 @@ jobs:
         run: |
           javac -d /tmp/ut java/src/main/java/dev/ut/infra/TrackCurve.java java/tests/TrackCurveTest.java
           java -cp /tmp/ut TrackCurveTest
+      - name: Where tracks cross
+        run: |
+          javac -d /tmp/ut java/src/main/java/dev/ut/infra/Crossings.java java/tests/CrossingsTest.java
+          java -cp /tmp/ut CrossingsTest
       - name: Traffic lights
         run: |
           javac -d /tmp/ut java/src/main/java/dev/ut/infra/LightPhases.java java/tests/LightPhasesTest.java

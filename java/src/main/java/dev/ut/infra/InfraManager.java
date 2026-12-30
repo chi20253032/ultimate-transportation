@@ -167,9 +167,8 @@ public final class InfraManager {
          */
         final Map<UUID, Auto> pendingAutos = new HashMap<>();
         List<SignalLogic.Aspect> lastAspects = List.of();
-        /** {@link #sharedZone} per stop, for the lines there were at {@code zonesOf}. */
-        private double[][] zones;
-        private int zonesOf = -1;
+        /** Where this line's trains take turns with those of other lines. */
+        List<Zone> zones = List.of();
 
         LineOps(RouteNetwork route, String blockPrefix, OwnLine own) {
             this.route = route;
@@ -195,23 +194,6 @@ public final class InfraManager {
         /** The built-in lines only exist once somebody has placed them. */
         boolean inUse() {
             return own != null || anchorSet || !autopilots.isEmpty() || !pendingAutos.isEmpty();
-        }
-
-        /**
-         * How far (m) before and after a stop another line's track is too near for two trains side by side,
-         * or null when the station is this line's alone.
-         */
-        double[] sharedZone(int stop) {
-            if (zonesOf != linesVersion || zones == null) {
-                zones = new double[route.stops().size()][];
-                for (int i = 0; i < zones.length; i++) {
-                    List<LineOps> others = new ArrayList<>();
-                    for (LineOps line : lines) if (line != this && line.route.stopIndexOf(route.stop(i).id()) >= 0) others.add(line);
-                    if (!others.isEmpty()) zones[i] = new double[]{apartAfter(route.stop(i).arcM(), -1, others), apartAfter(route.stop(i).arcM(), 1, others)};
-                }
-                zonesOf = linesVersion;
-            }
-            return zones[stop];
         }
 
         private double apartAfter(double stop, int dir, List<LineOps> others) {
@@ -1494,6 +1476,66 @@ public final class InfraManager {
         return spans;
     }
 
+    /**
+     * A piece of a line that is shared with other lines, around a station or where their tracks cross: its trains
+     * and theirs take turns. {@code at} is its middle, {@code before} and {@code after} how far (m) it reaches.
+     */
+    private record Zone(String key, boolean station, double at, double before, double after) {
+    }
+
+    private int zonesOf = -1;
+
+    /** Finds the shared pieces of all lines anew when a line was laid, changed or taken away. */
+    private void findZones() {
+        if (zonesOf == linesVersion) return;
+        zonesOf = linesVersion;
+        Map<LineOps, List<Zone>> found = new HashMap<>();
+        List<Crossings.Track> tracks = new ArrayList<>();
+        for (LineOps line : lines) {
+            List<Zone> zones = new ArrayList<>();
+            found.put(line, zones);
+            for (Station stop : line.route.stops()) {
+                List<LineOps> others = new ArrayList<>();
+                for (LineOps other : lines) if (other != line && other.route.stopIndexOf(stop.id()) >= 0) others.add(other);
+                if (!others.isEmpty()) zones.add(new Zone(stop.id(), true, stop.arcM(), line.apartAfter(stop.arcM(), -1, others), line.apartAfter(stop.arcM(), 1, others)));
+            }
+            if (line.own == null) continue;
+            List<double[]> points = new ArrayList<>();
+            double arc = 0;
+            Vec3 last = null;
+            for (Vec3 p : line.route.points()) {
+                if (last != null) arc += p.distanceTo(last);
+                points.add(new double[]{p.x, p.y, p.z, arc});
+                last = p;
+            }
+            tracks.add(new Crossings.Track(line.route.id(), points));
+        }
+        for (Crossings.Meet meet : Crossings.find(tracks)) {
+            LineOps a = linesByRouteId.get(meet.a()), b = linesByRouteId.get(meet.b());
+            if (a == null || b == null) continue;
+            // Close to a station of both, the crossing belongs to it: a train that waits there must not stand on the other's way.
+            String station = null;
+            for (Zone z : found.get(a)) {
+                int k = z.station() ? b.route.stopIndexOf(z.key()) : -1;
+                if (k >= 0 && meet.fromA() < z.at() + z.after() + 45 && meet.toA() > z.at() - z.before() - 45
+                        && meet.fromB() < b.route.stop(k).arcM() + 90 && meet.toB() > b.route.stop(k).arcM() - 90) station = z.key();
+            }
+            for (LineOps line : List.of(a, b)) {
+                double from = line == a ? meet.fromA() : meet.fromB(), to = line == a ? meet.toA() : meet.toB();
+                List<Zone> zones = found.get(line);
+                if (station == null) {
+                    zones.add(new Zone(meet.key(), false, (from + to) / 2, (to - from) / 2, (to - from) / 2));
+                    continue;
+                }
+                for (int i = 0; i < zones.size(); i++) {
+                    Zone z = zones.get(i);
+                    if (z.key().equals(station)) zones.set(i, new Zone(z.key(), true, z.at(), Math.max(z.before(), z.at() - from), Math.max(z.after(), to - z.at())));
+                }
+            }
+        }
+        found.forEach((line, zones) -> line.zones = List.copyOf(zones));
+    }
+
     /** Whose turn it is at a station of several lines: the line that is let in, and those that stand before it. */
     private static final class Turn {
         String line;
@@ -1505,28 +1547,30 @@ public final class InfraManager {
     private final Map<String, Turn> turns = new HashMap<>();
 
     /**
-     * Whether a train may run into a shared station. Two that came from different lines and saw each other
+     * Whether a train may run into a shared station or over a crossing. Two that came from different lines and saw each other
      * there used to wait for one another for ever; now the second one stops where the tracks are still apart.
      */
-    private boolean mayEnter(LineOps line, int stop, boolean standsBefore, int now) {
-        String id = line.route.stop(stop).id(), me = line.route.id();
-        Turn turn = turns.computeIfAbsent(id, k -> new Turn());
+    private boolean mayEnter(LineOps line, Zone zone, boolean standsBefore, int now) {
+        String me = line.route.id();
+        Turn turn = turns.computeIfAbsent(zone.key(), k -> new Turn());
         boolean mine = false, others = false;
         for (VehicleState v : VehicleManager.INSTANCE.all()) {
             if (v.world != Level.OVERWORLD) continue;
             VehicleDefinition def = VehicleManager.INSTANCE.definition(v.definitionId);
             if (def == null || !"rail".equals(def.category())) continue;
             LineOps its = assignedLine(v);
-            int k = its == null ? -1 : its.route.stopIndexOf(id);
-            if (k < 0) continue;
-            double[] zone = its.sharedZone(k);
-            if (zone == null) continue;
-            double from = its.route.apart(its.route.stop(k).arcM(), clampArc(its, its.toLocal(v.position)));
-            if (Math.abs(from) - def.length() / 2 > (from < 0 ? zone[0] : zone[1]) - 0.3) continue;
+            if (its == null) continue;
+            Zone here = null;
+            for (Zone z : its.zones) if (z.key().equals(zone.key())) here = z;
+            if (here == null) continue;
+            double from = its.route.apart(here.at(), clampArc(its, its.toLocal(v.position)));
+            if (Math.abs(from) - def.length() / 2 > (from < 0 ? here.before() : here.after()) - 0.3) continue;
             if (its == line) mine = true;
             else others = true;
         }
         turn.waiting.values().removeIf(w -> now - w[1] > 5 || now < w[1]);
+        // In a station the next train of the same line may have to come in before the first one can go.
+        mine &= zone.station();
         boolean let = !others && (mine || turn.line == null || turn.line.equals(me) || now > turn.until || now < turn.until - 5);
         if (let && !mine && !(me.equals(turn.line) && now <= turn.until)) {
             int[] own = turn.waiting.get(me);
@@ -1647,17 +1691,17 @@ public final class InfraManager {
                 c.obstacleKind = null;
             }
         }
-        // A station of several lines takes the trains of one line at a time.
-        double[] zone = line.route.stops().isEmpty() ? null : line.sharedZone(a.targetStop);
-        if (zone != null) {
-            double edge = line.route.stop(a.targetStop).arcM() - a.dir * (a.dir > 0 ? zone[0] : zone[1]);
+        // A station of several lines, and a crossing, takes the trains of one line at a time.
+        findZones();
+        for (Zone zone : line.zones) {
+            double edge = zone.at() - a.dir * (a.dir > 0 ? zone.before() : zone.after());
             double d = ring ? line.route.ahead(line.route.place(front), line.route.place(edge), a.dir) : (edge - front) * a.dir;
             if (ring && d > line.route.length() / 2) d -= line.route.length();
             if (d > -0.5 && d < a.speed * a.speed / (2 * ObstacleStopLogic.BRAKE_A) + 15 && d < c.limitDist
-                    && !mayEnter(line, a.targetStop, d < 1, server.getTickCount())) {
+                    && !mayEnter(line, zone, d < 1, server.getTickCount())) {
                 c.limitDist = Math.max(0, d);
                 c.blocker = null;
-                c.obstacleKind = "ほかの路線の電車がいる駅";
+                c.obstacleKind = zone.station() ? "ほかの路線の電車がいる駅" : "ほかの路線の電車が通る交差";
             }
         }
         // (c) Non-train obstacles: non-rail vehicles and players whose

@@ -36,6 +36,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
                 // Some of it alone, while looking into a fault.
                 context.runOnClient(client -> client.gui.hud.toggle());
                 if (only.contains("branch")) branchLine(context, world);
+                if (only.contains("crossing")) crossingLines(context, world);
                 if (only.contains("worlds")) otherWorlds(context, world);
                 if (only.contains("items")) items(context, world);
                 return;
@@ -43,6 +44,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ownLine(context, world);
             ringLine(context, world);
             branchLine(context, world);
+            crossingLines(context, world);
             otherWorlds(context, world);
             items(context, world);
             road(context, world);
@@ -213,6 +215,47 @@ public final class UtClientGameTest implements FabricClientGameTest {
             ServerPlayer player = world.getConnection().getServerPlayer();
             for (double[] c : clicks) dev.ut.infra.TrackDrafts.INSTANCE.click(player, new Vec3(c[0] + 0.5, c[1], c[2] + 0.5), c[3] > 0);
         });
+    }
+
+    /** Two lines cross on the level: their trains arrive together, and one lets the other pass. */
+    private static void crossingLines(ClientGameTestContext context, TestSingleplayerContext world) {
+        run(world, "tp @s 60 -50 470 facing 84 -60 502");
+        context.waitTicks(20);
+        clicks(world, new double[]{0, -60, 500, 1}, new double[]{160, -60, 500, 1});
+        run(world, "ut line finish");
+        clicks(world, new double[]{80, -60, 420, 1}, new double[]{80, -60, 580, 1});
+        run(world, "ut line finish");
+        run(world, "ut line train 1 commuter 2");
+        run(world, "ut line train 2 commuter 2");
+        double closest = 1e9;
+        java.util.Set<String> ends = new java.util.TreeSet<>();
+        boolean pictured = false;
+        for (int i = 0; i < 400 && ends.size() < 4; i++) {
+            context.waitTicks(5);
+            Object[] now = world.getServer().computeOnServer(server -> {
+                var infra = dev.ut.infra.InfraManager.INSTANCE;
+                var a = infra.trainHeads("own:1").getFirst();
+                var b = infra.trainHeads("own:2").getFirst();
+                double near = 1e9;
+                for (var p : VehicleManager.INSTANCE.trainOf(a)) for (var q : VehicleManager.INSTANCE.trainOf(b)) near = Math.min(near, p.position.distanceTo(q.position));
+                String at = (a.doorsOpen ? a.position.x < 80 ? "west " : "east " : "") + (b.doorsOpen ? b.position.z < 500 ? "north" : "south" : "");
+                return new Object[]{near, at, infra.trainNotes(server).contains("交差")};
+            });
+            closest = Math.min(closest, (double) now[0]);
+            for (String s : ((String) now[1]).split(" ")) if (!s.isEmpty()) ends.add(s);
+            if (!pictured && (boolean) now[2] && (double) now[0] < 25) {
+                pictured = true;
+                context.takeScreenshot("crossing_lines");
+            }
+        }
+        System.out.println("UTTEST crossing lines: " + ends + ", never closer than " + closest);
+        check(ends.size() == 4, "both trains get to both ends: " + ends);
+        check(closest > 12, "they never touch where the tracks cross: " + closest);
+        for (int line = 2; line >= 1; line--) {
+            run(world, "ut line clear " + line);
+            run(world, "ut line remove " + line);
+        }
+        context.waitTicks(3);
     }
 
     /** A branch leaves a line at its middle station; a train on each, and both keep running through the shared one. */

@@ -4,10 +4,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.MinecraftServer;
 
-import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,10 +53,11 @@ public final class MessageStore {
     private static long nextId = 1;
     private static MessagePersistentState state;
 
-    private static final SimpleDateFormat TIME = new SimpleDateFormat("HH:mm");
-
+    /** The time of today's messages, with the day for older ones. */
     public static String formatTime(long epochMillis) {
-        return TIME.format(new Date(epochMillis));
+        var at = java.time.Instant.ofEpochMilli(epochMillis).atZone(java.time.ZoneId.systemDefault());
+        String time = String.format(java.util.Locale.ROOT, "%d:%02d", at.getHour(), at.getMinute());
+        return at.toLocalDate().equals(java.time.LocalDate.now()) ? time : at.getMonthValue() + "/" + at.getDayOfMonth() + " " + time;
     }
 
     // ------------------------------------------------------------------
