@@ -3,7 +3,7 @@ package dev.ut.client.screen;
 import dev.ut.network.VehicleInputPayload;
 import dev.ut.network.VehicleSyncPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -101,8 +101,10 @@ public class VehicleControlScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         VehicleSyncPayload.Entry e = stateSupplier.get();
         int cx = this.width / 2;
         // Status block sits higher than the button rows' anchor so the
@@ -113,9 +115,9 @@ public class VehicleControlScreen extends Screen {
         // NOTE: colours must be ARGB with an opaque alpha (0xFF......);
         // 24-bit RGB values have alpha 0 and render fully transparent
         // (the status text was invisible until session 6).
-        context.drawCenteredString(this.font, this.title, cx, top, 0xFFFFFFFF);
+        context.centeredText(this.font, this.title, cx, top, 0xFFFFFFFF);
         if (e == null) {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal("車両データがありません"), cx, top + 24, 0xFFFF8080);
             return;
         }
@@ -141,7 +143,7 @@ public class VehicleControlScreen extends Screen {
             lines.add("自動運転中 — 手動運転ボタンは無効です（停止: Xキーを0.5秒長押し）");
         }
         for (int i = 0; i < lines.size(); i++) {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal(lines.get(i)), cx, top + 24 + i * 14, 0xFFE0E0E0);
         }
     }

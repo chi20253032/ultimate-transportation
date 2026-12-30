@@ -5,8 +5,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.ut.client.ClientVehicleStore;
 import dev.ut.network.VehicleSyncPayload;
 import dev.ut.vehicle.VehicleDefinition;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.world.phys.Vec3;
@@ -101,18 +101,18 @@ public final class VehicleRenderer {
     }
 
     public static void register() {
-        WorldRenderEvents.AFTER_ENTITIES.register(VehicleRenderer::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(VehicleRenderer::render);
         // Session 3 (Team G): graphics settings (raster enhancement +
         // real Vulkan ray tracing controls) and the RT overlay bridge.
         GfxSettings.register();
         RtBridge.register();
     }
 
-    private static void render(WorldRenderContext context) {
+    private static void render(LevelSubmitContext context) {
         if (ClientVehicleStore.INSTANCE.all().isEmpty()) return;
-        PoseStack matrices = context.matrices();
+        PoseStack matrices = context.poseStack();
         if (matrices == null) return;
-        Vec3 cam = context.worldState().cameraRenderState.pos;
+        Vec3 cam = context.levelState().cameraRenderState.pos;
         if (cam == null) return;
 
         long now = System.nanoTime();
@@ -125,9 +125,9 @@ public final class VehicleRenderer {
         // render optimization; the cone is generous and near vehicles
         // are never culled).
         float[] camFwd = null;
-        if (context.worldState().cameraRenderState.orientation != null) {
+        if (context.levelState().cameraRenderState.orientation != null) {
             org.joml.Vector3f f = new org.joml.Vector3f(0, 0, -1);
-            context.worldState().cameraRenderState.orientation.transform(f);
+            context.levelState().cameraRenderState.orientation.transform(f);
             camFwd = new float[]{f.x, f.y, f.z};
         }
         final boolean rtActive = RtBridge.isActive();
@@ -198,9 +198,9 @@ public final class VehicleRenderer {
                 // keeps the legacy debug-quads layer, byte-identical.
                 final boolean tex = enh && lod <= 1 && VehicleAtlases.ensure(def.id());
                 final RenderType layer = tex
-                        ? RenderTypes.itemEntityTranslucentCull(VehicleAtlases.atlasId(def.id()))
+                        ? RenderTypes.entityTranslucentCull(VehicleAtlases.atlasId(def.id()))
                         : RenderTypes.debugQuads();
-                context.commandQueue().submitCustom(matrices, layer,
+                context.submitNodeCollector().submitCustomGeometry(matrices, layer,
                         (entry, buffer) -> {
                             CUR_TEX = tex;
                             // Session 4 (Team PR): the material system

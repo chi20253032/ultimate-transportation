@@ -155,6 +155,10 @@ public final class FsrRuntime {
     // ------------------------------------------------------------------
     private static void beginWorldPass() {
         if (sessionDisabled || !GfxSettings.fsrEnabled()) return;
+        if (!GlSupport.available()) {
+            failSafe(GlSupport.NEEDS_OPENGL, null);
+            return;
+        }
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.level == null || client.player == null) return;
         Window window = client.getWindow();
@@ -165,7 +169,8 @@ public final class FsrRuntime {
         int sw = Math.max(64, Math.round(w * scale));
         int sh = Math.max(64, Math.round(h * scale));
         if (scaledFb == null) {
-            scaledFb = new TextureTarget("ut_fsr_world", sw, sh, true);
+            RenderTarget main = client.gameRenderer.mainRenderTarget();
+            scaledFb = new TextureTarget("ut_fsr_world", sw, sh, main.getColorTexture().getFormat(), main.getDepthTexture().getFormat());
         } else if (scaledFb.width != sw || scaledFb.height != sh) {
             scaledFb.resize(sw, sh);
         }
@@ -182,7 +187,7 @@ public final class FsrRuntime {
     // ------------------------------------------------------------------
     private static void upscaleToMain() {
         Minecraft client = Minecraft.getInstance();
-        RenderTarget main = client.getMainRenderTarget();
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
         if (main == null || scaledFb == null) return;
         int outW = main.width;
         int outH = main.height;

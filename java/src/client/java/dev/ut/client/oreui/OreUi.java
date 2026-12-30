@@ -1,10 +1,10 @@
 package dev.ut.client.oreui;
 
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import java.io.IOException;
 import java.io.InputStream;
@@ -128,20 +128,20 @@ public final class OreUi {
     public static void init() {
         load();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) ->
-                dispatcher.register(ClientCommandManager.literal("utoreui")
+                dispatcher.register(ClientCommands.literal("utoreui")
                         .executes(ctx -> {
                             ctx.getSource().sendFeedback(Text.literal(
                                     "OreUI は現在 " + (enabled() ? "ON" : "OFF")
                                             + " です。（/utoreui on | off）"));
                             return 1;
                         })
-                        .then(ClientCommandManager.literal("on").executes(ctx -> {
+                        .then(ClientCommands.literal("on").executes(ctx -> {
                             setEnabled(true);
                             ctx.getSource().sendFeedback(Text.literal(
                                     "OreUI を ON にしました。開いている画面は開き直すと反映されます。"));
                             return 1;
                         }))
-                        .then(ClientCommandManager.literal("off").executes(ctx -> {
+                        .then(ClientCommands.literal("off").executes(ctx -> {
                             setEnabled(false);
                             ctx.getSource().sendFeedback(Text.literal("OreUI を OFF にしました。"));
                             return 1;
@@ -170,20 +170,20 @@ public final class OreUi {
     // ------------------------------------------------------------------
 
     /** Full-screen OreUI menu background: dark vertical gradient + green foot line. */
-    public static void drawMenuBackground(GuiGraphics ctx, int width, int height) {
+    public static void drawMenuBackground(GuiGraphicsExtractor ctx, int width, int height) {
         ctx.fillGradient(0, 0, width, height, MENU_BG_TOP, MENU_BG_BOTTOM);
         ctx.fill(0, height - 3, width, height - 2, ACCENT);
     }
 
     /** Flat panel with a dark outline and a lighter inner top line. */
-    public static void drawPanel(GuiGraphics ctx, int x, int y, int w, int h) {
+    public static void drawPanel(GuiGraphicsExtractor ctx, int x, int y, int w, int h) {
         ctx.fill(x, y, x + w, y + h, PANEL_EDGE);
         ctx.fill(x + 1, y + 1, x + w - 1, y + h - 1, PANEL_BG);
         ctx.fill(x + 1, y + 1, x + w - 1, y + 2, PANEL_LINE);
     }
 
     /** One container slot: dark inset square with a light edge. */
-    public static void drawSlot(GuiGraphics ctx, int x, int y) {
+    public static void drawSlot(GuiGraphicsExtractor ctx, int x, int y) {
         ctx.fill(x, y, x + 18, y + 18, SLOT_EDGE);
         ctx.fill(x + 1, y + 1, x + 17, y + 17, SLOT_BG);
     }
@@ -194,7 +194,7 @@ public final class OreUi {
      * positions the vanilla texture uses (slot x/y are relative to the
      * panel origin; the frame is drawn 1 px around the 16x16 item).
      */
-    public static void drawContainerPanel(GuiGraphics ctx, int x, int y, int w, int h,
+    public static void drawContainerPanel(GuiGraphicsExtractor ctx, int x, int y, int w, int h,
                                           net.minecraft.world.inventory.AbstractContainerMenu handler) {
         drawPanel(ctx, x, y, w, h);
         if (handler != null) {
@@ -210,7 +210,7 @@ public final class OreUi {
      * Hover turns the face green, a primary button is always green,
      * focus adds a white outline.
      */
-    public static void drawButtonFace(GuiGraphics ctx, int x, int y, int w, int h,
+    public static void drawButtonFace(GuiGraphicsExtractor ctx, int x, int y, int w, int h,
                                       boolean active, boolean hovered, boolean focused,
                                       boolean primary) {
         int face;

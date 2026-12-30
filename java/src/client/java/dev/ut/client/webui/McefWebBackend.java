@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -334,7 +334,7 @@ public final class McefWebBackend implements WebBackend {
         }
 
         @Override
-        public boolean draw(GuiGraphics context, int x, int y, int width, int height) {
+        public boolean draw(GuiGraphicsExtractor context, int x, int y, int width, int height) {
             if (closed) return false;
             // Keep the cefQuery alias alive across page navigations
             // (each fresh page loses it); throttled and idempotent.

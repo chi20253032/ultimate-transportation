@@ -2,7 +2,7 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -23,9 +23,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(Screen.class)
 public class OreBackgroundMixin {
-    @Inject(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("HEAD"), cancellable = true)
-    private void ut$oreBackground(GuiGraphics context, int mouseX, int mouseY, float delta,
-                                  CallbackInfo ci) {
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    private void ut$oreBackground(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         Screen self = (Screen) (Object) this;
         if (OreUi.isOwnScreen(self) || self instanceof AbstractContainerScreen) return;

@@ -1,9 +1,10 @@
 package dev.ut.client.screen;
 
+import dev.ut.client.input.Keys;
 import dev.ut.network.DestinationListPayload;
 import dev.ut.network.DriveGoPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -92,7 +93,7 @@ public class DestinationMapScreen extends Screen {
     }
 
     /** Draw a polyline through world points, starting at the vehicle marker. */
-    private void drawRoute(GuiGraphics context, List<DestinationListPayload.RoutePoint> route,
+    private void drawRoute(GuiGraphicsExtractor context, List<DestinationListPayload.RoutePoint> route,
                            int color, boolean fromOrigin) {
         if (route.isEmpty()) return;
         int prevX = toPxX(payload.originX()), prevY = toPxY(payload.originZ());
@@ -108,7 +109,7 @@ public class DestinationMapScreen extends Screen {
         }
     }
 
-    private void drawSegment(GuiGraphics context, int x1, int y1, int x2, int y2, int color) {
+    private void drawSegment(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color) {
         int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
         if (steps == 0) {
             context.fill(x1 - 1, y1 - 1, x1 + 1, y1 + 1, color);
@@ -122,11 +123,13 @@ public class DestinationMapScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         int cx = this.width / 2;
-        context.drawCenteredString(this.font, this.title, cx, 14, 0xFFFFFFFF);
-        context.drawCenteredString(this.font,
+        context.centeredText(this.font, this.title, cx, 14, 0xFFFFFFFF);
+        context.centeredText(this.font,
                 Component.literal("上が北 (-Z) / 水色: 駐車ブロック / 黄色: 駅 / 白: 自車 / 緑線: 予定ルート / 青線: 現在のルート"),
                 cx, 28, 0xFFB0B0B0);
         int x0 = mapX0(), y0 = mapY0(), size = mapSize();
@@ -172,14 +175,14 @@ public class DestinationMapScreen extends Screen {
             } else {
                 text = hovered.label() + " — クリックで自動運転開始";
             }
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal(text), cx, infoY, 0xFFFFFFFF);
         } else if (payload.destinations().isEmpty()) {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal("目的地がありません（駐車ブロックを置くか /ut drive point を使用）"),
                     cx, infoY, 0xFFFF8080);
         } else {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal("目的地の点にカーソルを合わせてクリック（ルートが線で表示されます）"),
                     cx, infoY, 0xFFB0B0B0);
         }
@@ -187,7 +190,7 @@ public class DestinationMapScreen extends Screen {
 
     @Override
     public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent click, boolean doubled) {
-        if (click.button() == 0 && hovered != null) {
+        if (Keys.button(click.button()) == 0 && hovered != null) {
             DestinationListPayload.Entry e = hovered;
             ClientPlayNetworking.send(new DriveGoPayload(
                     e.label(), e.x(), e.y(), e.z(), e.parking(), e.heightSensitive()));

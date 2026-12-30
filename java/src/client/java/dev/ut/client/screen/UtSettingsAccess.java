@@ -1,10 +1,10 @@
 package dev.ut.client.screen;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.lwjgl.glfw.GLFW;
@@ -37,25 +37,25 @@ public final class UtSettingsAccess {
     public static synchronized void register() {
         if (registered) return;
         registered = true;
-        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.settings",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN,
+                InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(),
                 new KeyMapping.Category(
                         Identifier.fromNamespaceAndPath("ultimate_transportation", "category"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (settingsKey == null) return;
             while (settingsKey.wasPressed()) {
                 if (client.currentScreen == null) {
-                    client.setScreen(new UtSettingsScreen(null));
+                    client.gui.setScreen(new UtSettingsScreen(null));
                 }
             }
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-                dispatcher.register(ClientCommandManager.literal("utsettings")
+                dispatcher.register(ClientCommands.literal("utsettings")
                         .executes(ctx -> {
                             MinecraftClient client = MinecraftClient.getInstance();
                             client.execute(() ->
-                                    client.setScreen(new UtSettingsScreen(null)));
+                                    client.gui.setScreen(new UtSettingsScreen(null)));
                             return 1;
                         })));
     }

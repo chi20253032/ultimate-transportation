@@ -1,7 +1,8 @@
 package dev.ut.client.webui;
 
+import dev.ut.client.input.Keys;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -70,7 +71,7 @@ public class WebBrowserScreen extends Screen {
     @Override
     public void onClose() {
         if (returnTo != null && minecraft != null) {
-            minecraft.setScreen(returnTo);
+            minecraft.gui.setScreen(returnTo);
         } else {
             super.onClose();
         }
@@ -94,6 +95,8 @@ public class WebBrowserScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        // SDL sends typed characters only while someone asks for them.
+        this.minecraft.onTextInputFocusChange(this, true);
         backButton = addRenderableWidget(Button.builder(Component.literal("←"),
                         b -> { if (handle != null) { markLoading(); handle.goBack(); } })
                 .bounds(MARGIN, BAR_Y, 22, 20).build());
@@ -240,23 +243,25 @@ public class WebBrowserScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         if (handle != null) {
             boolean ready = handle.draw(context, MARGIN, BROWSER_Y,
                     browserWidth(), browserHeight());
             lastDrawReady = ready;
             if (!ready) {
-                context.drawCenteredString(this.font,
+                context.centeredText(this.font,
                         Component.literal("読み込み中…"), this.width / 2,
                         BROWSER_Y + browserHeight() / 2, 0xFFFFFFFF);
             } else if (loading) {
                 context.fill(MARGIN, BROWSER_Y, MARGIN + 118, BROWSER_Y + 16, 0xC0101418);
-                context.drawString(this.font,
+                context.text(this.font,
                         Component.literal("読み込み中…"), MARGIN + 6, BROWSER_Y + 4, 0xFFFFD76A);
             }
             if (!statusNote.isEmpty()) {
-                context.drawCenteredString(this.font,
+                context.centeredText(this.font,
                         Component.literal(statusNote), this.width / 2,
                         BROWSER_Y + 6, 0xFFFFD76A);
             }
@@ -269,7 +274,7 @@ public class WebBrowserScreen extends Screen {
             context.fill(MARGIN + 70, BAR_Y + 20, MARGIN + 70 + panelW,
                     BAR_Y + 22 + HISTORY_ROWS * 22 + 2, 0xF01C2733);
             for (Button b : historyButtons) {
-                if (b.visible) b.render(context, mouseX, mouseY, delta);
+                if (b.visible) b.extractRenderState(context);
             }
         }
     }
@@ -280,6 +285,7 @@ public class WebBrowserScreen extends Screen {
             handle.close();
             handle = null;
         }
+        this.minecraft.onTextInputFocusChange(this, false);
         super.removed();
     }
 
@@ -316,7 +322,7 @@ public class WebBrowserScreen extends Screen {
             refreshHistoryButtons();
         }
         if (handle != null && inBrowser(click.x(), click.y())) {
-            handle.mousePress(devX(click.x()), devY(click.y()), click.button());
+            handle.mousePress(devX(click.x()), devY(click.y()), Keys.button(click.button()));
             handle.setFocus();
             return true;
         }
@@ -327,7 +333,7 @@ public class WebBrowserScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent click) {
         if (super.mouseReleased(click)) return true;
         if (handle != null && inBrowser(click.x(), click.y())) {
-            handle.mouseRelease(devX(click.x()), devY(click.y()), click.button());
+            handle.mouseRelease(devX(click.x()), devY(click.y()), Keys.button(click.button()));
             handle.setFocus();
             return true;
         }
@@ -366,8 +372,8 @@ public class WebBrowserScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent input) {
         if (urlField != null && urlField.isFocused()) {
-            if (input.key() == GLFW.GLFW_KEY_ENTER
-                    || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
+            if (Keys.key(input.key()) == GLFW.GLFW_KEY_ENTER
+                    || Keys.key(input.key()) == GLFW.GLFW_KEY_KP_ENTER) {
                 if (handle != null) {
                     markLoading();
                     handle.loadUrl(normalize(urlField.getValue()));
@@ -376,18 +382,18 @@ public class WebBrowserScreen extends Screen {
                 urlField.setFocused(false);
                 return true;
             }
-            if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+            if (Keys.key(input.key()) == GLFW.GLFW_KEY_ESCAPE) {
                 urlField.setFocused(false);
                 return true;
             }
             return super.keyPressed(input);
         }
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (Keys.key(input.key()) == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
         if (handle == null) return super.keyPressed(input);
-        handle.keyPress(input.key(), input.scancode(), input.modifiers());
+        handle.keyPress(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         handle.setFocus();
         return true;
     }
@@ -396,7 +402,7 @@ public class WebBrowserScreen extends Screen {
     public boolean keyReleased(KeyEvent input) {
         if (urlField != null && urlField.isFocused()) return super.keyReleased(input);
         if (handle == null) return super.keyReleased(input);
-        handle.keyRelease(input.key(), input.scancode(), input.modifiers());
+        handle.keyRelease(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         return true;
     }
 

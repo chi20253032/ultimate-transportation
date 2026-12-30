@@ -7,10 +7,10 @@ import dev.ut.phone.AdminDataPayload;
 import dev.ut.phone.NaviDataPayload;
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
@@ -56,8 +56,8 @@ public class WebUiClient implements ClientModInitializer {
         // groups with the registered one.
         KeyMapping.Category category =
                 new KeyMapping.Category(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
-        KeyMapping naviKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.ultimate_transportation.navi", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N,
+        KeyMapping naviKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.ultimate_transportation.navi", InputConstants.Type.KEYSYM, InputConstants.KEY_N,
                 category));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (naviKey.wasPressed()) {
@@ -72,7 +72,7 @@ public class WebUiClient implements ClientModInitializer {
                     }
                 }
                 if (aboardRoad) {
-                    client.setScreen(WebScreens.navi());
+                    client.gui.setScreen(WebScreens.navi());
                 } else {
                     client.player.sendMessage(Text.literal(
                             "カーナビは道路車両に乗車中のみ開けます。"), true);
@@ -91,27 +91,27 @@ public class WebUiClient implements ClientModInitializer {
     //   /utweb auto     -> back to automatic backend selection
     private static void registerWebCommand() {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            dispatcher.register(ClientCommandManager.literal("utweb")
+            dispatcher.register(ClientCommands.literal("utweb")
                     .executes(ctx -> {
                         ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
                         return 1;
                     })
-                    .then(ClientCommandManager.literal("status").executes(ctx -> {
+                    .then(ClientCommands.literal("status").executes(ctx -> {
                         ctx.getSource().sendFeedback(Text.literal(WebUi.statusText()));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("builtin").executes(ctx -> {
+                    .then(ClientCommands.literal("builtin").executes(ctx -> {
                         ctx.getSource().sendFeedback(Text.literal(WebUi.activateBuiltin()));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("vanilla").executes(ctx -> {
+                    .then(ClientCommands.literal("vanilla").executes(ctx -> {
                         WebUi.setForceVanilla(true);
                         ctx.getSource().sendFeedback(Text.literal(
                                 "Web UI を無効化しました（すべての画面が従来の画面で開きます）。"
                                         + "戻すには /utweb auto"));
                         return 1;
                     }))
-                    .then(ClientCommandManager.literal("auto").executes(ctx -> {
+                    .then(ClientCommands.literal("auto").executes(ctx -> {
                         WebUi.setForceVanilla(false);
                         ctx.getSource().sendFeedback(Text.literal(
                                 "Web UI のバックエンド選択を自動に戻しました。"));

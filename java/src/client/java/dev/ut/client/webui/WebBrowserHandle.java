@@ -1,7 +1,7 @@
 package dev.ut.client.webui;
 
 import java.util.function.Consumer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * One embedded browser view, abstracted over the rendering backend
@@ -46,7 +46,7 @@ public interface WebBrowserHandle {
      * @return false when the texture is not ready yet (page loading or
      *         the backend failed to produce frames)
      */
-    boolean draw(GuiGraphics context, int x, int y, int width, int height);
+    boolean draw(GuiGraphicsExtractor context, int x, int y, int width, int height);
 
     void mousePress(int deviceX, int deviceY, int button);
 

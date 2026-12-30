@@ -2,7 +2,7 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CraftingScreen;
@@ -28,9 +28,10 @@ final class OrePanel {
     private OrePanel() {
     }
 
-    static void draw(Object screen, GuiGraphics context) {
+    static void draw(Object screen, GuiGraphicsExtractor context) {
         int[] b = OreReflect.handledBounds(screen);
         if (b == null) return;
+        context.fill(0, 0, context.guiWidth(), context.guiHeight(), OreUi.WORLD_OVERLAY);
         OreUi.drawContainerPanel(context, b[0], b[1], b[2], b[3],
                 ((AbstractContainerScreen<?>) screen).getMenu());
     }
@@ -38,10 +39,9 @@ final class OrePanel {
 
 @Mixin(ContainerScreen.class)
 class OreGenericContainerMixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
-                             CallbackInfo ci) {
+    private void ut$orePanel(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
         ci.cancel();
@@ -50,10 +50,9 @@ class OreGenericContainerMixin {
 
 @Mixin(HopperScreen.class)
 class OreHopperMixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
-                             CallbackInfo ci) {
+    private void ut$orePanel(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
         ci.cancel();
@@ -62,10 +61,9 @@ class OreHopperMixin {
 
 @Mixin(DispenserScreen.class)
 class OreGeneric3x3Mixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
-                             CallbackInfo ci) {
+    private void ut$orePanel(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
         ci.cancel();
@@ -74,10 +72,9 @@ class OreGeneric3x3Mixin {
 
 @Mixin(ShulkerBoxScreen.class)
 class OreShulkerMixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
-                             CallbackInfo ci) {
+    private void ut$orePanel(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
         ci.cancel();
@@ -86,10 +83,9 @@ class OreShulkerMixin {
 
 @Mixin(CraftingScreen.class)
 class OreCraftingMixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$orePanel(GuiGraphics context, float delta, int mouseX, int mouseY,
-                             CallbackInfo ci) {
+    private void ut$orePanel(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         OrePanel.draw(this, context);
         ci.cancel();

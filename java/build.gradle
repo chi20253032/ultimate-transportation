@@ -39,9 +39,11 @@ dependencies {
 
     clientCompileOnly "maven.modrinth:rinku:${project.rinku_version}"
 
-    // Ray tracing talks to Vulkan itself, and the built-in browser needs JCEF: both travel inside the jar.
-    for (dep in ["org.lwjgl:lwjgl-vulkan:${project.lwjgl_version}",
-                 "me.friwi:jcefmaven:${project.jcefmaven_version}",
+    // Only for its key numbers, which the compiler copies in: the game itself has moved on to SDL.
+    clientCompileOnly("org.lwjgl:lwjgl-glfw:3.3.3") { transitive = false }
+
+    // The built-in browser needs JCEF, which travels inside the jar. Vulkan comes with the game since 26.2.
+    for (dep in ["me.friwi:jcefmaven:${project.jcefmaven_version}",
                  "me.friwi:jcef-api:${project.jcef_api_version}",
                  "org.jogamp.jogl:jogl-all:2.4.0",
                  "org.jogamp.gluegen:gluegen-rt:2.4.0",

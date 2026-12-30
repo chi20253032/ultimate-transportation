@@ -2,7 +2,7 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractSelectionList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,11 +25,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(AbstractSelectionList.class)
 public class OreListWidgetMixin {
-    @Inject(method = "renderListBackground(Lnet/minecraft/client/gui/GuiGraphics;)V",
+    @Inject(method = "extractListBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$oreListBackground(GuiGraphics context, CallbackInfo ci) {
+    private void ut$oreListBackground(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        if (OreUi.isOwnScreen(Minecraft.getInstance().screen)) return;
+        if (OreUi.isOwnScreen(Minecraft.getInstance().gui.screen())) return;
         AbstractSelectionList<?> self = (AbstractSelectionList<?>) (Object) this;
         int x = self.getX();
         int y = self.getY();
@@ -40,11 +40,11 @@ public class OreListWidgetMixin {
         ci.cancel();
     }
 
-    @Inject(method = "renderListSeparators(Lnet/minecraft/client/gui/GuiGraphics;)V",
+    @Inject(method = "extractListSeparators(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$oreListSeparators(GuiGraphics context, CallbackInfo ci) {
+    private void ut$oreListSeparators(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
-        if (OreUi.isOwnScreen(Minecraft.getInstance().screen)) return;
+        if (OreUi.isOwnScreen(Minecraft.getInstance().gui.screen())) return;
         ci.cancel();
     }
 }

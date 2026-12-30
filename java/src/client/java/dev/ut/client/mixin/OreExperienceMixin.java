@@ -1,10 +1,9 @@
 package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.contextualbar.ExperienceBarRenderer;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.contextualbar.ExperienceBar;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,11 +16,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * position (182 px wide, directly above the hotbar). The level number
  * (renderAddons) is vanilla text and is kept.
  */
-@Mixin(ExperienceBarRenderer.class)
+@Mixin(ExperienceBar.class)
 public class OreExperienceMixin {
-    @Inject(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V", at = @At("HEAD"), cancellable = true)
-    private void ut$oreXpBar(GuiGraphics context, DeltaTracker tickCounter,
-                             CallbackInfo ci) {
+    @Inject(method = "renderBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    private void ut$oreXpBar(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         Minecraft client = Minecraft.getInstance();
         if (client.player == null) return;

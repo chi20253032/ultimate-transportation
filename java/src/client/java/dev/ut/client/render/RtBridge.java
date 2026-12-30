@@ -8,9 +8,8 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import org.joml.Quaternionf;
 
@@ -50,7 +49,7 @@ public final class RtBridge {
 
     private static int framesProduced = 0;
     private static long lastFrameOkNanos = 0;
-    private static DynamicTexture dynTex;
+    private static LiveTexture dynTex;
     private static final Identifier texId = Identifier.fromNamespaceAndPath("ultimate_transportation", "rt_overlay_tex");
     private static int texW, texH;
 
@@ -133,7 +132,7 @@ public final class RtBridge {
     // ------------------------------------------------------------------
     // Per-frame RT render + overlay composite (HUD pass, render thread).
     // ------------------------------------------------------------------
-    private static void drawOverlay(GuiGraphics context, net.minecraft.client.DeltaTracker tick) {
+    private static void drawOverlay(GuiGraphicsExtractor context) {
         if (!GfxSettings.rtRequested()) return;
         ensureApi();
         if (api == null || state != State.READY) return;
@@ -156,7 +155,7 @@ public final class RtBridge {
             flat[i * 5 + 4] = e.pitch();
             i++;
         }
-        Camera cam = client.gameRenderer.getMainCamera();
+        Camera cam = client.gameRenderer.mainCamera();
         float[] camPos = {(float) cam.position().x, (float) cam.position().y, (float) cam.position().z};
         Quaternionf q = cam.rotation();
         float[] camQuat = {q.x, q.y, q.z, q.w};
@@ -176,23 +175,22 @@ public final class RtBridge {
         framesProduced++;
         lastFrameOkNanos = System.nanoTime();
         upload(client, pixels, fbW, fbH);
-        context.blit(RenderPipelines.GUI_TEXTURED, texId, 0, 0, 0f, 0f,
+        context.blit(GuiPipeline.TEXTURED, texId, 0, 0, 0f, 0f,
                 context.guiWidth(), context.guiHeight(), texW, texH);
     }
 
     private static void upload(Minecraft client, int[] argb, int w, int h) {
         if (dynTex == null || texW != w || texH != h) {
             if (dynTex != null) {
-                client.getTextureManager().release(texId);
+                dynTex.close();
                 dynTex = null;
             }
             NativeImage image = new NativeImage(w, h, false);
-            dynTex = new DynamicTexture(() -> "ut_rt", image);
-            client.getTextureManager().register(texId, dynTex);
+            dynTex = new LiveTexture(texId, image);
             texW = w;
             texH = h;
         }
-        NativeImage image = dynTex.getPixels();
+        NativeImage image = dynTex.pixels();
         if (image == null) return;
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {

@@ -3,7 +3,7 @@ package dev.ut.client.mixin;
 import dev.ut.client.oreui.OreButtonWidget;
 import dev.ut.client.oreui.OreUi;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
@@ -23,9 +23,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(AbstractButton.class)
 public class OreButtonMixin {
-    @Inject(method = "renderWidget(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("HEAD"), cancellable = true)
-    private void ut$oreButton(GuiGraphics context, int mouseX, int mouseY, float delta,
-                              CallbackInfo ci) {
+    @Inject(method = "extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
+    private void ut$oreButton(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         // session5-oreui: CyclingButtonWidget (the options screens'
         // "Name: Value" controls) is a PressableWidget but not a
@@ -40,7 +39,7 @@ public class OreButtonMixin {
                 self.getWidth(), self.getHeight(),
                 self.active, self.isHovered(), self.isFocused(), primary);
         int color = OreUi.buttonTextColor(self.active, self.isHovered(), primary);
-        context.drawCenteredString(Minecraft.getInstance().font,
+        context.centeredText(Minecraft.getInstance().font,
                 self.getMessage(), self.getX() + self.getWidth() / 2,
                 self.getY() + (self.getHeight() - 8) / 2, color);
         ci.cancel();

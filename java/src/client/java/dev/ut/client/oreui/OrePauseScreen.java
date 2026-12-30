@@ -1,6 +1,6 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.achievement.StatsScreen;
 import net.minecraft.client.gui.screens.advancements.AdvancementsScreen;
@@ -40,21 +40,21 @@ public class OrePauseScreen extends Screen {
         addRenderableWidget(OreButtonWidget.primary(x, y, bw, 20,
                 Component.translatable("menu.returnToGame"),
                 b -> {
-                    this.minecraft.setScreen(null);
+                    this.minecraft.gui.setScreen(null);
                     this.minecraft.mouseHandler.grabMouse();
                 }));
         int half = (bw - 4) / 2;
         addRenderableWidget(OreButtonWidget.of(x, y + 24, half, 20,
                 Component.translatable("gui.advancements"),
-                b -> this.minecraft.setScreen(new AdvancementsScreen(
+                b -> this.minecraft.gui.setScreen(new AdvancementsScreen(
                         this.minecraft.player.connection.getAdvancements(), this))));
         addRenderableWidget(OreButtonWidget.of(x + half + 4, y + 24, half, 20,
                 Component.translatable("gui.stats"),
-                b -> this.minecraft.setScreen(new StatsScreen(
+                b -> this.minecraft.gui.setScreen(new StatsScreen(
                         this, this.minecraft.player.getStats()))));
         addRenderableWidget(OreButtonWidget.of(x, y + 48, bw, 20,
                 Component.translatable("menu.options"),
-                b -> this.minecraft.setScreen(new OptionsScreen(this, this.minecraft.options))));
+                b -> this.minecraft.gui.setScreen(new OptionsScreen(this, this.minecraft.options))));
         addRenderableWidget(OreButtonWidget.of(x, y + 96, bw, 20,
                 Component.translatable(this.minecraft.isLocalServer()
                         ? "menu.returnToTitle" : "menu.disconnect"),
@@ -69,15 +69,17 @@ public class OrePauseScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fill(0, 0, this.width, this.height, OreUi.WORLD_OVERLAY);
         int pw = 228;
         int ph = 168;
         int px = this.width / 2 - pw / 2;
         int py = this.height / 2 - ph / 2;
         OreUi.drawPanel(context, px, py, pw, ph);
-        context.drawCenteredString(this.font, this.title,
+        context.centeredText(this.font, this.title,
                 this.width / 2, py + 10, OreUi.TEXT_MAIN);
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 }

@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.FloatBuffer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.phys.Vec3;
@@ -117,13 +118,16 @@ public final class FgRuntime {
      * depth (the hand pass inside renderWorld clears the main depth
      * right after this, so the depth must be taken here).
      */
-    public static void onWorldRendered(Matrix4f viewMatrix, Matrix4f projectionMatrix,
-                                       Camera camera) {
+    public static void onWorldRendered(CameraRenderState camera) {
         if (sessionDisabled || !GfxSettings.fgEnabled()) return;
+        if (!GlSupport.available()) {
+            failSafe(GlSupport.NEEDS_OPENGL, null);
+            return;
+        }
         try {
             Minecraft client = Minecraft.getInstance();
             if (client == null || client.level == null || camera == null) return;
-            RenderTarget worldFb = client.getMainRenderTarget();
+            RenderTarget worldFb = client.gameRenderer.mainRenderTarget();
             if (worldFb == null || worldFb.getDepthTexture() == null) return;
             int depthTex = GlSupport.glTextureId(worldFb.getDepthTexture());
             if (depthTex == 0) {
@@ -149,12 +153,12 @@ public final class FgRuntime {
                 GL11.glDepthMask(true);
                 GlSupport.drawFullscreen();
             }
-            Matrix4f vp = new Matrix4f(projectionMatrix).mul(viewMatrix);
+            Matrix4f vp = new Matrix4f(camera.projectionMatrix).mul(camera.viewRotationMatrix);
             if (Math.abs(vp.determinant()) < 1e-12f) return;
             capVpInv = new Matrix4f(vp).invert();
-            capProj = new Matrix4f(projectionMatrix);
-            capCamPos = camera.position();
-            capQuat = new Quaternionf(camera.rotation());
+            capProj = new Matrix4f(camera.projectionMatrix);
+            capCamPos = camera.pos;
+            capQuat = new Quaternionf(camera.orientation);
             captureWorld = client.level;
             depthStamp = frameCounter;
         } catch (Throwable t) {
@@ -173,7 +177,7 @@ public final class FgRuntime {
         if (depthStamp != frameCounter) return;
         Minecraft client = Minecraft.getInstance();
         if (client == null) return;
-        RenderTarget main = client.getMainRenderTarget();
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
         if (main == null || main.getColorTexture() == null) return;
         int colorTex = GlSupport.glTextureId(main.getColorTexture());
         if (colorTex == 0) {
@@ -213,16 +217,16 @@ public final class FgRuntime {
         if (frameCounter - captureFrameStamp != 1) return false;
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.level == null || client.player == null) return false;
-        if (client.screen != null) return false;
+        if (client.gui.screen() != null) return false;
         if (captureWorld != client.level) {
             captureValid = false;
             return false;
         }
-        RenderTarget main = client.getMainRenderTarget();
+        RenderTarget main = client.gameRenderer.mainRenderTarget();
         if (main == null || main.width != histColorW || main.height != histColorH) {
             return false;
         }
-        Camera camera = client.gameRenderer.getMainCamera();
+        Camera camera = client.gameRenderer.mainCamera();
         if (camera == null || !camera.isInitialized()) return false;
         Vec3 curPos = camera.position();
         double dx = capCamPos.x - curPos.x;

@@ -5,7 +5,7 @@ import dev.ut.network.DestinationListPayload;
 import dev.ut.phone.NaviDataPayload;
 import dev.ut.phone.NaviRequestPayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -188,17 +188,19 @@ public class NaviScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         int cx = this.width / 2;
-        context.drawCenteredString(this.font, this.title, cx, 12, 0xFFFFFFFF);
+        context.centeredText(this.font, this.title, cx, 12, 0xFFFFFFFF);
         NaviDataPayload p = NaviClientStore.latest();
         if (p == null) {
             // session5-integration: y 40 -> 64 — at 427px wide the
             // centred waiting text ran underneath the search field
             // on the same row; the null-data state draws nothing
             // else at y 64.
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal("サーバーからの応答を待っています…"), cx, 64, 0xFF9FB4C4);
             return;
         }
@@ -246,12 +248,12 @@ public class NaviScreen extends Screen {
         // long destination label or server message can no longer run
         // underneath the search field / destination list.
         for (int i = 0; i < lines.size(); i++) {
-            context.drawString(this.font,
+            context.text(this.font,
                     Component.literal(trim(lines.get(i), leftW())),
                     contentX(), 40 + i * 13, colors.get(i));
         }
         if (p.listIncluded()) {
-            context.drawString(this.font,
+            context.text(this.font,
                     Component.literal("目的地（☆/★ボタンでお気に入り切替）"),
                     rightX(), 54, 0xFF9FB4C4);
             for (int row = 0; row < viewIndices.size(); row++) {
@@ -270,12 +272,12 @@ public class NaviScreen extends Screen {
                 }
                 if (d.favorite()) s.append(" ・ ★お気に入り");
                 if (d.recent()) s.append(" ・ 最近");
-                context.drawString(this.font,
+                context.text(this.font,
                         Component.literal(trim(s.toString(), RIGHT_W)),
                         rightX(), 60 + row * 24, 0xFF9FB4C4);
             }
             if (viewIndices.isEmpty()) {
-                context.drawString(this.font,
+                context.text(this.font,
                         Component.literal(query.isEmpty()
                                 ? "目的地がありません"
                                 : "検索に一致する目的地がありません"),
@@ -296,7 +298,7 @@ public class NaviScreen extends Screen {
     }
 
     /** Schematic remaining-route map, drawn like the destination map. */
-    private void drawRouteMap(GuiGraphics context, NaviDataPayload p,
+    private void drawRouteMap(GuiGraphicsExtractor context, NaviDataPayload p,
                               int x0, int y0, int size) {
         context.fill(x0, y0, x0 + size, y0 + size, 0xFF14202A);
         context.fill(x0, y0, x0 + size, y0 + 1, 0xFF4A6B84);
@@ -304,7 +306,7 @@ public class NaviScreen extends Screen {
         context.fill(x0, y0, x0 + 1, y0 + size, 0xFF4A6B84);
         context.fill(x0 + size - 1, y0, x0 + size, y0 + size, 0xFF4A6B84);
         if (p.route().isEmpty()) {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.literal("ルートなし"), x0 + size / 2, y0 + size / 2 - 4, 0xFF9FB4C4);
             return;
         }
@@ -347,7 +349,7 @@ public class NaviScreen extends Screen {
         context.fill(startX - 3, startY - 3, startX + 4, startY + 4, 0xFFFFFFFF);
     }
 
-    private void drawSegment(GuiGraphics context, int x1, int y1, int x2, int y2, int color) {
+    private void drawSegment(GuiGraphicsExtractor context, int x1, int y1, int x2, int y2, int color) {
         int steps = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1));
         if (steps == 0) {
             context.fill(x1 - 1, y1 - 1, x1 + 1, y1 + 1, color);

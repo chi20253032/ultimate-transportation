@@ -5,8 +5,8 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import dev.ut.client.ClientInfraStore;
 import dev.ut.network.InfraSyncPayload;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderContext;
-import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -47,17 +47,17 @@ public final class InfraRenderer {
     }
 
     public static void register() {
-        WorldRenderEvents.AFTER_ENTITIES.register(InfraRenderer::render);
+        LevelRenderEvents.COLLECT_SUBMITS.register(InfraRenderer::render);
     }
 
-    private static void render(WorldRenderContext context) {
+    private static void render(LevelSubmitContext context) {
         List<InfraSyncPayload.SignalEntry> signals = ClientInfraStore.INSTANCE.signals();
         List<InfraSyncPayload.BoardEntry> boards = ClientInfraStore.INSTANCE.boards();
         List<InfraSyncPayload.PlatformDoorEntry> doors = ClientInfraStore.INSTANCE.platformDoors();
         if (signals.isEmpty() && boards.isEmpty() && doors.isEmpty()) return;
-        PoseStack matrices = context.matrices();
+        PoseStack matrices = context.poseStack();
         if (matrices == null) return;
-        Vec3 cam = context.worldState().cameraRenderState.pos;
+        Vec3 cam = context.levelState().cameraRenderState.pos;
         if (cam == null) return;
 
         for (InfraSyncPayload.SignalEntry s : signals) {
@@ -66,7 +66,7 @@ public final class InfraRenderer {
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
             matrices.mulPose(Axis.YP.rotationDegrees(-s.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderTypes.debugQuads(),
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawSignal(buffer, entry, s.aspect()));
             matrices.popPose();
         }
@@ -76,7 +76,7 @@ public final class InfraRenderer {
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
             matrices.mulPose(Axis.YP.rotationDegrees(-b.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderTypes.debugQuads(),
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawBoard(buffer, entry));
             drawBoardText(context, matrices, b);
             matrices.popPose();
@@ -104,7 +104,7 @@ public final class InfraRenderer {
             matrices.pushPose();
             matrices.translate(pos.x - cam.x, pos.y - cam.y, pos.z - cam.z);
             matrices.mulPose(Axis.YP.rotationDegrees(-d.yaw()));
-            context.commandQueue().submitCustom(matrices, RenderTypes.debugQuads(),
+            context.submitNodeCollector().submitCustomGeometry(matrices, RenderTypes.debugQuads(),
                     (entry, buffer) -> drawPlatformDoor(buffer, entry, open));
             matrices.popPose();
         }
@@ -161,7 +161,7 @@ public final class InfraRenderer {
         box(buffer, entry, 0, 3.58, 0.08, 3.5, 0.52, 0.03, BAND);
     }
 
-    private static void drawBoardText(WorldRenderContext context, PoseStack matrices,
+    private static void drawBoardText(LevelSubmitContext context, PoseStack matrices,
                                       InfraSyncPayload.BoardEntry b) {
         Font textRenderer = Minecraft.getInstance().font;
         if (textRenderer == null) return;
@@ -200,7 +200,7 @@ public final class InfraRenderer {
      * the line centre in board-local metres; the text matrix flips Y because
      * text space grows downward.
      */
-    private static void textLine(WorldRenderContext context, PoseStack matrices,
+    private static void textLine(LevelSubmitContext context, PoseStack matrices,
                                  Font textRenderer, String line,
                                  double worldY, double worldZ, float scale,
                                  int color, boolean centred) {
@@ -208,7 +208,7 @@ public final class InfraRenderer {
         matrices.translate(0, worldY, worldZ);
         matrices.scale(scale, -scale, scale);
         float x = centred ? -textRenderer.width(line) / 2.0f : -1.62f / scale;
-        context.commandQueue().submitText(matrices, x, -4.5f,
+        context.submitNodeCollector().submitText(matrices, x, -4.5f,
                 Component.literal(line).getVisualOrderText(), false,
                 Font.DisplayMode.NORMAL, FULL_BRIGHT, color, 0, 0);
         matrices.popPose();

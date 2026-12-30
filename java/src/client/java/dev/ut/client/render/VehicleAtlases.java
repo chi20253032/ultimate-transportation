@@ -6,7 +6,6 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 // ----------------------------------------------------------------------
@@ -152,11 +151,8 @@ public final class VehicleAtlases {
             Minecraft client = Minecraft.getInstance();
             if (client == null || client.getTextureManager() == null) return false;
             NativeImage image = paintAtlas(defId);
-            DynamicTexture tex =
-                    new DynamicTexture(() -> "ut_atlas_" + defId, image);
             Identifier id = atlasId(defId);
-            client.getTextureManager().register(id, tex);
-            tex.upload();
+            new LiveTexture(id, image);
             READY.put(defId, id);
             return true;
         } catch (Throwable t) {

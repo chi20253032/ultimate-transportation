@@ -28,12 +28,7 @@ import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO
 import static org.lwjgl.vulkan.VK12.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 import static org.lwjgl.vulkan.VK12.vkGetBufferDeviceAddress;
 
-import VkAccelerationStructureBuildGeometryInfoKHR;
-import VkDevice;
-import VkInstance;
-import VkPhysicalDevice;
-import VkPhysicalDeviceMemoryProperties;
-import VkQueue;
+import org.lwjgl.vulkan.*;
 
 import static org.lwjgl.vulkan.KHRAccelerationStructure.*;
 import static org.lwjgl.vulkan.KHRRayTracingPipeline.*;

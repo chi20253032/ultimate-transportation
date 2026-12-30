@@ -24,7 +24,7 @@ import java.lang.reflect.Method;
  * is active, so all three fight Iris for the same targets and lose
  * (or corrupt the frame). The vehicle renderer itself is safe: it
  * only submits custom quads into the world pass
- * (WorldRenderEvents.AFTER_ENTITIES + RenderLayers.debugQuads) and
+ * (LevelRenderEvents.COLLECT_SUBMITS + RenderLayers.debugQuads) and
  * never touches framebuffers or raw GL state.
  *
  * The fix: while an Iris shader pack is in use, the three features

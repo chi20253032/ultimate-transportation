@@ -9,7 +9,7 @@ import dev.ut.client.render.fsr.FsrRuntime;
 import dev.ut.client.webui.WebUi;
 import dev.ut.vehicle.TpModeSettings;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -205,23 +205,25 @@ public class UtSettingsScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         int cx = this.width / 2;
         int x0 = cx - CONTENT_W / 2;
-        context.drawCenteredString(this.font, this.title, cx, 12, 0xFFFFFFFF);
-        context.drawString(this.font, "― 描画 ―", x0, 26, 0xFF7ED321);
+        context.centeredText(this.font, this.title, cx, 12, 0xFFFFFFFF);
+        context.text(this.font, "― 描画 ―", x0, 26, 0xFF7ED321);
         boolean standDown = IrisCompat.standDown();
         String fsrState = standDown ? "Iris検出のため停止中" : FsrRuntime.describe();
         String fgState = standDown ? "Iris検出のため停止中" : FgRuntime.describe();
-        context.drawString(this.font,
+        context.text(this.font,
                 "FSR状態: " + fsrState + " / FG状態: " + fgState,
                 x0, statusY, 0xFFBFBFBF);
-        context.drawString(this.font,
+        context.text(this.font,
                 "RT状態: " + RtBridge.stateLabel() + " / " + IrisCompat.statusLine(),
                 x0, statusY + 12, 0xFFBFBFBF);
-        context.drawString(this.font, "― その他 ―", x0, section2Y, 0xFF7ED321);
-        context.drawString(this.font,
+        context.text(this.font, "― その他 ―", x0, section2Y, 0xFF7ED321);
+        context.text(this.font,
                 webBackendLine() + "（切替は /utweb コマンド）",
                 x0, webY, 0xFFBFBFBF);
     }
@@ -253,6 +255,6 @@ public class UtSettingsScreen extends Screen {
     @Override
     public void onClose() {
         Minecraft client = Minecraft.getInstance();
-        if (client != null) client.setScreen(parent);
+        if (client != null) client.gui.setScreen(parent);
     }
 }

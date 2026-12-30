@@ -1,8 +1,9 @@
 package dev.ut.client.webui;
 
+import dev.ut.client.input.Keys;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
@@ -65,6 +66,8 @@ public abstract class WebScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        // SDL sends typed characters only while someone asks for them.
+        this.minecraft.onTextInputFocusChange(this, true);
         fallbackButton = addRenderableWidget(Button.builder(
                         Component.literal("従来の画面で開く"), b -> openFallback())
                 .bounds(this.width - 132, this.height - 18, 128, 16).build());
@@ -95,7 +98,7 @@ public abstract class WebScreen extends Screen {
     /** Replace this screen with the vanilla fallback (or close). */
     protected final void openFallback() {
         Minecraft client = Minecraft.getInstance();
-        client.execute(() -> client.setScreen(createFallback()));
+        client.execute(() -> client.gui.setScreen(createFallback()));
     }
 
     private void dispatch(JsonObject message) {
@@ -152,15 +155,17 @@ public abstract class WebScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        super.render(context, mouseX, mouseY, delta);
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
+        super.extractRenderState(context);
         if (handle != null) {
             textureReady = handle.draw(context, 0, 0, this.width, this.height);
             if (!textureReady) {
-                context.drawCenteredString(this.font,
+                context.centeredText(this.font,
                         Component.literal("Web UI を読み込み中…"), this.width / 2,
                         this.height / 2 - 10, 0xFFFFFFFF);
-                context.drawCenteredString(this.font,
+                context.centeredText(this.font,
                         Component.literal("表示されない場合は右下のボタンで従来の画面を開けます"),
                         this.width / 2, this.height / 2 + 6, 0xFF9FB4C4);
             }
@@ -173,6 +178,7 @@ public abstract class WebScreen extends Screen {
             handle.close();
             handle = null;
         }
+        this.minecraft.onTextInputFocusChange(this, false);
         super.removed();
     }
 
@@ -190,7 +196,7 @@ public abstract class WebScreen extends Screen {
     public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
         if (super.mouseClicked(click, doubled)) return true;
         if (handle == null) return false;
-        handle.mousePress(devX(click.x()), devY(click.y()), click.button());
+        handle.mousePress(devX(click.x()), devY(click.y()), Keys.button(click.button()));
         handle.setFocus();
         return true;
     }
@@ -199,7 +205,7 @@ public abstract class WebScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent click) {
         if (super.mouseReleased(click)) return true;
         if (handle == null) return false;
-        handle.mouseRelease(devX(click.x()), devY(click.y()), click.button());
+        handle.mouseRelease(devX(click.x()), devY(click.y()), Keys.button(click.button()));
         handle.setFocus();
         return true;
     }
@@ -233,12 +239,12 @@ public abstract class WebScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent input) {
-        if (input.key() == GLFW.GLFW_KEY_ESCAPE) {
+        if (Keys.key(input.key()) == GLFW.GLFW_KEY_ESCAPE) {
             onClose();
             return true;
         }
         if (handle == null) return super.keyPressed(input);
-        handle.keyPress(input.key(), input.scancode(), input.modifiers());
+        handle.keyPress(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         handle.setFocus();
         return true;
     }
@@ -246,7 +252,7 @@ public abstract class WebScreen extends Screen {
     @Override
     public boolean keyReleased(KeyEvent input) {
         if (handle == null) return super.keyReleased(input);
-        handle.keyRelease(input.key(), input.scancode(), input.modifiers());
+        handle.keyRelease(Keys.key(input.key()), input.keycode(), Keys.mods(input.modifiers()));
         return true;
     }
 

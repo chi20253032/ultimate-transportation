@@ -1,18 +1,17 @@
 package dev.ut.client.webui;
 
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.NativeImage;
 import org.cef.browser.CefBrowser;
 import org.cef.browser.CefPaintEvent;
+import dev.ut.client.render.LiveTexture;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.SwingUtilities;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.resources.Identifier;
 import java.awt.Component;
 import java.awt.Frame;
@@ -80,7 +79,7 @@ public final class UtBrowserHandle implements WebBrowserHandle {
     private boolean pendingFull;
 
     private Identifier textureId;
-    private DynamicTexture texture;
+    private LiveTexture texture;
     private NativeImage image;
 
     private volatile Consumer<String> addressListener;
@@ -268,11 +267,10 @@ public final class UtBrowserHandle implements WebBrowserHandle {
     }
 
     @Override
-    public boolean draw(GuiGraphics context, int x, int y, int width, int height) {
+    public boolean draw(GuiGraphicsExtractor context, int x, int y, int width, int height) {
         uploadPendingFrame();
         if (texture == null || textureId == null || closed) return false;
-        RenderPipeline pipeline = RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA;
-        context.blit(pipeline, textureId, x, y, 0.0f, 0.0f,
+        context.blit(GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA, textureId, x, y, 0.0f, 0.0f,
                 width, height, image.getWidth(), image.getHeight());
         return true;
     }
@@ -300,14 +298,10 @@ public final class UtBrowserHandle implements WebBrowserHandle {
         try {
             if (image == null || image.getWidth() != w || image.getHeight() != h) {
                 NativeImage newImage = new NativeImage(NativeImage.Format.RGBA, w, h, false);
-                if (texture == null) {
-                    textureId = Identifier.fromNamespaceAndPath("ultimate_transportation",
-                            "webui/browser_" + SEQ.incrementAndGet());
-                    texture = new DynamicTexture(() -> "ut-webui", newImage);
-                    mc.getTextureManager().register(textureId, texture);
-                } else {
-                    texture.setPixels(newImage);
-                }
+                if (texture != null) texture.close();
+                textureId = Identifier.fromNamespaceAndPath("ultimate_transportation",
+                        "webui/browser_" + SEQ.incrementAndGet());
+                texture = new LiveTexture(textureId, newImage);
                 image = newImage;
                 full = true; // size changed: repaint everything
             }
@@ -572,18 +566,12 @@ public final class UtBrowserHandle implements WebBrowserHandle {
                 }
             }
         });
-        Identifier id = textureId;
-        DynamicTexture tex = texture;
+        LiveTexture tex = texture;
         texture = null;
         textureId = null;
         image = null;
-        if (id != null && tex != null) {
+        if (tex != null) {
             UtCefEngine.runOnClientThread(() -> {
-                try {
-                    Minecraft mc = Minecraft.getInstance();
-                    if (mc != null) mc.getTextureManager().release(id);
-                } catch (Throwable ignored) {
-                }
                 try {
                     tex.close();
                 } catch (Throwable ignored) {

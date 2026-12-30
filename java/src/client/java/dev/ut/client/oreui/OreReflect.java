@@ -95,10 +95,10 @@ public final class OreReflect {
      * Returns null if the fields cannot be read.
      */
     public static int[] handledBounds(Object screen) {
-        Field fx = find(AbstractContainerScreen.class, "x", "field_2776");
-        Field fy = find(AbstractContainerScreen.class, "y", "field_2800");
-        Field fw = find(AbstractContainerScreen.class, "backgroundWidth", "field_2792");
-        Field fh = find(AbstractContainerScreen.class, "backgroundHeight", "field_2779");
+        Field fx = find(AbstractContainerScreen.class, "leftPos");
+        Field fy = find(AbstractContainerScreen.class, "topPos");
+        Field fw = find(AbstractContainerScreen.class, "imageWidth");
+        Field fh = find(AbstractContainerScreen.class, "imageHeight");
         if (fx == null || fy == null || fw == null || fh == null) return null;
         try {
             return new int[]{fx.getInt(screen), fy.getInt(screen),

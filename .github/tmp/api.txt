@@ -41,3 +41,14 @@ net.minecraft.client.sounds.SoundManager
 net.minecraft.client.resources.sounds.AbstractTickableSoundInstance
 net.minecraft.client.DeltaTracker$Timer
 net.minecraft.world.entity.player.Player
+com.mojang.renderpearl.api.commands.CommandEncoder
+com.mojang.renderpearl.api.commands.RenderPass
+com.mojang.renderpearl.api.commands.RenderPassDescriptor
+com.mojang.renderpearl.api.textures.GpuTexture
+com.mojang.renderpearl.api.GpuFormat
+com.mojang.blaze3d.platform.NativeImage
+net.minecraft.client.gui.components.tabs.MenuTabBar$MenuTabButton
+com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline
+com.mojang.blaze3d.pipeline.RenderPipeline
+com.mojang.blaze3d.pipeline.RenderPipeline$Builder
+net.minecraft.client.renderer.RenderPipelines

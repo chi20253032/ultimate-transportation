@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.LoadingOverlay;
 import net.minecraft.network.chat.Component;
 
@@ -56,14 +56,13 @@ public class OreLoadingMixin {
         }
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("RETURN"))
-    private void ut$oreLoading(GuiGraphics context, int mouseX, int mouseY, float delta,
-                               CallbackInfo ci) {
+    @Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("RETURN"))
+    private void ut$oreLoading(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         int w = context.guiWidth();
         int h = context.guiHeight();
         OreUi.drawMenuBackground(context, w, h);
-        context.drawCenteredString(Minecraft.getInstance().font,
+        context.centeredText(Minecraft.getInstance().font,
                 Component.literal("Minecraft"), w / 2, h / 2 - 26, OreUi.TEXT_MAIN);
         int bw = Math.min(300, w - 40);
         int x = w / 2 - bw / 2;

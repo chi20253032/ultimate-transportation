@@ -215,7 +215,7 @@ public class WebPhoneScreen extends WebScreen {
                 String url = text.isEmpty() ? "https://example.com" : text;
                 // Pass this screen so closing the browser returns to
                 // the phone instead of dropping into the game.
-                Minecraft.getInstance().setScreen(new WebBrowserScreen(url, this));
+                Minecraft.getInstance().gui.setScreen(new WebBrowserScreen(url, this));
             }
             case "open_text_browser" -> {
                 // The lightweight text browser (vanilla phone tab 4).

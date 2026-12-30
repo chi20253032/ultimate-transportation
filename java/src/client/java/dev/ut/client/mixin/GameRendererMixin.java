@@ -17,10 +17,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
     @Inject(
-            method = "render(Lnet/minecraft/client/DeltaTracker;Z)V",
+            method = "update(Lnet/minecraft/client/DeltaTracker;)V",
             at = @At("HEAD"))
-    private void ut$smoothRiderView(DeltaTracker tickCounter, boolean tick,
-                                    CallbackInfo ci) {
+    private void ut$smoothRiderView(DeltaTracker tickCounter, CallbackInfo ci) {
         RiderViewSmoother.apply();
     }
 }

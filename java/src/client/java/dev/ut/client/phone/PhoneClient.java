@@ -108,7 +108,7 @@ public final class PhoneClient {
             } else if (current instanceof PhoneScreen ps && lastData != null) {
                 rebuilding = true;
                 try {
-                    context.client().setScreen(new PhoneScreen(lastData, payload, ps.tab()));
+                    context.client().gui.setScreen(new PhoneScreen(lastData, payload, ps.tab()));
                 } finally {
                     rebuilding = false;
                 }
@@ -125,7 +125,7 @@ public final class PhoneClient {
                 openRequested = false;
                 rebuilding = true;
                 try {
-                    context.client().setScreen(new PhoneScreen(payload, lastChat, ps.tab()));
+                    context.client().gui.setScreen(new PhoneScreen(payload, lastChat, ps.tab()));
                 } finally {
                     rebuilding = false;
                 }
@@ -133,7 +133,7 @@ public final class PhoneClient {
                 openRequested = false;
                 int tab = pendingTab >= 0 ? pendingTab : 0;
                 pendingTab = -1;
-                context.client().setScreen(WebScreens.phone(payload, lastChat, tab));
+                context.client().gui.setScreen(WebScreens.phone(payload, lastChat, tab));
             }
             // Otherwise the response belongs to a screen the player
             // already closed: drop it instead of reopening the phone.
@@ -154,7 +154,7 @@ public final class PhoneClient {
         PhoneBrowser.open(url);
         Minecraft client = Minecraft.getInstance();
         if (lastData != null) {
-            client.setScreen(new PhoneScreen(lastData, lastChat, 4));
+            client.gui.setScreen(new PhoneScreen(lastData, lastChat, 4));
         } else {
             // No phone data yet (the phone was never opened): ask the
             // server for it and let the receiver open the browser tab.

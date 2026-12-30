@@ -15,7 +15,7 @@ import dev.ut.storage.OpenVehicleChestPayload; // session4-chest
 import dev.ut.vehicle.VehicleDefinition;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
@@ -79,7 +79,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
         // Session 3, team N: the destination map opens as a web page
         // when the Web UI backend is available, vanilla otherwise.
         ClientPlayNetworking.registerGlobalReceiver(DestinationListPayload.ID,
-                (payload, context) -> context.client().setScreen(WebScreens.map(payload)));
+                (payload, context) -> context.client().gui.setScreen(WebScreens.map(payload)));
 
         // Item 1: never carry rendered vehicles / infra into another
         // world or server — the stores mirror server state only.
@@ -108,50 +108,50 @@ public class UltimateTransportationClient implements ClientModInitializer {
 
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath("ultimate_transportation", "category"));
-        openControlKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        openControlKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.control",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_G, category));
-        doorsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                InputConstants.Type.KEYSYM, InputConstants.KEY_G, category));
+        doorsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.doors",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_O, category));
-        lightsKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                InputConstants.Type.KEYSYM, InputConstants.KEY_O, category));
+        lightsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.lights",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, category));
-        standKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                InputConstants.Type.KEYSYM, InputConstants.KEY_K, category));
+        standKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.stand",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_R, category));
-        stopAutopilotKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                InputConstants.Type.KEYSYM, InputConstants.KEY_R, category));
+        stopAutopilotKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.stop_autopilot",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_X, category));
+                InputConstants.Type.KEYSYM, InputConstants.KEY_X, category));
         // Session 2 easy-driving additions: one-press disembark and
         // the parking assist. Defaults are V and B: both are unbound
         // in vanilla (the mnemonic letters L and P are already taken
         // by vanilla — advancements and the social interactions
         // screen — and would pop a screen on every use). G/O/K/R/X
         // are the mod's own keys. Both are rebindable in the options.
-        leaveKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        leaveKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.leave",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, category));
-        parkAssistKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+                InputConstants.Type.KEYSYM, InputConstants.KEY_V, category));
+        parkAssistKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.park_assist",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+                InputConstants.Type.KEYSYM, InputConstants.KEY_B, category));
         // Session 2 taxi improvements: hold to start the taxi ride to
         // the destination chosen in the smartphone. H is unbound in
         // vanilla and unused by this mod (G/O/K/R/X/V/B are taken).
-        taxiStartKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        taxiStartKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.taxi_start",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_H, category));
+                InputConstants.Type.KEYSYM, InputConstants.KEY_H, category));
         // Session 3 (Team V): manual stuck recovery. U is unbound in
         // vanilla and unused by this mod.
-        unstickKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        unstickKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.unstick",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_U, category));
+                InputConstants.Type.KEYSYM, InputConstants.KEY_U, category));
         // session4-chest: open the storage of the vehicle being ridden
         // (any seat) or stood next to. C is unbound in vanilla and
         // unused by this mod (G/O/K/R/X/V/B/H/U/N are taken).
-        chestKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+        chestKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.chest",
-                InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, category));
+                InputConstants.Type.KEYSYM, InputConstants.KEY_C, category));
         // session4-chest: chest key polling lives in its own tick
         // handler so the driving-input handler below stays untouched.
         // The target is only a hint — the vehicle the player is aboard
@@ -254,7 +254,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
             while (openControlKey.wasPressed()) {
                 // Session 3, team N: web control screen when the Web
                 // UI backend is available, vanilla otherwise.
-                client.setScreen(WebScreens.control(current.uuid(),
+                client.gui.setScreen(WebScreens.control(current.uuid(),
                         () -> ClientVehicleStore.INSTANCE.get(current.uuid())));
             }
             // Stand up / sit down inside the vehicle (item 6).
@@ -406,7 +406,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
     private static ClickTarget clickTarget(Player player) {
         Minecraft client = Minecraft.getInstance();
         if (player != client.player) return null;
-        if (client.screen != null) return null;
+        if (client.gui.screen() != null) return null;
         String me = player.getUUID().toString();
         Vec3 origin = player.getEyePosition(1.0f);
         Vec3 dir = player.getViewVector(1.0f);
@@ -520,7 +520,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
      * never touched: the phone still opens, blocks still place.
      */
     private static void vehicleClickTick(Minecraft client) {
-        if (client.player == null || client.screen != null) return;
+        if (client.player == null || client.gui.screen() != null) return;
         if (clickTarget(client.player) == null) return;
         if (!client.options.keyUse.consumeClick()) return;
         onVehicleClick(client.player);

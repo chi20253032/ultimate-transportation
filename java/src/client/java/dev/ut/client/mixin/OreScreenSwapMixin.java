@@ -5,7 +5,7 @@ import dev.ut.client.oreui.OrePauseScreen;
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreTitleScreen;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -28,29 +28,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * pause menu's showMenu flag) is read reflectively via OreReflect —
  * see that class for why @Accessor is not used in this project.
  */
-@Mixin(Minecraft.class)
+@Mixin(Gui.class)
 public class OreScreenSwapMixin {
     @Inject(method = "setScreen(Lnet/minecraft/client/gui/screens/Screen;)V",
             at = @At("HEAD"), cancellable = true)
     private void ut$oreSwap(Screen screen, CallbackInfo ci) {
         if (!OreUi.enabled() || screen == null) return;
-        Minecraft client = (Minecraft) (Object) this;
         Screen replacement = null;
         if (screen instanceof TitleScreen && !(screen instanceof OreTitleScreen)) {
             replacement = new OreTitleScreen();
         } else if (screen instanceof DeathScreen && !(screen instanceof OreDeathScreen)) {
             Component message = OreReflect.getObject(screen, DeathScreen.class,
-                    "message", "field_2450");
+                    "causeOfDeath");
             boolean hardcore = OreReflect.getBoolean(screen, DeathScreen.class,
-                    "isHardcore", "field_18974");
+                    "hardcore");
             replacement = new OreDeathScreen(message, hardcore);
         } else if (screen instanceof PauseScreen
-                && OreReflect.getBoolean(screen, PauseScreen.class,
-                        "showMenu", "field_19319")) {
+                && ((PauseScreen) screen).showsPauseMenu()) {
             replacement = new OrePauseScreen();
         }
         if (replacement != null) {
-            client.setScreen(replacement);
+            ((Gui) (Object) this).setScreen(replacement);
             ci.cancel();
         }
     }

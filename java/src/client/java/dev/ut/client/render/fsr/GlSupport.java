@@ -167,11 +167,31 @@ final class GlSupport {
 
     /** GL texture id of a game framebuffer attachment, or 0 if the
      *  backend is not the GL one (fail-safe under e.g. a Vulkan mod). */
-    static int glTextureId(com.mojang.blaze3d.textures.GpuTexture tex) {
-        if (tex instanceof com.mojang.blaze3d.opengl.GlTexture gl) {
-            return gl.glId();
+    static int glTextureId(com.mojang.renderpearl.api.textures.GpuTexture tex) {
+        if (tex == null) return 0;
+        try {
+            // The class is not public, its method is.
+            java.lang.reflect.Method glId = tex.getClass().getMethod("glId");
+            glId.setAccessible(true);
+            return (int) glId.invoke(tex);
+        } catch (ReflectiveOperationException | RuntimeException notOpenGl) {
+            return 0;
         }
-        return 0;
+    }
+
+    static final String NEEDS_OPENGL = "ビデオ設定のグラフィックAPIがOpenGLのときだけ使えます";
+    private static Boolean available;
+
+    /** Raw GL calls end the game when it draws with Vulkan, the default since 26.2, so this is asked first. */
+    static boolean available() {
+        if (available == null) {
+            try {
+                available = org.lwjgl.opengl.GL.getCapabilities() != null;
+            } catch (Throwable noContext) {
+                available = false;
+            }
+        }
+        return available;
     }
 
     // ------------------------------------------------------------------

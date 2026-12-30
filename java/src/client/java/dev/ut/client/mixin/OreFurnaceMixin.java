@@ -2,7 +2,7 @@ package dev.ut.client.mixin;
 
 import dev.ut.client.oreui.OreReflect;
 import dev.ut.client.oreui.OreUi;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
 import net.minecraft.world.inventory.AbstractFurnaceMenu;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,15 +22,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(AbstractFurnaceScreen.class)
 public class OreFurnaceMixin {
-    @Inject(method = "renderBg(Lnet/minecraft/client/gui/GuiGraphics;FII)V",
+    @Inject(method = "extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
             at = @At("HEAD"), cancellable = true)
-    private void ut$oreFurnace(GuiGraphics context, float delta, int mouseX, int mouseY,
-                               CallbackInfo ci) {
+    private void ut$oreFurnace(GuiGraphicsExtractor context, CallbackInfo ci) {
         if (!OreUi.enabled()) return;
         int[] b = OreReflect.handledBounds(this);
         if (b == null) return;
         AbstractFurnaceScreen<?> self = (AbstractFurnaceScreen<?>) (Object) this;
         AbstractFurnaceMenu handler = self.getMenu();
+        context.fill(0, 0, context.guiWidth(), context.guiHeight(), OreUi.WORLD_OVERLAY);
         OreUi.drawContainerPanel(context, b[0], b[1], b[2], b[3], handler);
         // Flame: vanilla draws it at (+56, +36), 14x14, height scaled
         // by fuel progress from the bottom.

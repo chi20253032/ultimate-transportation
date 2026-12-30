@@ -1,6 +1,6 @@
 package dev.ut.client.oreui;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.gui.screens.Screen;
@@ -49,7 +49,7 @@ public class OreDeathScreen extends Screen {
                 Component.translatable(hardcore ? "deathScreen.spectate" : "deathScreen.respawn"),
                 b -> {
                     this.minecraft.player.respawn();
-                    this.minecraft.setScreen(null);
+                    this.minecraft.gui.setScreen(null);
                 }));
         this.titleButton = addRenderableWidget(OreButtonWidget.of(x, y + 24, bw, 20,
                 Component.translatable("deathScreen.titleScreen"),
@@ -77,12 +77,12 @@ public class OreDeathScreen extends Screen {
                 quitLevel();
             } else {
                 this.minecraft.player.respawn();
-                this.minecraft.setScreen(null);
+                this.minecraft.gui.setScreen(null);
             }
         }, Component.translatable("deathScreen.quit.confirm"), CommonComponents.EMPTY,
                 Component.translatable("deathScreen.titleScreen"),
                 Component.translatable("deathScreen.respawn"));
-        this.minecraft.setScreen(confirm);
+        this.minecraft.gui.setScreen(confirm);
         confirm.setDelay(20);
     }
 
@@ -92,7 +92,7 @@ public class OreDeathScreen extends Screen {
             this.minecraft.level.disconnect(ClientLevel.DEFAULT_QUIT_MESSAGE);
         }
         this.minecraft.disconnectWithSavingScreen();
-        this.minecraft.setScreen(new TitleScreen());
+        this.minecraft.gui.setScreen(new TitleScreen());
     }
 
     @Override
@@ -101,19 +101,21 @@ public class OreDeathScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context) {
+        int mouseX = context.mouseX(), mouseY = context.mouseY();
+        float delta = context.partialTicks();
         context.fillGradient(0, 0, this.width, this.height, 0xC8481212, 0xC81A0505);
-        context.drawCenteredString(this.font, this.title,
+        context.centeredText(this.font, this.title,
                 this.width / 2, this.height / 4, OreUi.TEXT_MAIN);
         if (this.deathMessage != null) {
-            context.drawCenteredString(this.font, this.deathMessage,
+            context.centeredText(this.font, this.deathMessage,
                     this.width / 2, this.height / 4 + 18, OreUi.TEXT_SUB);
         }
         if (this.minecraft.player != null) {
-            context.drawCenteredString(this.font,
+            context.centeredText(this.font,
                     Component.translatable("deathScreen.score.value", this.minecraft.player.getScore()),
                     this.width / 2, this.height / 4 + 36, OreUi.TEXT_SUB);
         }
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context);
     }
 }
