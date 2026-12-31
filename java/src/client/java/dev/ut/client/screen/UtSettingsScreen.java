@@ -248,7 +248,7 @@ public class UtSettingsScreen extends Screen {
                 x0, statusY + 12, 0xFFBFBFBF);
         context.text(this.font, "― その他 ―", x0, section2Y, 0xFF7ED321);
         context.text(this.font,
-                webBackendLine() + "（切替は /utweb コマンド）",
+                webBackendLine() + "（/utweb で切りかえ）",
                 x0, webY, 0xFFBFBFBF);
     }
 
@@ -262,17 +262,17 @@ public class UtSettingsScreen extends Screen {
     private static String webBackendLine() {
         try {
             Object backend = WebUi.backend();
-            if (backend == null) return "Web UI: バニラUI（バックエンドなし）";
+            if (backend == null) return "スマホや地図の画面: ふつうの画面";
             String name = switch (backend.getClass().getSimpleName()) {
                 case "UtWebBackend" -> "内蔵エンジン (JCEF)";
                 case "RinkuWebBackend" -> "Rinku";
                 case "McefWebBackend", "MCEFWebBackend", "McefBackend" -> "MCEF";
                 default -> backend.getClass().getSimpleName();
             };
-            return "Web UIバックエンド: " + name
-                    + (WebUi.isAvailable() ? "（利用可能）" : "（準備中 / 利用不可）");
+            return "スマホや地図の画面: Webの画面・" + name
+                    + (WebUi.isAvailable() ? "（使えます）" : "（準備中）");
         } catch (Throwable t) {
-            return "Web UI: 状態を取得できませんでした";
+            return "スマホや地図の画面: 分かりません";
         }
     }
 
