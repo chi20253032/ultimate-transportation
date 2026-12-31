@@ -79,8 +79,9 @@ const __dims = { "minecraft:overworld": new FakeDimension("minecraft:overworld")
 const InputButton = { Jump: "Jump", Sneak: "Sneak" }, ButtonState = { Pressed: "Pressed", Released: "Released" };
 const __players = [];
 const __events = {};
-let __tick = () => {}, __start = () => {};
+let __ran = false, __tick = () => {}, __start = () => {};
 const world = {
+  beforeEvents: { playerInteractWithBlock: { subscribe(f) { __events.interact = f; } }, playerBreakBlock: { subscribe(f) { __events.breaking = f; } } },
   afterEvents: { itemUse: { subscribe(f) { __events.itemUse = f; } }, playerSpawn: { subscribe(f) { __events.playerSpawn = f; } }, playerLeave: { subscribe(f) { __events.playerLeave = f; } } },
   getDynamicProperty: (k) => __store.get(k),
   setDynamicProperty: (k, v) => { if (typeof v === "string" && v.length > 32767) throw new Error("too long"); if (v === undefined) __store.delete(k); else __store.set(k, v); },
@@ -89,7 +90,7 @@ const world = {
   getDimension: (id) => __dims[id] ?? __dims["minecraft:overworld"],
   getAbsoluteTime: () => 0,
 };
-const system = { runInterval: (f) => { __tick = f; }, run: (f) => { __start = f; }, runTimeout: (f) => f() };
+const system = { runInterval: (f) => { __tick = f; }, run: (f) => { if (__ran) f(); else { __ran = true; __start = f; } }, runTimeout: (f) => f() };
 class ActionFormData {
   title() { return this; } body() { return this; } button() { return this; }
   async show() { return { canceled: true }; }
@@ -839,6 +840,28 @@ console.log("[29] Pack 2.2.0: driving with the keys");
   keys.y = 0;
   for (let y = 64; y <= 69; y++) for (let z = side - 9; z <= side + 9; z++) over.put(wall, y, z, "minecraft:air");
   removeVehicle(car);
+  // Getting in and out with a tap.
+  me.isSneaking = false;
+  me.location = { x: 520.5, y: 64, z: 497.5 };
+  const bus = spawnVehicle("ut:city_bus", { x: 520, y: 64, z: 500 }, over);
+  const cell = cellsOf(bus).find((c) => !bus.hidden.includes(c[5]));
+  const tap = (location, first = true, item) => { const ev = { player: me, block: { location }, isFirstEvent: first, itemStack: item && { typeId: item }, cancel: false }; __events.interact(ev); return ev.cancel; };
+  const part = { x: cell[1], y: cell[2], z: cell[3] };
+  check("a tap elsewhere is a tap", !tap({ x: 530, y: 63, z: 530 }) && !tap(part, true, "minecraft:stick") && bus.riders.d1 === undefined);
+  check("a tap on a vehicle gets in", tap(part) && bus.riders.d1 === 0 && tap(part, false) && bus.riders.d1 === 0);
+  keys.y = 1;
+  go(60);
+  const now = cellsOf(bus).find((c) => !bus.hidden.includes(c[5])), there = { x: now[1], y: now[2], z: now[3] };
+  check("not out while it moves", bus.speed > 1 && tap(there) && bus.riders.d1 === 0 && me.bar.includes("止まって"));
+  keys.y = 0;
+  go(200);
+  const last = cellsOf(bus).find((c) => !bus.hidden.includes(c[5]));
+  check("and out when it stands, beside it", tap({ x: last[1], y: last[2], z: last[3] }) && bus.riders.d1 === undefined && over.typeAt(Math.floor(me.location.x), 64, Math.floor(me.location.z)) === "minecraft:air" &&
+    Math.hypot(me.location.x - bus.position.x, me.location.z - bus.position.z) < 5, JSON.stringify([me.location, bus.position]));
+  const ev = { player: me, block: { location: { x: last[1], y: last[2], z: last[3] } }, cancel: false };
+  __events.breaking(ev);
+  check("nobody breaks a piece out of it", ev.cancel && !((e) => (__events.breaking(e), e.cancel))({ player: me, block: { location: { x: 530, y: 63, z: 530 } }, cancel: false }));
+  removeVehicle(bus);
   const heli = spawnVehicle("ut:helicopter", { x: 540, y: 64, z: 500 }, over);
   heli.riders.d1 = 0;
   keys.jump = true;

@@ -125,6 +125,7 @@
  *
  * Pack 2.2.0: the driver drives with the movement keys, the stick or the
  * touch pad (see "Driving by hand" below), and sounds the horn by sneaking.
+ * Tapping a vehicle gets in and out, and nobody breaks one by accident.
  */
 import { world, system, ItemStack, BlockPermutation, BlockVolume, InputButton, ButtonState } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
@@ -2694,11 +2695,94 @@ world.afterEvents.itemUse.subscribe((ev) => {
   if (ev.itemStack?.typeId === "minecraft:stick") openMainForm(player);
 });
 
+/** The vehicle one of whose blocks is at a place. */
+function vehicleAt(dimensionId, at) {
+  const key = `${at.x},${at.y},${at.z}`;
+  for (const v of vehicles.values()) {
+    const def = DEFS[v.definitionId];
+    if (!def || v.dimensionId !== dimensionId || Math.hypot(at.x - v.position.x, at.z - v.position.z) > def.length + 3) continue;
+    if (cellsOf(v).some((c) => c[0] === key && !v.hidden?.includes(c[5]))) return v;
+  }
+  return undefined;
+}
+
+/** Where people stand after they got off: beside the vehicle, else before or behind it, where there is room. */
+function besideOf(v) {
+  const def = DEFS[v.definitionId], dim = world.getDimension(v.dimensionId), side = Math.ceil(def.width / 2) + 1, end = Math.ceil(def.length / 2) + 1;
+  const free = (x, y, z) => { const b = blockIn(dim, x, y, z); return !!b && SOFT.has(b.typeId); };
+  const x0 = Math.floor(v.position.x), y0 = Math.floor(v.position.y), z0 = Math.floor(v.position.z);
+  for (const [dx, dz] of [[side, 0], [-side, 0], [side + 1, 0], [-side - 1, 0], [0, -end], [0, end]]) {
+    const [rx, rz] = rotate(dx, dz, v.yawSteps);
+    for (const dy of [0, 1, -1, -2]) {
+      const x = x0 + rx, y = y0 + dy, z = z0 + rz;
+      if (free(x, y, z) && free(x, y + 1, z) && !free(x, y - 1, z)) return { x: x + 0.5, y, z: z + 0.5 };
+    }
+  }
+  return undefined;
+}
+
+/** Sits down on the first free seat of a vehicle, or of its train. What to say then. */
+function sitDown(player, v) {
+  for (const o of vehicles.values()) if (o.riders[player.id] !== undefined) return "§c[UT] 先に、今の乗り物から降りてください";
+  const running = trainOf(v)[0].run;
+  const car = (running ? [v, ...trainOf(v)] : [v]).find((c) => firstFreeSeat(c) >= 0);
+  if (!car) return "§c[UT] 空席がありません";
+  const taken = new Set(Object.values(car.riders)), seats = DEFS[car.definitionId].seats.map((_, i) => i).filter((i) => !taken.has(i));
+  // The driver's seat of a train that drives itself is the last one to be given.
+  const seat = seats[running && seats.length > 1 && seats[0] === 0 ? 1 : 0];
+  car.riders[player.id] = seat;
+  followRiders(car);
+  saveVehicle(car);
+  if (seat !== 0 || running) return "§a[UT] 座席に座りました。止まっているときにタップすると降ります";
+  return `§a[UT] 運転席に座りました。§7前へ進む操作で、見ている方へ走ります。離すと止まり、後ろでバックします。${DEFS[car.definitionId].category === "air" ? "ジャンプで上がり、しゃがむと下がります" : "しゃがむと警笛が鳴ります"}。止まっているときにタップすると降ります`;
+}
+
+/** Gets off, and stands beside the vehicle. A driver's vehicle stops (see stopDriveUnit). */
+function getOff(player, v) {
+  const wasDriver = v.riders[player.id] === 0;
+  delete v.riders[player.id];
+  hands.delete(player.id);
+  if (wasDriver && !trainOf(v)[0].run) stopDriveUnit(v);
+  saveVehicle(v);
+  const at = besideOf(v);
+  if (at) player.teleport(at);
+  return "§a[UT] 降りました";
+}
+
+/** Somebody tapped a vehicle: they get in, or off when it stands. Sneaking opens the form. */
+function tapVehicle(player, v) {
+  if (!vehicles.has(v.uuid)) return;
+  const mine = [...vehicles.values()].find((o) => o.riders[player.id] !== undefined);
+  if (!mine && player.isSneaking) return openControlForm(player, v);
+  if (mine) {
+    const head = trainOf(mine)[0], moves = head.run ? head.run.dwell <= 0 : Math.abs(head.speed) > 0.05;
+    if (moves) return player.onScreenDisplay.setActionBar("止まってからタップすると降ります");
+    return player.onScreenDisplay.setActionBar(getOff(player, mine));
+  }
+  if (v.locked && !playerHasKey(player, v.uuid)) return player.onScreenDisplay.setActionBar("§c施錠されています。この乗り物の鍵が必要です");
+  player.sendMessage(sitDown(player, v));
+}
+
+world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
+  if (ev.itemStack?.typeId === "minecraft:stick" || ev.itemStack?.typeId === TRACK_TOOL) return;
+  const v = vehicleAt(ev.player.dimension.id, ev.block.location);
+  if (!v) return;
+  ev.cancel = true; // no block is put onto it
+  const player = ev.player;
+  if (ev.isFirstEvent) system.run(() => tapVehicle(player, v));
+});
+world.beforeEvents.playerBreakBlock.subscribe((ev) => {
+  if (!vehicleAt(ev.player.dimension.id, ev.block.location)) return;
+  ev.cancel = true;
+  const player = ev.player;
+  system.run(() => player.onScreenDisplay.setActionBar("乗り物は壊せません。消すには、棒のメニューの「近くの車両を操作」から「削除」"));
+});
+
 world.afterEvents.playerSpawn.subscribe((ev) => {
   rememberPlayer(ev.player);
   if (!ev.initialSpawn) return;
   system.runTimeout(() => rejoinRide(ev.player), 20);
-  ev.player.sendMessage("§b[UT]§r ULTIMATE TRANSPORTATION loaded. Use a stick to open the transport menu. Vehicles are data + blocks — no entities.");
+  ev.player.sendMessage("§b[UT]§r 棒を持って使うと、乗り物のメニューが開きます。乗り物をタップ（右クリック）すると乗れます。");
 });
 
 // Who sat where when they left, and where their car was driving by itself: coming back they sit there again and
@@ -2888,7 +2972,7 @@ async function openControlForm(player, v) {
   const riderCount = Object.keys(v.riders).length;
   const consistInfo = v.consistId ? `\n編成: ${v.consistId} の ${v.consistIndex + 1} 両目` : "";
   const mySeat = v.riders[player.id];
-  const seatInfo = mySeat !== undefined ? `\nあなたの座席: ${def.seats[mySeat]?.name ?? mySeat}` : "";
+  const seatInfo = mySeat !== undefined ? `\nあなたの座席: ${mySeat === 0 && def.seats[0].name === "driver" ? "運転席" : `${mySeat + 1}番の席`}` : "";
   const actions = [];
   const add = (label, run) => actions.push({ label, run });
   // Manual driving input cancels the road autopilot (Java behaviour).
@@ -2917,21 +3001,7 @@ async function openControlForm(player, v) {
   if (SIGNED.has(v.definitionId)) add("行先表示を書く", () => openSignForm(player, v));
   add("収納を開く", () => { openChestForm(player, v); });
   add(mySeat !== undefined ? "降車" : "乗車", () => {
-    if (v.riders[player.id] !== undefined) {
-      const wasDriver = v.riders[player.id] === 0;
-      delete v.riders[player.id];
-      // The driver got out: stop the drive unit so the vehicle does
-      // not keep the driver's last throttle (see stopDriveUnit).
-      if (wasDriver) stopDriveUnit(v);
-      player.sendMessage("§a[UT] 降車しました");
-    } else {
-      const seat = firstFreeSeat(v);
-      if (seat < 0) { player.sendMessage("§c[UT] 空席がありません"); return; }
-      v.riders[player.id] = seat;
-      followRiders(v);
-      player.sendMessage(`§a[UT] ${def.seats[seat].name} 席に乗車しました`);
-      if (seat === 0) player.sendMessage(`§7前へ進む操作で、見ている方へ走ります。離すと止まり、後ろでバックします。${def.category === "air" ? "ジャンプで上がり、しゃがむと下がります" : "しゃがむと警笛が鳴ります"}`);
-    }
+    player.sendMessage(v.riders[player.id] !== undefined ? getOff(player, v) : sitDown(player, v));
   });
   if (def.couplable && !v.consistId) {
     add("連結（近くの列車）", () => {
@@ -4382,18 +4452,7 @@ async function openRunningTrainForm(player, v) {
   const res = await form.show(player);
   if (res.canceled || !vehicles.has(v.uuid)) return;
   if (res.selection === 0) {
-    if (seat !== undefined) {
-      delete v.riders[player.id];
-      saveVehicle(v);
-      return;
-    }
-    const car = [v, ...cars].find((c) => firstFreeSeat(c) >= 0);
-    if (!car) { player.sendMessage("§c[UT] 空席がありません"); return; }
-    // The driver's seat is the last one to be given: this train drives itself.
-    const taken = new Set(Object.values(car.riders)), seats = DEFS[car.definitionId].seats.map((_, i) => i).filter((i) => !taken.has(i));
-    car.riders[player.id] = seats[seats.length > 1 && seats[0] === 0 ? 1 : 0];
-    followRiders(car);
-    saveVehicle(car);
+    player.sendMessage(seat !== undefined ? getOff(player, v) : sitDown(player, v));
   }
   if (res.selection === 1) {
     const names = [undefined, ...Object.keys(PAINTS)], paint = names[(names.indexOf(head.paint) + 1) % names.length];
@@ -4433,5 +4492,4 @@ system.run(() => {
     }
   }
   world.setDynamicProperty(DP_RIDES, JSON.stringify(rides));
-  world.sendMessage(`§b[UT]§r restored ${vehicles.size} vehicle(s) from dynamic properties.`);
 });
