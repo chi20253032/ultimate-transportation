@@ -943,6 +943,18 @@ public final class UtClientGameTest implements FabricClientGameTest {
                 () -> dev.ut.client.ClientVehicleStore.INSTANCE.all().stream().filter(v -> v.uuid().toString().equals(car)).findFirst().orElse(null)));
         context.waitTicks(5);
         context.takeScreenshot("small_control");
+        press(context, "MODの設定");
+        context.waitTicks(3);
+        check(context.computeOnClient(client -> client.gui.screen() instanceof dev.ut.client.screen.UtSettingsScreen), "the settings open from the controls");
+        context.setScreen(() -> null);
+        context.getInput().pressKey(options -> options.keyChat);
+        context.waitTicks(3);
+        context.getInput().typeChars("/utsettings");
+        context.waitTicks(2);
+        context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_RETURN);
+        context.waitTicks(5);
+        check(context.computeOnClient(client -> client.gui.screen() instanceof dev.ut.client.screen.UtSettingsScreen), "the settings stay open after the command");
+        context.setScreen(() -> null);
         context.setScreen(dev.ut.client.screen.NaviScreen::new);
         context.waitTicks(80);
         context.takeScreenshot("small_navi");

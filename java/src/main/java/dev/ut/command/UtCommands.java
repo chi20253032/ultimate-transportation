@@ -185,7 +185,8 @@ public final class UtCommands {
                 "/ut remove consist <UUID> — 編成ごと消す ・ /ut remove type <車両|all> — まとめて消す（30 秒以内に /ut remove confirm）",
                 "/ut admin status・list・info・tp・stopall — 全体の管理",
                 "【見本の路線】/ut infra anchor — 今いる所を起点に置く ・ /ut infra build <駅|all>・clear — 駅を建てる、消す",
-                "/ut infra auto — 近くの電車の自動運転 ・ /ut infra status — 信号と発車案内")), false);
+                "/ut infra auto — 近くの電車の自動運転 ・ /ut infra status — 信号と発車案内",
+                "/utsettings — 見た目や速度の表示などの設定（G の操作画面からも開けます）")), false);
         return 1;
     }
 

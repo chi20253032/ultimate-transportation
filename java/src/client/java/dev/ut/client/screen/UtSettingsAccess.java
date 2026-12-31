@@ -1,6 +1,5 @@
 package dev.ut.client.screen;
 
-import net.minecraft.client.Minecraft;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -32,6 +31,9 @@ public final class UtSettingsAccess {
     private static KeyMapping settingsKey;
     private static boolean registered;
 
+    /** The command was typed: open the screen with the next tick. */
+    private static boolean asked;
+
     private UtSettingsAccess() {
     }
 
@@ -44,6 +46,10 @@ public final class UtSettingsAccess {
                 new KeyMapping.Category(
                         Identifier.fromNamespaceAndPath("ultimate_transportation", "category"))));
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (asked) {
+                asked = false;
+                client.gui.setScreen(new UtSettingsScreen(null));
+            }
             if (settingsKey == null) return;
             while (settingsKey.consumeClick()) {
                 if (client.gui.screen() == null) {
@@ -54,9 +60,8 @@ public final class UtSettingsAccess {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
                 dispatcher.register(ClientCommands.literal("utsettings")
                         .executes(ctx -> {
-                            Minecraft client = Minecraft.getInstance();
-                            client.execute(() ->
-                                    client.gui.setScreen(new UtSettingsScreen(null)));
+                            // The chat closes itself after the command, and would take the screen with it.
+                            asked = true;
                             return 1;
                         })));
     }

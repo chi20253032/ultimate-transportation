@@ -88,6 +88,8 @@ public class VehicleControlScreen extends Screen {
         }
         addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
                 .bounds(cx - 50, y + 80, 100, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("MODの設定"), b -> net.minecraft.client.Minecraft.getInstance().gui.setScreen(new UtSettingsScreen(this)))
+                .bounds(cx + 60, y + 80, 100, 20).build());
     }
 
     /**
