@@ -718,9 +718,10 @@ function newVehicle(definitionId, position, dimension) {
   };
 }
 
-function spawnVehicle(definitionId, position, dimension) {
+function spawnVehicle(definitionId, position, dimension, yawSteps = 0) {
   if (!DEFS[definitionId]) return undefined;
   const v = newVehicle(definitionId, position, dimension);
+  v.yawSteps = yawSteps;
   vehicles.set(v.uuid, v);
   drawVehicle(dimension, v);
   saveVehicle(v);
@@ -2775,7 +2776,7 @@ world.beforeEvents.playerBreakBlock.subscribe((ev) => {
   if (!vehicleAt(ev.player.dimension.id, ev.block.location)) return;
   ev.cancel = true;
   const player = ev.player;
-  system.run(() => player.onScreenDisplay.setActionBar("乗り物は壊せません。消すには、棒のメニューの「近くの車両を操作」から「削除」"));
+  system.run(() => player.onScreenDisplay.setActionBar("乗り物は壊せません。消すには、棒のメニューの「近くの乗り物を操作」から「削除」"));
 });
 
 world.afterEvents.playerSpawn.subscribe((ev) => {
@@ -2850,9 +2851,9 @@ async function openMainForm(player) {
   const form = new ActionFormData()
     .title("ULTIMATE TRANSPORTATION")
     .body("エンティティを使わない交通システム。車両はデータ+ブロックで表現されます。")
-    .button("車両をスポーン")
-    .button("近くの車両を操作")
-    .button("車両一覧")
+    .button("乗り物を出す")
+    .button("近くの乗り物を操作")
+    .button("乗り物の一覧")
     .button("発車案内（全駅・路線別・乗換案内つき）")
     .button("信号現示（鉄道路線）")
     .button("運行状況（複数列車シミュレーション）")
@@ -2938,20 +2939,33 @@ async function openMainForm(player) {
   if (res.selection === 11) return openLinesForm(player);
 }
 
+/**
+ * Where a new vehicle stands: before the player and heading away from them, on the ground, a ferry on the water.
+ * Undefined for a ferry where there is no water. Pure.
+ */
+function spawnSpot(typeAt, at, yawDeg, def) {
+  const yawSteps = ((Math.round(-yawDeg / 90) % 4) + 4) % 4, ahead = Math.ceil(def.length / 2) + 2;
+  const [fx, fz] = rotate(0, ahead, yawSteps);
+  const x = Math.floor(at.x) + fx, y0 = Math.floor(at.y), z = Math.floor(at.z) + fz, water = def.category === "water";
+  for (let y = y0 + 3; y >= y0 - 8; y--) {
+    const id = typeAt(x, y - 1, z);
+    if (water ? isFluidId(id) && !isFluidId(typeAt(x, y, z)) : isSolidId(id) || isFluidId(id)) return { x, y, z, yawSteps };
+  }
+  return water ? undefined : { x, y: y0, z, yawSteps };
+}
+
 async function openSpawnForm(player) {
   const ids = Object.keys(DEFS);
-  const form = new ActionFormData().title("車両スポーン").body("生成する車両を選んでください（ブロックで描画されます。フェリーは水面の高さで使ってください）");
+  const form = new ActionFormData().title("乗り物を出す").body("見ている方の、すぐ前に出ます。フェリーは水を見て出してください");
   for (const id of ids) form.button(DEFS[id].displayName);
   const res = await form.show(player);
   if (res.canceled) return;
   const defId = ids[res.selection];
-  const loc = {
-    x: Math.floor(player.location.x),
-    y: Math.floor(player.location.y),
-    z: Math.floor(player.location.z) + 4,
-  };
-  const v = spawnVehicle(defId, loc, player.dimension);
-  if (v) player.sendMessage(`§a[UT] ${DEFS[defId].displayName} を生成しました (${v.uuid})`);
+  const dim = player.dimension;
+  const spot = spawnSpot((x, y, z) => blockTypeAt(dim, x, y, z), player.location, player.getRotation().y, DEFS[defId]);
+  if (!spot) { player.sendMessage("§c[UT] フェリーは、水の前に立って、水の方を見て出してください"); return; }
+  const v = spawnVehicle(defId, spot, dim, spot.yawSteps);
+  if (v) player.sendMessage(`§a[UT] ${DEFS[defId].displayName}を出しました。タップすると乗れます`);
 }
 
 async function openControlForm(player, v) {
