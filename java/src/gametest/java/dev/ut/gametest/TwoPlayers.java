@@ -66,6 +66,11 @@ final class TwoPlayers {
                 s.getCommands().performPrefixedCommand(driver.createCommandSourceStack(), "ut line finish");
                 s.getCommands().performPrefixedCommand(driver.createCommandSourceStack(), "ut line train 1 commuter 2");
                 VehicleState car = VehicleManager.INSTANCE.spawn("ut:city_car", new Vec3(4, -60, 2.5), -90);
+                car.locked = true;
+                car.owner = driver.getUUID();
+                boolean stranger = dev.ut.command.UtCommands.mayHaveKey(other, car), owner = dev.ut.command.UtCommands.mayHaveKey(driver, car);
+                car.locked = false;
+                check(owner && !stranger && dev.ut.command.UtCommands.mayHaveKey(other, car), "a locked car gives its key only to its owner");
                 check(VehicleManager.INSTANCE.board(driver, car, 0) == null, "the host sits down");
                 check(VehicleManager.INSTANCE.board(other, car, 1) == null, "the guest sits down");
                 System.out.println("UTTEST host: " + RoadDriveManager.INSTANCE.startDrive(s, driver, car,

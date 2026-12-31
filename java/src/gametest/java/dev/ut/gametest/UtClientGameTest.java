@@ -474,6 +474,38 @@ public final class UtClientGameTest implements FabricClientGameTest {
             return before + " " + VehicleManager.INSTANCE.all().size() + " " + key + " " + back + (asks.equals(done) ? " same words" : "");
         });
         check(gone.equals("1 0 false true"), "picked up with the second click: " + gone);
+        // What sets a bus apart comes along in its item, and it keeps its key from strangers.
+        use(world, 1);
+        String bus = world.getServer().computeOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            VehicleState v = VehicleManager.INSTANCE.all().iterator().next();
+            v.paint = 0xC62F2F;
+            v.sign = "海ゆき";
+            v.energy = 0.4;
+            boolean mine = dev.ut.command.UtCommands.mayHaveKey(player, v);
+            java.util.UUID me = v.owner;
+            v.owner = new java.util.UUID(1, 2);
+            boolean holder = dev.ut.command.UtCommands.mayHaveKey(player, v);
+            v.owner = me;
+            dev.ut.vehicle.VehicleItem.pickUp(player, v);
+            dev.ut.vehicle.VehicleItem.pickUp(player, v);
+            int slot = -1;
+            for (int i = 0; i < 9; i++) if (player.getInventory().getItem(i).is(dev.ut.vehicle.VehicleItem.ALL.get("ut:city_bus"))) slot = i;
+            var lore = slot < 0 ? null : player.getInventory().getItem(slot).get(net.minecraft.core.component.DataComponents.LORE);
+            return slot + " " + mine + " " + holder + " " + (lore == null ? "" : String.join("/", lore.lines().stream().map(net.minecraft.network.chat.Component::getString).toList()));
+        });
+        check(bus.endsWith(" true true 色: 赤/行き先: 海ゆき/バッテリー: 40%"), "the bus's item says what it is like: " + bus);
+        use(world, Integer.parseInt(bus.substring(0, bus.indexOf(' '))));
+        String again = world.getServer().computeOnServer(server -> {
+            ServerPlayer player = world.getConnection().getServerPlayer();
+            VehicleState v = VehicleManager.INSTANCE.all().iterator().next();
+            String looks = Integer.toHexString(v.paint) + " " + v.sign + " " + Math.round(v.energy * 100) + " " + player.getUUID().equals(v.owner);
+            var tag = v.toNbt();
+            boolean kept = player.getUUID().equals(VehicleState.fromNbt(tag).owner);
+            VehicleManager.INSTANCE.remove(v.uuid);
+            return looks + " " + kept;
+        });
+        check(again.equals("c62f2f 海ゆき 40 true true"), "put down again it is the same bus: " + again);
         // A ferry stays off the land, a train off the grass; on a track it sets off.
         String land = use(world, 3) + use(world, 6);
         check(land.equals("[] false false[] false false"), "neither ferry nor train stands on the grass: " + land);

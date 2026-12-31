@@ -213,6 +213,7 @@ public final class UtCommands {
         VehicleDefinition def = VehicleManager.INSTANCE.definition(defId);
         if (def != null && "road".equals(def.category())) {
             v.locked = true;
+            v.owner = player.getUUID();
             boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, defId));
             if (!given) player.drop(UtBlocks.makeKey(v.uuid, defId), false, net.minecraft.util.Prediction.SERVER_ONLY);
             ctx.getSource().sendSuccess(() -> Component.literal(
@@ -898,12 +899,22 @@ public final class UtCommands {
         return 1;
     }
 
+    /** A locked car gives its key again to the one who put it there, to a holder of its key and to an operator. */
+    public static boolean mayHaveKey(ServerPlayer player, VehicleState v) {
+        return !v.locked || v.owner == null || v.owner.equals(player.getUUID()) || UtBlocks.hasKey(player, v.uuid)
+                || dev.ut.phone.PhoneService.isAdmin(player);
+    }
+
     private static int issueKey(CommandContext<CommandSourceStack> ctx) {
         ServerPlayer player = ctx.getSource().getPlayer();
         if (player == null) return 0;
         VehicleState v = roadVehicleNear(player, 8.0);
         if (v == null) {
             ctx.getSource().sendFailure(Component.literal("8 m 以内に道路車両がありません。"));
+            return 0;
+        }
+        if (!mayHaveKey(player, v)) {
+            ctx.getSource().sendFailure(Component.literal("この車は、ほかの人が置いて施錠しています。車両キーをもらえるのは、置いた人だけです。"));
             return 0;
         }
         boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, v.definitionId));

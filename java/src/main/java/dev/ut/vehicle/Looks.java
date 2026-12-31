@@ -39,6 +39,12 @@ public final class Looks {
         return w.matches("#?[0-9A-Fa-f]{6}") ? Integer.parseInt(w.replace("#", ""), 16) : -2;
     }
 
+    /** The name of a colour, or #RRGGBB when it has none. */
+    public static String paintName(int paint) {
+        for (Map.Entry<String, Integer> known : PAINTS.entrySet()) if (known.getValue() == paint) return known.getKey();
+        return String.format("#%06X", paint);
+    }
+
     public static boolean hasSigns(String definitionId) {
         return switch (definitionId) {
             case "ut:commuter_train_front", "ut:commuter_train_car", "ut:shinkansen_front", "ut:shinkansen_car",

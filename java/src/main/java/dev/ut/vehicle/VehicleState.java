@@ -43,6 +43,8 @@ public class VehicleState {
      * Older saves have no entry and load as unlocked.
      */
     public boolean locked;
+    /** Who put it there, and may ask for its key again; null in older saves. */
+    public UUID owner;
     public boolean airborne;
     public double verticalSpeed;
     public UUID consistId;  // nullable
@@ -163,6 +165,7 @@ public class VehicleState {
         nbt.putBoolean("lightsOn", lightsOn);
         nbt.putBoolean("locked", locked);
         nbt.putDouble("energy", energy);
+        if (owner != null) nbt.store("owner", UUIDUtil.CODEC, owner);
         if (world != Level.OVERWORLD) nbt.putString("world", world.identifier().toString());
         if (paint >= 0) nbt.putInt("paint", paint);
         if (!sign.isEmpty()) nbt.putString("sign", sign);
@@ -186,6 +189,7 @@ public class VehicleState {
         s.lightsOn = nbt.getBooleanOr("lightsOn", false);
         s.locked = nbt.getBooleanOr("locked", false);
         s.energy = nbt.getDoubleOr("energy", 0.0);
+        nbt.read("owner", UUIDUtil.CODEC).ifPresent(id -> s.owner = id);
         Identifier world = Identifier.tryParse(nbt.getStringOr("world", "minecraft:overworld"));
         if (world != null) s.world = ResourceKey.create(Registries.DIMENSION, world);
         s.paint = nbt.getIntOr("paint", -1);
