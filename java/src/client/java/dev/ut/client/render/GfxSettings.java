@@ -200,7 +200,7 @@ public final class GfxSettings {
             if (enhanceKey.consumeClick()) {
                 setEnhanced(!enhanced);
                 client.player.sendOverlayMessage(Component.literal(
-                        "ラスタ描画強化: " + (enhanced ? "ON" : "OFF")));
+                        "きれいな描画: " + (enhanced ? "ON" : "OFF")));
             }
             if (rtKey.consumeClick()) {
                 setRtRequested(!rtRequested);
@@ -227,19 +227,19 @@ public final class GfxSettings {
                     })
                     .then(ClientCommands.literal("on").executes(ctx -> {
                         setEnhanced(true);
-                        ctx.getSource().sendFeedback(Component.literal("ラスタ描画強化: ON"));
+                        ctx.getSource().sendFeedback(Component.literal("きれいな描画: ON"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("off").executes(ctx -> {
                         setEnhanced(false);
-                        ctx.getSource().sendFeedback(Component.literal("ラスタ描画強化: OFF"));
+                        ctx.getSource().sendFeedback(Component.literal("きれいな描画: OFF"));
                         return 1;
                     }))
                     .then(ClientCommands.literal("shadows")
                             .then(ClientCommands.argument("v", com.mojang.brigadier.arguments.BoolArgumentType.bool())
                                     .executes(ctx -> {
                                         setShadows(com.mojang.brigadier.arguments.BoolArgumentType.getBool(ctx, "v"));
-                                        ctx.getSource().sendFeedback(Component.literal("接触シャドウ: " + shadows));
+                                        ctx.getSource().sendFeedback(Component.literal("乗り物の影: " + shadows));
                                         return 1;
                                     })))
                     .then(ClientCommands.literal("pools")

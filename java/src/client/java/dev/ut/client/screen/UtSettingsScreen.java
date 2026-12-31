@@ -11,6 +11,7 @@ import dev.ut.vehicle.TpModeSettings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -151,7 +152,24 @@ public class UtSettingsScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("閉じる"),
                         b -> onClose())
                 .bounds(compact ? this.width - 66 : cx - 70, compact ? 6 : this.height - 26, compact ? 60 : 140, compact ? 18 : ROW_H).build());
+        says(enhancedBtn, "乗り物に、影・ライトの光・窓の映りこみを付けます。F8 でも切りかえられます。重いときは OFF に");
+        says(shadowsBtn, "乗り物の下に落ちる影。「きれいな描画」が ON のときだけ出ます");
+        says(poolsBtn, "前照灯が道を照らす光。「きれいな描画」が ON のときだけ出ます");
+        says(glassBtn, "窓に空が映ります。「きれいな描画」が ON のときだけ出ます");
+        says(qualityBtn, "遠くの乗り物を、どこまで細かく描くか。重いときは「軽い」に");
+        says(hudBtn, "乗っている間、右下に速度などを出します");
+        says(fsrBtn, "小さく描いてから大きくします。重いパソコンで軽くなりますが、少しぼやけます");
+        says(fgBtn, "コマとコマの間に、計算した絵をはさみます。動きの速い所は、少しにじむことがあります");
+        says(rtBtn, "RTX などのグラフィックボードがいります。使えないパソコンでは、いつもの描き方のままです。F7 でも切りかえられます");
+        says(rtScaleBtn, "数を下げると軽くなり、少しあらくなります");
+        says(oreBtn, "この MOD の画面を、統合版に似た形にします");
+        says(tpBtn, "自動運転で、どうしても通れない所だけテレポートで通りぬけます");
         refreshLabels();
+    }
+
+    /** What a button is for, for whoever rests the mouse on it. */
+    private static void says(Button button, String words) {
+        button.setTooltip(Tooltip.create(Component.literal(words)));
     }
 
     private void cycleRtScale() {
@@ -181,22 +199,22 @@ public class UtSettingsScreen extends Screen {
     }
 
     private void refreshLabels() {
-        enhancedBtn.setMessage(Component.literal("ラスタ描画強化: " + onOff(GfxSettings.enhanced())));
-        shadowsBtn.setMessage(Component.literal("接触シャドウ: " + onOff(GfxSettings.shadows())));
-        poolsBtn.setMessage(Component.literal("光だまり: " + onOff(GfxSettings.pools())));
-        glassBtn.setMessage(Component.literal("ガラス表現: " + onOff(GfxSettings.glass())));
-        qualityBtn.setMessage(Component.literal("描画品質: " + switch (GfxSettings.quality()) {
-            case 1 -> "バランス";
-            case 2 -> "パフォーマンス";
-            default -> "高";
+        enhancedBtn.setMessage(Component.literal("きれいな描画: " + onOff(GfxSettings.enhanced())));
+        shadowsBtn.setMessage(Component.literal("乗り物の影: " + onOff(GfxSettings.shadows())));
+        poolsBtn.setMessage(Component.literal("ライトの光: " + onOff(GfxSettings.pools())));
+        glassBtn.setMessage(Component.literal("窓の映りこみ: " + onOff(GfxSettings.glass())));
+        qualityBtn.setMessage(Component.literal("描き方: " + switch (GfxSettings.quality()) {
+            case 1 -> "ふつう";
+            case 2 -> "軽い";
+            default -> "きれい";
         }));
         hudBtn.setMessage(Component.literal("速度の表示: " + onOff(GfxSettings.driveHud())));
-        fsrBtn.setMessage(Component.literal("FSR 1: " + GfxSettings.fsrPresetName()));
-        fgBtn.setMessage(Component.literal("UTフレーム生成: " + GfxSettings.fgModeName()));
-        rtBtn.setMessage(Component.literal("RTX要求: " + onOff(GfxSettings.rtRequestedRaw())));
-        rtScaleBtn.setMessage(Component.literal("RTスケール: "
-                + Float.toString(GfxSettings.rtScale())));
-        oreBtn.setMessage(Component.literal(dev.ut.client.ForeignOreUi.present() ? "OreUI: 別のMODを使用中" : "OreUI: " + onOff(OreUi.enabled())));
+        fsrBtn.setMessage(Component.literal("軽くする（FSR 1）: " + GfxSettings.fsrPresetName()));
+        fgBtn.setMessage(Component.literal("なめらかにする（コマを足す）: " + GfxSettings.fgModeName()));
+        rtBtn.setMessage(Component.literal("レイトレーシング: " + onOff(GfxSettings.rtRequestedRaw())));
+        rtScaleBtn.setMessage(Component.literal("レイトレの細かさ: "
+                + Math.round(GfxSettings.rtScale() * 100) + "%"));
+        oreBtn.setMessage(Component.literal(dev.ut.client.ForeignOreUi.present() ? "統合版ふうの画面: 別のMODを使用中" : "統合版ふうの画面: " + onOff(OreUi.enabled())));
         oreBtn.active = !dev.ut.client.ForeignOreUi.present();
         Minecraft client = Minecraft.getInstance();
         boolean inWorld = client != null && client.player != null;
@@ -223,10 +241,10 @@ public class UtSettingsScreen extends Screen {
         String fsrState = standDown ? "Iris検出のため停止中" : FsrRuntime.describe();
         String fgState = standDown ? "Iris検出のため停止中" : FgRuntime.describe();
         context.text(this.font,
-                "FSR状態: " + fsrState + " / FG状態: " + fgState,
+                "FSR: " + fsrState + " / コマの追加: " + fgState,
                 x0, statusY, 0xFFBFBFBF);
         context.text(this.font,
-                "RT状態: " + RtBridge.stateLabel() + " / " + IrisCompat.statusLine(),
+                "レイトレーシング: " + RtBridge.stateLabel() + " / " + IrisCompat.statusLine(),
                 x0, statusY + 12, 0xFFBFBFBF);
         context.text(this.font, "― その他 ―", x0, section2Y, 0xFF7ED321);
         context.text(this.font,
