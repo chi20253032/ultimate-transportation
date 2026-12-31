@@ -52,6 +52,7 @@ public class UltimateTransportationClient implements ClientModInitializer {
     private static KeyMapping openControlKey;
     private static KeyMapping doorsKey;
     private static KeyMapping lightsKey;
+    private static KeyMapping hornKey;
     private static KeyMapping standKey;
     private static KeyMapping stopAutopilotKey;
     private static KeyMapping leaveKey;
@@ -77,6 +78,8 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 (payload, context) -> ClientVehicleStore.INSTANCE.apply(payload));
         ClientPlayNetworking.registerGlobalReceiver(InfraSyncPayload.ID,
                 (payload, context) -> ClientInfraStore.INSTANCE.apply(payload));
+        ClientPlayNetworking.registerGlobalReceiver(dev.ut.network.HornPayload.ID,
+                (payload, context) -> dev.ut.client.sound.HornSound.play(payload.vehicle()));
         ClientPlayNetworking.registerGlobalReceiver(dev.ut.network.TracksPayload.ID,
                 (payload, context) -> ClientTracks.apply(payload));
         // Session 3, team N: the destination map opens as a web page
@@ -123,6 +126,10 @@ public class UltimateTransportationClient implements ClientModInitializer {
         lightsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.lights",
                 InputConstants.Type.KEYBOARD, InputConstants.KEY_K, category));
+        // J is unbound in vanilla and unused by this mod.
+        hornKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+                "key.ultimate_transportation.horn",
+                InputConstants.Type.KEYBOARD, InputConstants.KEY_J, category));
         standKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
                 "key.ultimate_transportation.stand",
                 InputConstants.Type.KEYBOARD, InputConstants.KEY_R, category));
@@ -286,6 +293,12 @@ public class UltimateTransportationClient implements ClientModInitializer {
                 if (exact != null) {
                     ClientPlayNetworking.send(new VehicleActionPayload(
                             VehicleActionPayload.ACTION_LEAVE, exact.uuid().toString(), -1));
+                }
+            }
+            while (hornKey.consumeClick()) {
+                if (exact != null) {
+                    ClientPlayNetworking.send(new VehicleActionPayload(
+                            VehicleActionPayload.ACTION_HORN, exact.uuid().toString(), -1));
                 }
             }
             // Parking assist (session 2 additions): creep onto the

@@ -33,6 +33,14 @@ public final class UtSounds {
     public static final SoundEvent CHIME_ARRIVE = register("chime_arrive");
     /** Short double-beep (road autopilot start/end, pitch-shifted). */
     public static final SoundEvent NOTIFY = register("notify");
+    /** The horns, one voice for each kind of vehicle. See {@code tools/make_horns.py}. */
+    public static final SoundEvent HORN_CAR = register("horn_car");
+    public static final SoundEvent HORN_BIG = register("horn_big");
+    public static final SoundEvent HORN_TRAIN = register("horn_train");
+    public static final SoundEvent HORN_FAST = register("horn_fast");
+    public static final SoundEvent HORN_MELODY = register("horn_melody");
+    public static final SoundEvent HORN_SHIP = register("horn_ship");
+    public static final SoundEvent BELL_TRAM = register("bell_tram");
 
     private UtSounds() {
     }

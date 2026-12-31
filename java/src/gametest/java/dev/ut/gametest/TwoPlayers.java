@@ -77,6 +77,7 @@ final class TwoPlayers {
                         new RoadDriveManager.Destination("端", new Vec3(140, -60, 2.5), false, false)));
             });
             await(context, "the car is on its way", 60, () -> server.computeOnServer(s -> car().position.x > 60));
+            server.runOnServer(s -> check(dev.ut.vehicle.Horn.sound(s.getPlayerList().getPlayerByName(mine)) == null, "the driver sounds the horn"));
             await(context, "the guest has left", 120, () -> server.computeOnServer(s -> s.getPlayerList().getPlayers().size() == 1));
             check(server.computeOnServer(s -> car().riders.size() == 1), "the seat is free while the guest is away");
             await(context, "the guest is back", 120, () -> server.computeOnServer(s -> s.getPlayerList().getPlayers().size() == 2));
@@ -109,6 +110,7 @@ final class TwoPlayers {
         check(context.computeOnClient(client -> ClientVehicleStore.INSTANCE.all().size()) == 3, "the guest sees the train as well");
         check(context.computeOnClient(client -> !ClientInfraStore.INSTANCE.signals().isEmpty()), "the guest sees the signals of the line");
         context.takeScreenshot("two_players_guest");
+        await(context, "the guest hears the horn", 60, () -> context.computeOnClient(client -> dev.ut.client.sound.HornSound.heard()) == 1);
         await(context, "the car has arrived", 60, () -> seen(context).speed() == 0 && seen(context).x() > 100);
         leave(context);
         connect(context, 60);

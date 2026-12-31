@@ -79,6 +79,7 @@ public class UltimateTransportation implements ModInitializer {
         // Improvement session 3, team N: car navigation + phone admin app.
         PayloadTypeRegistry.clientboundPlay().register(NaviDataPayload.ID, NaviDataPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(AdminDataPayload.ID, AdminDataPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(dev.ut.network.HornPayload.ID, dev.ut.network.HornPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(VehicleInputPayload.ID, VehicleInputPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(DriveGoPayload.ID, DriveGoPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(VehicleActionPayload.ID, VehicleActionPayload.CODEC);
@@ -302,6 +303,10 @@ public class UltimateTransportation implements ModInitializer {
                     if (def == null || v.world != player.level().dimension() || VehicleManager.INSTANCE.vehicleAboard(player.getUUID()) != null
                             || player.position().distanceTo(v.position) > def.length() / 2.0 + 10.0) return;
                     player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(dev.ut.vehicle.VehicleItem.pickUp(player, v)));
+                }
+                case VehicleActionPayload.ACTION_HORN -> {
+                    String silent = dev.ut.vehicle.Horn.sound(player);
+                    if (silent != null && !silent.isEmpty()) player.sendOverlayMessage(net.minecraft.network.chat.Component.literal(silent));
                 }
                 case VehicleActionPayload.ACTION_UNSTUCK -> {
                     // Session 3 (Team V): manual trigger for the stuck

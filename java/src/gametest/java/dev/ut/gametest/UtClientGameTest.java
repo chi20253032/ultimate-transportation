@@ -463,6 +463,16 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(10);
         context.takeScreenshot("items_car");
         check(put.equals("[ut:city_car] true true"), "the car stands there, its item is used up and its key in the bag: " + put);
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.board(world.getConnection().getServerPlayer(), VehicleManager.INSTANCE.all().iterator().next(), 0));
+        context.waitTicks(10);
+        int before = context.computeOnClient(client -> dev.ut.client.sound.HornSound.heard());
+        context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_J);
+        context.waitTicks(10);
+        String horns = context.computeOnClient(client -> (dev.ut.client.sound.HornSound.heard() - before) + " " + dev.ut.vehicle.VehicleItem.ALL.keySet().stream()
+                .map(dev.ut.vehicle.Horn::of).filter(java.util.Objects::nonNull).filter(horn -> client.getSoundManager().getSoundEvent(horn.location()) != null).count());
+        check(horns.equals("1 9"), "J sounds the horn, and every vehicle but the two that fly has one: " + horns);
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.disembark(world.getConnection().getServerPlayer()));
+        context.waitTicks(5);
         String gone = world.getServer().computeOnServer(server -> {
             ServerPlayer player = world.getConnection().getServerPlayer();
             VehicleState car = VehicleManager.INSTANCE.all().iterator().next();

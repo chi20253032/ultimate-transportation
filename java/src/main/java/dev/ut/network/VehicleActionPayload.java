@@ -65,6 +65,8 @@ public record VehicleActionPayload(int action, String vehicleUuid, int seat) imp
     public static final int ACTION_UNSTUCK = 7;
     /** A click on a vehicle with the player sneaking: pick it up. */
     public static final int ACTION_PICK_UP = 8;
+    /** The driver sounds the horn. */
+    public static final int ACTION_HORN = 9;
 
     public static final Type<VehicleActionPayload> ID = new Type<>(UltimateTransportation.id("vehicle_action"));
 

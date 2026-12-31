@@ -9,6 +9,8 @@
 "key.ultimate_transportation.control": "Open vehicle control screen",
 "key.ultimate_transportation.doors": "Toggle doors",
 "key.ultimate_transportation.lights": "Toggle lights",
+"key.ultimate_transportation.horn": "Sound the horn",
+"subtitles.ultimate_transportation.horn": "A horn sounds",
 "key.ultimate_transportation.stand": "Stand up / sit down inside vehicle",
 "key.ultimate_transportation.stop_autopilot": "Stop autopilot (hold 0.5 s)",
 "subtitles.ultimate_transportation.chime": "Departure or arrival chime",

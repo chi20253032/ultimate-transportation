@@ -9,6 +9,8 @@
 "key.ultimate_transportation.control": "車両操作画面を開く",
 "key.ultimate_transportation.doors": "ドア開閉",
 "key.ultimate_transportation.lights": "ライト点灯/消灯",
+"key.ultimate_transportation.horn": "警笛を鳴らす",
+"subtitles.ultimate_transportation.horn": "警笛が鳴る",
 "key.ultimate_transportation.stand": "車内で立つ/座る",
 "key.ultimate_transportation.stop_autopilot": "自動運転を停止（0.5秒長押し）",
 "subtitles.ultimate_transportation.chime": "発車・到着チャイム",
