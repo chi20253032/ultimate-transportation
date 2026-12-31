@@ -2264,8 +2264,18 @@ public class VehicleManager {
         if (seat < 0) return "この車両は満席です。";
         String refusal = board(player, v, seat);
         if (refusal != null) return refusal;
-        return "乗車しました（座席 " + seat + ": " + def.seats().get(seat).name()
-                + "）。ドアは車両をクリックすると閉められます。降りる: /ut leave";
+        return seat == 0 ? "運転席に乗りました。" + howToDrive(def) + " G で操作画面、V で降ります。ドアは車両を右クリックすると閉まります。"
+                : "座席に乗りました。V で降ります。R で立って歩けます。ドアは車両を右クリックすると閉まります。";
+    }
+
+    /** The keys that move this kind of vehicle, for somebody who has just sat down at its wheel. */
+    private static String howToDrive(VehicleDefinition def) {
+        if ("ut:helicopter".equals(def.id())) return "スペースで上がり、Ctrl で下がります。W で前へ、A と D で向きを変えます。";
+        return switch (def.category()) {
+            case "air" -> "W で走り出し、速くなると飛び立ちます。S でブレーキ、A と D で曲がります。";
+            case "rail" -> "W で進み、S で止まります。J で警笛。";
+            default -> "W で進み、S で止まり、A と D で曲がります。J で警笛。";
+        };
     }
 
     /** Seat choice for the click flow (see {@link #boardClicked}). */

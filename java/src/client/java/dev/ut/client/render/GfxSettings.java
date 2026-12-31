@@ -73,6 +73,8 @@ public final class GfxSettings {
     /** 0 = OFF, 1 = ON (quality), 2 = ON (performance). This is the
      *  mod's own reprojection generator, never FSR frame generation. */
     private static int fgMode = 0;
+    /** The panel with the speed while aboard. */
+    private static boolean driveHud = true;
 
     private static KeyMapping enhanceKey;
     private static KeyMapping rtKey;
@@ -90,6 +92,8 @@ public final class GfxSettings {
     public static boolean shadows() { return shadows; }
     public static boolean pools() { return pools; }
     public static boolean glass() { return glass; }
+    public static boolean driveHud() { return driveHud; }
+    public static void setDriveHud(boolean v) { driveHud = v; save(); }
     public static int quality() { return quality; }
     // session5-settings: rtRequested() is the EFFECTIVE state the RT
     // render path consults every frame, so it folds in the Iris
@@ -386,6 +390,7 @@ public final class GfxSettings {
             pools = Boolean.parseBoolean(props.getProperty("raster.pools", "true"));
             glass = Boolean.parseBoolean(props.getProperty("raster.glass", "true"));
             quality = Integer.parseInt(props.getProperty("raster.quality", "0"));
+            driveHud = Boolean.parseBoolean(props.getProperty("hud.drive", "true"));
             rtRequested = Boolean.parseBoolean(props.getProperty("rt.requested", "false"));
             rtScale = Float.parseFloat(props.getProperty("rt.scale", "0.5"));
             fsrPreset = Math.max(0, Math.min(4,
@@ -401,6 +406,7 @@ public final class GfxSettings {
         try {
             Properties props = new Properties();
             props.setProperty("raster.enhanced", Boolean.toString(enhanced));
+            props.setProperty("hud.drive", Boolean.toString(driveHud));
             props.setProperty("raster.shadows", Boolean.toString(shadows));
             props.setProperty("raster.pools", Boolean.toString(pools));
             props.setProperty("raster.glass", Boolean.toString(glass));

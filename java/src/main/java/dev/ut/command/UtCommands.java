@@ -523,7 +523,7 @@ public final class UtCommands {
             ctx.getSource().sendFailure(Component.literal(refusal));
             return 0;
         }
-        ctx.getSource().sendSuccess(() -> Component.literal("運転席に乗りました。W で進み、S で止まり、V で降ります。"), false);
+        ctx.getSource().sendSuccess(() -> Component.literal("運転席に乗りました。W で進み、S で止まり、J で警笛、V で降ります。"), false);
         return 1;
     }
 

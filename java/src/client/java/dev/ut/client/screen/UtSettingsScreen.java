@@ -58,6 +58,7 @@ public class UtSettingsScreen extends Screen {
     private Button qualityBtn;
     private Button fsrBtn;
     private Button fgBtn;
+    private Button hudBtn;
     private Button rtBtn;
     private Button rtScaleBtn;
     private Button oreBtn;
@@ -115,7 +116,10 @@ public class UtSettingsScreen extends Screen {
         y += pitch;
         qualityBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setQuality((GfxSettings.quality() + 1) % 3); refreshLabels(); })
-                .bounds(x0, y, CONTENT_W, ROW_H).build());
+                .bounds(x0, y, HALF_W, ROW_H).build());
+        hudBtn = addRenderableWidget(Button.builder(Component.literal(""),
+                        b -> { GfxSettings.setDriveHud(!GfxSettings.driveHud()); refreshLabels(); })
+                .bounds(x1, y, HALF_W, ROW_H).build());
         y += pitch;
         fsrBtn = addRenderableWidget(Button.builder(Component.literal(""),
                         b -> { GfxSettings.setFsrPreset((GfxSettings.fsrPreset() + 1) % 5); refreshLabels(); })
@@ -186,6 +190,7 @@ public class UtSettingsScreen extends Screen {
             case 2 -> "パフォーマンス";
             default -> "高";
         }));
+        hudBtn.setMessage(Component.literal("速度の表示: " + onOff(GfxSettings.driveHud())));
         fsrBtn.setMessage(Component.literal("FSR 1: " + GfxSettings.fsrPresetName()));
         fgBtn.setMessage(Component.literal("UTフレーム生成: " + GfxSettings.fgModeName()));
         rtBtn.setMessage(Component.literal("RTX要求: " + onOff(GfxSettings.rtRequestedRaw())));

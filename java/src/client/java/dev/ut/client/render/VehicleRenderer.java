@@ -105,6 +105,7 @@ public final class VehicleRenderer {
         // real Vulkan ray tracing controls) and the RT overlay bridge.
         GfxSettings.register();
         RtBridge.register();
+        DriveHud.register();
     }
 
     private static void render(LevelSubmitContext context) {

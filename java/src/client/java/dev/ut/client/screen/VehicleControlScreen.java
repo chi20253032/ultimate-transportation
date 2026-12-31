@@ -82,6 +82,10 @@ public class VehicleControlScreen extends Screen {
                     command("sign " + (words.getValue().isBlank() ? "自動" : words.getValue())))
                     .bounds(cx + 72, y + 52, 88, 20).build());
         }
+        if (e != null && dev.ut.vehicle.Horn.of(e.definitionId()) != null) {
+            addRenderableWidget(Button.builder(Component.literal("警笛（J）"), b -> ClientPlayNetworking.send(new dev.ut.network.VehicleActionPayload(
+                    dev.ut.network.VehicleActionPayload.ACTION_HORN, vehicleUuid.toString(), -1))).bounds(cx - 160, y + 80, 100, 20).build());
+        }
         addRenderableWidget(Button.builder(Component.literal("閉じる"), b -> onClose())
                 .bounds(cx - 50, y + 80, 100, 20).build());
     }
