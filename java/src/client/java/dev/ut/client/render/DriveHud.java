@@ -8,7 +8,6 @@ import java.util.HashMap;
 import java.util.Map;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -45,7 +44,7 @@ public final class DriveHud {
         return null;
     }
 
-    private static void draw(GuiGraphicsExtractor context, DeltaTracker delta) {
+    private static void draw(GuiGraphicsExtractor context) {
         Minecraft client = Minecraft.getInstance();
         if (!GfxSettings.driveHud() || client.gui.screen() != null) return;
         VehicleSyncPayload.Entry e = aboard(client);
