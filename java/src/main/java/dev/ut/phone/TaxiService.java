@@ -163,7 +163,7 @@ public class TaxiService {
                 case TO_PICKUP -> "タクシーはすでにあなたの場所へ向かっています。";
                 case WAITING -> "タクシーはすでに到着して待っています。近くのタクシーに乗ってください。";
                 case IN_SERVICE -> "タクシーに乗車中です。";
-                case RETURNING -> "タクシーは帰還中です。待機状態に戻るまでお待ちください。";
+                case RETURNING -> "タクシーは駐車場へ帰る途中です。着くまで待ってください。";
             };
         }
         ServerLevel world = server.overworld();
@@ -408,7 +408,7 @@ public class TaxiService {
                         // Nobody boarded: the taxi gives up waiting
                         // and drives itself back like after a ride.
                         beginReturn(server, s, taxi, now,
-                                "タクシーの待ち時間が過ぎたため、帰還します。");
+                                "待ち時間が過ぎたので、タクシーは駐車場へ帰ります。");
                     }
                 }
                 case IN_SERVICE -> {
@@ -463,7 +463,7 @@ public class TaxiService {
                             && now - s.returnSinceMs > RETURN_TIMEOUT_MS) {
                         RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
                         releaseInPlace(server, s, taxi,
-                                "タクシーの帰還がタイムアウトしたため、この場所で待機します。");
+                                "タクシーは駐車場へ帰れなかったので、ここで待ちます。");
                     }
                 }
             }
@@ -531,7 +531,7 @@ public class TaxiService {
         if (target == null || s.pickupRestarts >= MAX_PICKUP_RESTARTS) {
             RemoteDriveManager.INSTANCE.cancel(taxi.uuid, true);
             beginReturn(server, s, taxi, now,
-                    "タクシーが迎車地点へ到達できなかったため、帰還します。もう一度呼んでください。");
+                    "タクシーがあなたの所まで行けなかったので、駐車場へ帰ります。別の場所からもう一度呼んでください。");
             return;
         }
         s.pickupRestarts++;
@@ -543,7 +543,7 @@ public class TaxiService {
             s.lastDispatchMs = now;
             if (s.pickupRestarts >= MAX_PICKUP_RESTARTS) {
                 beginReturn(server, s, taxi, now,
-                        "タクシーが迎車地点へ到達できなかったため、帰還します。もう一度呼んでください。");
+                        "タクシーがあなたの所まで行けなかったので、駐車場へ帰ります。別の場所からもう一度呼んでください。");
             }
         }
     }
@@ -609,7 +609,7 @@ public class TaxiService {
         ServerLevel world = server.overworld();
         if (world == null) {
             releaseInPlace(server, s, taxi,
-                    "タクシーは帰還できず、この場所で待機します。");
+                    "タクシーは駐車場へ帰れないので、ここで待ちます。");
             return;
         }
         List<RoadDriveManager.Destination> dests = computeTaxiDestinations(world, taxi);
@@ -640,7 +640,7 @@ public class TaxiService {
         s.returnTriedHome = true;
         if (s.homePos == null || s.homePos.distanceTo(taxi.position) <= 2.0) {
             releaseInPlace(server, s, taxi,
-                    "タクシーは帰還できず、この場所で待機します。");
+                    "タクシーは駐車場へ帰れないので、ここで待ちます。");
             return;
         }
         RoadDriveManager.Destination home = new RoadDriveManager.Destination(
@@ -654,7 +654,7 @@ public class TaxiService {
             taxi.doorsOpen = false;
         } else {
             releaseInPlace(server, s, taxi,
-                    "タクシーは帰還できず、この場所で待機します。");
+                    "タクシーは駐車場へ帰れないので、ここで待ちます。");
         }
     }
 
@@ -683,7 +683,7 @@ public class TaxiService {
             tryReturnHome(server, s, taxi);
         } else {
             releaseInPlace(server, s, taxi,
-                    "タクシーは帰還できず、この場所で待機します。");
+                    "タクシーは駐車場へ帰れないので、ここで待ちます。");
         }
     }
 
@@ -830,7 +830,7 @@ public class TaxiService {
                         ? String.format("タクシーが到着しています（約%.0fm先、乗車してください）", dist)
                         : "タクシーが到着しています（乗車してください）";
                 case IN_SERVICE -> "タクシーに乗車中です";
-                case RETURNING -> "タクシーが駐車ブロックへ帰還中です";
+                case RETURNING -> "タクシーは駐車場へ帰る途中です";
             };
         }
         int free = 0;
@@ -898,7 +898,7 @@ public class TaxiService {
     public String chooseDestination(ServerPlayer player, int index) {
         Session s = byCaller.get(player.getUUID());
         if (s == null) return "タクシーの呼び出しがありません。先にタクシーを呼んでください。";
-        if (s.phase == Phase.RETURNING) return "タクシーは帰還中です。";
+        if (s.phase == Phase.RETURNING) return "タクシーは駐車場へ帰る途中です。";
         if (s.destinations == null || index < 0 || index >= s.destinations.size()) {
             return "行き先を選べませんでした（行き先一覧が古い可能性があります）。";
         }
@@ -924,7 +924,7 @@ public class TaxiService {
         // TO_PICKUP is allowed: pre-choosing the destination while
         // the taxi approaches makes board -> H-key depart immediate.
         // The choice survives arrival (onPickupDone keeps it).
-        if (s.phase == Phase.RETURNING) return "タクシーは帰還中です。";
+        if (s.phase == Phase.RETURNING) return "タクシーは駐車場へ帰る途中です。";
         if (RoadDriveManager.INSTANCE.isDriving(s.taxiUuid)) {
             return "走行中は行き先を変更できません。";
         }

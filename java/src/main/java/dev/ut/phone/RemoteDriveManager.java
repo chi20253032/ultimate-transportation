@@ -156,8 +156,8 @@ public class RemoteDriveManager {
             if (alt.reachable()) plan = alt;
         }
         if (plan == null || !plan.reachable()) {
-            String reason = plan == null ? "ルート計算に失敗しました" : plan.failReason();
-            return "到達不能です（" + reason + "）";
+            String reason = plan == null ? "道が見つかりませんでした" : plan.failReason();
+            return "行けません（" + reason + "）";
         }
         drives.put(v.uuid, new Drive(v.uuid, ownerUuid, dest,
                 RoadDriveManager.sanitizeRoute(plan.waypoints(), dest.target()),

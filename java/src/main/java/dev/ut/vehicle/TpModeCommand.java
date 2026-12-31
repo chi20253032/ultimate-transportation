@@ -63,8 +63,8 @@ public final class TpModeCommand {
         }
         TpModeSettings.setEnabled(player.getUUID(), enabled);
         source.sendSuccess(() -> Component.literal(enabled
-                ? "自動運転テレポートモードを ON にしました。自動運転が計画し尽くしても通れない区間は、テレポートで通過します。"
-                : "自動運転テレポートモードを OFF にしました。"), false);
+                ? "自動運転テレポートを ON にしました。自動運転でどうしても通れない所は、テレポートで通りぬけます。"
+                : "自動運転テレポートを OFF にしました。"), false);
         return 1;
     }
 }

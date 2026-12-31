@@ -1767,7 +1767,7 @@ public class VehicleManager {
                     buriedTicks.remove(v.uuid);
                     if (tryPushOut(world, v, def)) {
                         clearStuckBookkeeping(v.uuid);
-                        notifyAboard(server, v, "地形に埋まっていた車両を復旧しました。");
+                        notifyAboard(server, v, "地面にうまっていた乗り物を出しました。");
                     } else {
                         registerRecoveryFailure(server, v, def);
                     }
@@ -1784,7 +1784,7 @@ public class VehicleManager {
                     VehicleState other = mover == v ? partner : v;
                     if (trySeparate(world, mover, other)) {
                         clearStuckBookkeeping(mover.uuid);
-                        notifyAboard(server, v, "重なっていた車両を分離して復旧しました。");
+                        notifyAboard(server, v, "重なっていた乗り物をはなしました。");
                     } else {
                         registerRecoveryFailure(server, mover,
                                 definitions.get(mover.definitionId));
@@ -1966,7 +1966,7 @@ public class VehicleManager {
         ServerLevel world = levelOf(server, target);
         if (world == null) return;
         if (!tryTeleportRescue(server, world, target, def,
-                "通常の復旧では抜け出せなかったため、安全な場所へテレポートしました。")) {
+                "抜け出せなかったので、安全な場所へテレポートしました。")) {
             // No safe landing anywhere in range either: restart the
             // failure cycle so the cheap push-out keeps retrying (the
             // terrain may change) instead of re-running the full
@@ -2163,7 +2163,7 @@ public class VehicleManager {
         if (buriedNow && tryPushOut(world, v, def)) {
             manualUnstickFailures.remove(v.uuid);
             clearStuckBookkeeping(v.uuid);
-            return "車両を復旧しました（埋没から押し出しました）。";
+            return "うまっていた乗り物を出しました。";
         }
         VehicleState partner = deepOverlapPartner(v, def);
         if (partner != null) {
@@ -2172,12 +2172,12 @@ public class VehicleManager {
             if (trySeparate(world, mover, other)) {
                 manualUnstickFailures.remove(v.uuid);
                 clearStuckBookkeeping(mover.uuid);
-                return "車両を復旧しました（重なっていた車両を分離しました）。";
+                return "重なっていた乗り物をはなしました。";
             }
         }
         if (!buriedNow && partner == null) {
             manualUnstickFailures.remove(v.uuid);
-            return "復旧は不要でした（埋没も重なりも検出されませんでした）。";
+            return "この乗り物は、うまっていません。そのまま走れます。";
         }
         // Provably stuck, and the normal recovery just failed.
         int fails = manualUnstickFailures.merge(v.uuid, 1, Integer::sum);
@@ -2185,13 +2185,13 @@ public class VehicleManager {
             manualUnstickFailures.remove(v.uuid);
             MinecraftServer server = world.getServer();
             if (server != null && tryTeleportRescue(server, world, v, def, null)) {
-                return "通常の復旧では抜け出せなかったため、安全な場所へテレポートしました。";
+                return "抜け出せなかったので、安全な場所へテレポートしました。";
             }
-            return "テレポート復旧も失敗しました（周囲に安全な場所が見つかりませんでした）。";
+            return "助け出せませんでした。近くに安全な場所がありません。";
         }
-        return "復旧できませんでした。あと"
+        return "まだ抜け出せません。あと"
                 + (MANUAL_UNSTICK_FAILURES_BEFORE_TELEPORT - fails)
-                + "回押すとテレポート復旧を試みます。";
+                + "回押すと、近くの安全な所へテレポートします。";
     }
 
     // ------------------------------------------------------------------

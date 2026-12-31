@@ -2099,18 +2099,18 @@ public class RoadDriveManager {
                     double ddx = sx - d[0], ddz = sz - d[1];
                     if (ddx * ddx + ddz * ddz < d[2] * d[2]) {
                         if (discOpen[i]) continue; // still driving out of it
-                        return CheckResult.failDisc("経路の途中に他の車両がいます", sx, sz);
+                        return CheckResult.failDisc("道の途中に、ほかの乗り物がいます", sx, sz);
                     }
                     discOpen[i] = false; // outside now: enforced from here on
                 }
                 Ground g = sampleGround(view, sx, sz, lastY);
                 if (g.kind() == -1) continue;
                 if (g.kind() == 2) {
-                    return CheckResult.fail("経路の途中に水があり進めません", sx, sz);
+                    return CheckResult.fail("道の途中に水があって、進めません", sx, sz);
                 }
                 if (g.kind() == 1) {
                     if (g.y() - lastY > 1.15) {
-                        return CheckResult.fail("経路の途中に登れない段差・壁があります", sx, sz);
+                        return CheckResult.fail("道の途中に、のぼれない段差か壁があります", sx, sz);
                     }
                     lastY = g.y();
                     gap = 0;
@@ -2128,13 +2128,13 @@ public class RoadDriveManager {
                     Ground land = probeLanding(view, sx, sz, lastY);
                     if (land.kind() == -1) continue;
                     if (land.kind() == 2) {
-                        return CheckResult.fail("経路の途中に水があり進めません", sx, sz);
+                        return CheckResult.fail("道の途中に水があって、進めません", sx, sz);
                     }
                     if (land.kind() == 1) {
                         lastY = land.y();
                         gap = 0;
                     } else if (++gap > 8) {
-                        return CheckResult.fail("経路の途中に地面のない区間があります", sx, sz);
+                        return CheckResult.fail("道の途中に、地面のない所があります", sx, sz);
                     }
                 }
             }
@@ -2192,7 +2192,7 @@ public class RoadDriveManager {
         int unloaded = countUnloadedCorridor(world, v.position, dest);
         if (unloaded > 0) {
             driver.sendSystemMessage(Component.literal(
-                    "経路周辺のチャンクを読み込んでいます…（約" + unloaded + " チャンク）"));
+                    "道のまわりを読みこんでいます…（約" + unloaded + " チャンク）"));
         }
         ensureCorridorLoaded(world, v.position, dest, v.uuid);
         // Session 3 (item 1): progressive search expansion at drive
@@ -2249,7 +2249,7 @@ public class RoadDriveManager {
             // drive to serve — release them right away (item 3).
             releaseCorridor(v.uuid);
             return "自動運転を開始できません: " + dest.label()
-                    + " — 到達不能です（" + plan.failReason() + "）";
+                    + " — 行けません（" + plan.failReason() + "）";
         }
         Drive d = new Drive(v.uuid, driver.getUUID(), dest,
                 sanitizeRoute(plan.waypoints(), dest.target()), plan.roadPointCount());
@@ -2765,7 +2765,7 @@ public class RoadDriveManager {
                     d.retreatBlockSeconds = 0;
                     d.stuckSeconds = 0;
                     if (tryReplan(server, d, v, def)) {
-                        notify(server, d, "後退して切り返しました。迂回ルートで再開します: " + d.label);
+                        notify(server, d, "バックして、別の道で行きます: " + d.label);
                     } else if (d.fallbacksUsed < 2 && retargetFallback(server, d, v)) {
                         notify(server, d, "目的地には到達できないため、近くの地点に向かいます: " + d.label);
                     } else if (d.retreatsUsed >= MAX_RETREATS) {

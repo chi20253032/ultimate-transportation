@@ -159,7 +159,7 @@ public final class NaviService {
         List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUUID());
         if (dests == null || index < 0 || index >= dests.size()) {
             // No (or stale) list: answer with a fresh one instead of departing.
-            send(server, player, true, "先に目的地リストを取得してください。");
+            send(server, player, true, "先に行き先の一覧を開いてください。");
             return;
         }
         RoadDriveManager.Destination dest = dests.get(index);
@@ -197,7 +197,7 @@ public final class NaviService {
     private static void fav(MinecraftServer server, ServerPlayer player, int index) {
         List<RoadDriveManager.Destination> dests = lastDestinations.get(player.getUUID());
         if (dests == null || index < 0 || index >= dests.size()) {
-            send(server, player, true, "先に目的地リストを取得してください。");
+            send(server, player, true, "先に行き先の一覧を開いてください。");
             return;
         }
         RoadDriveManager.Destination dest = dests.get(index);

@@ -41,7 +41,7 @@ public final class UtCommands {
                 .then(Commands.literal("spawn")
                         // Greedy string, not word(): word() rejects ':',
                         // so "/ut spawn ut:city_car" died in the parser
-                        // ("引数の区切りに空白が必要") before the handler's
+                        // ("文字の間に空白を入れてください") before the handler's
                         // namespace normalisation could ever run. The
                         // definition id is the last argument, so taking
                         // the rest of the line is safe.
@@ -217,7 +217,7 @@ public final class UtCommands {
             boolean given = player.getInventory().add(UtBlocks.makeKey(v.uuid, defId));
             if (!given) player.drop(UtBlocks.makeKey(v.uuid, defId), false, net.minecraft.util.Prediction.SERVER_ONLY);
             ctx.getSource().sendSuccess(() -> Component.literal(
-                    "この道路車両は施錠状態でスポーンし、対応する車両キーを渡しました。"
+                    "この車には鍵がかかっています。車両キーを渡しました。"
                             + "鍵がないと運転できません（/ut unlock で解錠、/ut key で再発行）。"), false);
         }
         return 1;

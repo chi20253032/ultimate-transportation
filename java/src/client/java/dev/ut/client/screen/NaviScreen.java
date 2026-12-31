@@ -250,7 +250,7 @@ public class NaviScreen extends Screen {
                 colors.add(0xFF9FB4C4);
             }
             if (p.rerouted()) {
-                lines.add("ルートを再計算しました");
+                lines.add("道をさがし直しました");
                 colors.add(0xFFFFA040);
             }
             if (NaviClientStore.ageMs() > STALE_MS) {
@@ -300,7 +300,7 @@ public class NaviScreen extends Screen {
                             : "到達不可" + (d.failReason().isEmpty()
                                     ? "" : "（" + truncate(d.failReason(), 18) + "）"));
                 } else {
-                    s.append("ルート未計算");
+                    s.append("道をまださがしていません");
                 }
                 if (d.favorite()) s.append(" ・ ★お気に入り");
                 if (d.recent()) s.append(" ・ 最近");

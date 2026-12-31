@@ -189,7 +189,7 @@ public class UltimateTransportation implements ModInitializer {
                     && (payload.throttle() != 0 || payload.brake() != 0 || payload.steerYawDelta() != 0)) {
                 RoadDriveManager.INSTANCE.cancel(v.uuid, false);
                 context.player().sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                        "手動操作のため自動運転を解除しました。"));
+                        "自分で動かしたので、自動運転をやめました。"));
             }
             // The same manual input cancels a running parking assist
             // (session 2 easy-driving addition).
@@ -197,7 +197,7 @@ public class UltimateTransportation implements ModInitializer {
                     && (payload.throttle() != 0 || payload.brake() != 0 || payload.steerYawDelta() != 0)) {
                 VehicleManager.INSTANCE.cancelParkAssist(v.uuid);
                 context.player().sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                        "手動操作のため駐車アシストを解除しました。"));
+                        "自分で動かしたので、駐車アシストをやめました。"));
             }
             // Brake hold from /ut stop: payloads stream in every tick
             // while any key is held (plus one final all-zero payload on

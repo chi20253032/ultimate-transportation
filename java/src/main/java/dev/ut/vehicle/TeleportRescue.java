@@ -77,6 +77,6 @@ public final class TeleportRescue {
     public static boolean applyDriveTeleport(MinecraftServer server, VehicleState v, Vec3 landing) {
         if (server == null || v == null || landing == null) return false;
         return VehicleManager.INSTANCE.applyTeleport(server, v, landing,
-                "自動運転テレポートモード: 通行できない区間をテレポートで通過しました。");
+                "通れない所を、テレポートで通りぬけました。");
     }
 }
