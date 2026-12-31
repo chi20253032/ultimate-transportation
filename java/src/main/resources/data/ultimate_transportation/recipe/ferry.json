@@ -5,7 +5,7 @@
   "B": "minecraft:iron_block",
   "G": "minecraft:glass",
   "U": "minecraft:redstone_block",
-  "W": "minecraft:oak_planks"
+  "W": "#minecraft:planks"
  },
  "pattern": [
   " G ",
