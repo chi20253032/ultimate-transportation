@@ -1071,8 +1071,10 @@ public class VehicleManager {
                     // buoyancy model keeps owning y.
                     Vec3 midPos = new Vec3((prevPos.x + v.position.x) / 2.0, v.position.y,
                             (prevPos.z + v.position.z) / 2.0);
-                    if (bandIntersectsBlocks(world, v, def, waterY - 0.5, waterY + 1.3)
-                            || bandIntersectsBlocksAt(world, midPos, v.yaw, def, waterY - 0.5, waterY + 1.3)
+                    // A hull that has turned into the bank may still move, as long as it gets no deeper into it.
+                    int stuck = pointsInBlocks(world, prevPos, v.yaw, def, waterY - 0.5, waterY + 1.3);
+                    if (pointsInBlocks(world, v.position, v.yaw, def, waterY - 0.5, waterY + 1.3) > stuck
+                            || pointsInBlocks(world, midPos, v.yaw, def, waterY - 0.5, waterY + 1.3) > stuck
                             || firstVehicleHit(v, def) != null) {
                         v.position = new Vec3(prevPos.x, v.position.y, prevPos.z);
                         v.speed = 0.0;
@@ -1514,14 +1516,8 @@ public class VehicleManager {
      * True when any footprint point of the vehicle at the two given
      * WORLD heights lies inside a solid block (ferry hull band check).
      */
-    private boolean bandIntersectsBlocks(ServerLevel world, VehicleState v, VehicleDefinition def,
-                                         double yLoWorld, double yHiWorld) {
-        return bandIntersectsBlocksAt(world, v.position, v.yaw, def, yLoWorld, yHiWorld);
-    }
-
-    /** {@link #bandIntersectsBlocks} for a hypothetical placement. */
-    private boolean bandIntersectsBlocksAt(ServerLevel world, Vec3 basePos, float yaw,
-                                           VehicleDefinition def, double yLoWorld, double yHiWorld) {
+    private int pointsInBlocks(ServerLevel world, Vec3 basePos, float yaw, VehicleDefinition def, double yLoWorld, double yHiWorld) {
+        int points = 0;
         double hw = Math.max(0.1, def.width() / 2.0 - 0.3);
         double hl = Math.max(0.1, def.length() / 2.0 - 0.3);
         double[] xs = {-hw, 0.0, hw};
@@ -1531,13 +1527,11 @@ public class VehicleManager {
             for (double lz : zs) {
                 Vec3 off = rotateYaw(new Vec3(lx, 0, lz), yaw);
                 for (double wy : ys) {
-                    if (pointInSolid(world, basePos.x + off.x, wy, basePos.z + off.z)) {
-                        return true;
-                    }
+                    if (pointInSolid(world, basePos.x + off.x, wy, basePos.z + off.z)) points++;
                 }
             }
         }
-        return false;
+        return points;
     }
 
     /**
@@ -2274,7 +2268,7 @@ public class VehicleManager {
         return switch (def.category()) {
             case "air" -> "W で走り出し、速くなると飛び立ちます。S でブレーキ、A と D で曲がります。";
             case "rail" -> "W で進み、S で止まります。J で警笛。";
-            default -> "W で進み、S で止まり、A と D で曲がります。J で警笛。";
+            default -> "W で進み、S で止まり、止まってからも S を押すと後ろへ下がります。A と D で曲がります。J で警笛。";
         };
     }
 

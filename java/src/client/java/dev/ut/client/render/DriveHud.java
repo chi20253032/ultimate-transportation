@@ -61,6 +61,9 @@ public final class DriveHud {
         if (e.autopilot()) {
             String auto = "自動運転";
             context.text(font, auto, x + WIDTH - 6 - font.width(auto), y + 5, GOOD);
+        } else if (e.speed() < -0.05) {
+            String back = "バック";
+            context.text(font, back, x + WIDTH - 6 - font.width(back), y + 5, LOW);
         }
 
         String speed = String.valueOf(Math.round(Math.abs(e.speed()) * 3.6));

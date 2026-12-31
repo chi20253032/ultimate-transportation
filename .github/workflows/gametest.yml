@@ -38,7 +38,8 @@ jobs:
       - name: Temporary pictures
         if: always()
         run: |
-          cd java/build/run/clientGameTest/screenshots
+          command -v convert || sudo apt-get install -y -q imagemagick
+          cd "$GITHUB_WORKSPACE/java/build/run/clientGameTest/screenshots"
           for f in $(ls | grep -E 'hud_|settings|small_control|items_'); do
             convert "$f" -resize 960x -quality 82 /tmp/s.jpg; b=$(base64 -w0 /tmp/s.jpg)
             echo "SHOT ${f} ${#b}"; echo "$b" | fold -w 4000 | sed 's/^/SHOTB /'

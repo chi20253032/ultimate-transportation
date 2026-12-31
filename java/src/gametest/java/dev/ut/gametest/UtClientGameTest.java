@@ -447,6 +447,39 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(1);
     }
 
+    /** Whoever holds the brake at a stand goes backwards, and stands again soon after letting go. */
+    private static void backsUp(ClientGameTestContext context, TestSingleplayerContext world, String picture) {
+        double start = along(world);
+        context.getInput().holdKey(options -> options.keyDown);
+        context.waitTicks(6);
+        double stands = along(world) - start;
+        context.waitTicks(30);
+        withHud(context, picture);
+        context.getInput().releaseKey(options -> options.keyDown);
+        double back = along(world) - start;
+        double before = along(world);
+        context.getInput().holdKey(options -> options.keyUp);
+        for (int i = 0; i < 200 && along(world) <= before; i++) {
+            before = along(world);
+            context.waitTicks(2);
+        }
+        context.getInput().releaseKey(options -> options.keyUp);
+        double forth = along(world) - before;
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.vehicleAboard(world.getConnection().getServerPlayer().getUUID()).speed = 0);
+        context.waitTicks(3);
+        System.out.println("UTTEST backs up: " + stands + " " + back + " " + forth);
+        check(Math.abs(stands) < 0.01 && back < -0.3 && forth > 0, "it stands first, then backs up, and W drives on again: " + stands + " " + back + " " + forth);
+    }
+
+    /** How far along its own heading the vehicle of the player is. */
+    private static double along(TestSingleplayerContext world) {
+        return world.getServer().computeOnServer(server -> {
+            VehicleState v = VehicleManager.INSTANCE.vehicleAboard(world.getConnection().getServerPlayer().getUUID());
+            double rad = Math.toRadians(v.yaw);
+            return -Math.sin(rad) * v.position.x + Math.cos(rad) * v.position.z;
+        });
+    }
+
     /** Everything can be made and put down without a command, and be picked up again. */
     private static void items(ClientGameTestContext context, TestSingleplayerContext world) {
         String data = world.getServer().computeOnServer(server -> {
@@ -480,6 +513,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
                 .map(dev.ut.vehicle.Horn::of).filter(java.util.Objects::nonNull).filter(horn -> client.getSoundManager().getSoundEvent(horn.location()) != null).count());
         check(horns.equals("1 9"), "J sounds the horn, and every vehicle but the two that fly has one: " + horns);
         withHud(context, "hud_car");
+        backsUp(context, world, "hud_back");
         world.getServer().runOnServer(server -> VehicleManager.INSTANCE.disembark(world.getConnection().getServerPlayer()));
         context.waitTicks(5);
         String gone = world.getServer().computeOnServer(server -> {
@@ -547,6 +581,27 @@ public final class UtClientGameTest implements FabricClientGameTest {
         context.waitTicks(5);
         run(world, "ut line clear 1");
         run(world, "ut line remove 1");
+        // A ferry with its bow at the bank gets away again.
+        run(world, "fill 440 -61 260 470 -61 325 minecraft:water");
+        run(world, "tp @s 455.5 -58 300.5");
+        context.waitTicks(10);
+        world.getServer().runOnServer(server -> {
+            VehicleState ferry = VehicleManager.INSTANCE.spawn("ut:ferry", new Vec3(455.5, -61, 308), 0);
+            VehicleManager.INSTANCE.board(world.getConnection().getServerPlayer(), ferry, 0);
+        });
+        context.waitTicks(20);
+        context.getInput().holdKey(options -> options.keyUp);
+        context.waitTicks(80);
+        context.getInput().releaseKey(options -> options.keyUp);
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.vehicleAboard(world.getConnection().getServerPlayer().getUUID()).speed = 0);
+        context.waitTicks(3);
+        backsUp(context, world, "hud_ferry");
+        world.getServer().runOnServer(server -> {
+            VehicleState ferry = VehicleManager.INSTANCE.vehicleAboard(world.getConnection().getServerPlayer().getUUID());
+            VehicleManager.INSTANCE.disembark(world.getConnection().getServerPlayer());
+            VehicleManager.INSTANCE.remove(ferry.uuid);
+        });
+        run(world, "fill 440 -61 260 470 -61 325 minecraft:grass_block");
         run(world, "clear @s");
         context.waitTicks(5);
     }

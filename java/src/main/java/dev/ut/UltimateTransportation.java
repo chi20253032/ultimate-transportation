@@ -214,8 +214,7 @@ public class UltimateTransportation implements ModInitializer {
                 v.throttle = 0;
                 v.brake = 1.0;
             } else {
-                v.throttle = within(payload.throttle(), 1);
-                v.brake = Math.max(0, within(payload.brake(), 1));
+                v.pedals(lockDef, within(payload.throttle(), 1), within(payload.brake(), 1));
             }
             if (payload.toggleDoors()) ridden.doorsOpen = !ridden.doorsOpen;
             if (payload.toggleLights()) ridden.lightsOn = !ridden.lightsOn;

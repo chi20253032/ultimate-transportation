@@ -71,6 +71,33 @@ public class VehicleState {
         this.yaw = yaw;
     }
 
+    /** How long the brake has been held with the vehicle at a stand, in inputs of the driver (one a tick). Not saved. */
+    private int heldAtStand;
+
+    /**
+     * The driver's two pedals. The brake held on at a stand backs up, as in any driving game: a car
+     * that has met a wall, or a ferry at its pier, gets away again. Trains and what flies only brake.
+     */
+    public void pedals(VehicleDefinition def, double forward, double braking) {
+        throttle = forward;
+        brake = Math.max(0, braking);
+        boolean backs = def != null && ("road".equals(def.category()) || "water".equals(def.category()));
+        if (!backs || forward != 0 || brake == 0) {
+            heldAtStand = 0;
+            return;
+        }
+        if (speed > 0) heldAtStand = 0;
+        else if (heldAtStand < BACKS_AFTER) heldAtStand++;
+        if (heldAtStand < BACKS_AFTER) return;
+        brake = 0;
+        throttle = speed > -BACKS_AT ? ("water".equals(def.category()) ? -0.8 : -0.35) : 0;
+    }
+
+    /** Eight ticks: whoever only stops has let go by then. */
+    private static final int BACKS_AFTER = 8;
+    /** Metres a second. */
+    private static final double BACKS_AT = 3.5;
+
     /** Advance physics by dt seconds. Mirrors ut-core (Rust) step(). */
     public void step(VehicleDefinition def, double dt) {
         // Drag is calibrated per vehicle so that the full-throttle
@@ -119,9 +146,9 @@ public class VehicleState {
         }
         speed = Math.max(-def.maxSpeed() * 0.3, Math.min(def.maxSpeed(), speed));
         if (Math.abs(speed) < 0.001 && drive == 0) speed = 0;
-        if (drive > 0 && energy > 0) {
+        if (drive != 0 && energy > 0) {
             double rate = batteryRoad ? 0.005 : 0.0005;
-            energy = Math.max(0.0, energy - dt * rate * drive);
+            energy = Math.max(0.0, energy - dt * rate * Math.abs(drive));
         }
         double rad = Math.toRadians(yaw);
         Vec3 dir = new Vec3(-Math.sin(rad), 0, Math.cos(rad));
