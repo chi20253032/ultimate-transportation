@@ -523,7 +523,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
             int before = VehicleManager.INSTANCE.all().size();
             String done = dev.ut.vehicle.VehicleItem.pickUp(player, car);
             boolean key = dev.ut.block.UtBlocks.hasKey(player, car.uuid);
-            boolean back = player.getInventory().contains(new net.minecraft.world.item.ItemStack(dev.ut.vehicle.VehicleItem.ALL.get("ut:city_car")));
+            boolean back = player.getInventory().contains((net.minecraft.world.item.ItemStack stack) -> stack.is(dev.ut.vehicle.VehicleItem.ALL.get("ut:city_car")));
             return before + " " + VehicleManager.INSTANCE.all().size() + " " + key + " " + back + (asks.equals(done) ? " same words" : "");
         });
         check(gone.equals("1 0 false true"), "picked up with the second click: " + gone);
