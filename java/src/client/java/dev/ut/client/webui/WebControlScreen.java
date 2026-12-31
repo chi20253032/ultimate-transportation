@@ -65,6 +65,7 @@ public class WebControlScreen extends WebScreen {
         root.addProperty("autopilot", e.autopilot());
         root.addProperty("taxi", "ut:taxi".equals(e.definitionId()));
         root.addProperty("throttle", throttle);
+        root.addProperty("horn", dev.ut.vehicle.Horn.of(e.definitionId()) != null);
         return root.toString();
     }
 
@@ -88,6 +89,9 @@ public class WebControlScreen extends WebScreen {
             case "doors" -> send(true, false);
             case "lights" -> send(false, true);
             case "paint" -> dev.ut.client.screen.VehicleControlScreen.nextPaint(ClientVehicleStore.INSTANCE.get(vehicleUuid));
+            case "horn" -> ClientPlayNetworking.send(new dev.ut.network.VehicleActionPayload(
+                    dev.ut.network.VehicleActionPayload.ACTION_HORN, vehicleUuid.toString(), -1));
+            case "settings" -> net.minecraft.client.Minecraft.getInstance().gui.setScreen(new dev.ut.client.screen.UtSettingsScreen(null));
             default -> {
             }
         }

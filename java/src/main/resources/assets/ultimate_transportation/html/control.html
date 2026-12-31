@@ -31,6 +31,8 @@
       <button id="doors">ドア開閉</button>
       <button id="lights">ライト</button>
       <button id="paint">塗装を変える</button>
+      <button id="horn">警笛（J）</button>
+      <button id="settings">MODの設定</button>
     </div>
   </main>
   <footer>
@@ -46,6 +48,8 @@
     el('doors').addEventListener('click', function () { UT.action('doors'); });
     el('lights').addEventListener('click', function () { UT.action('lights'); });
     el('paint').addEventListener('click', function () { UT.action('paint'); });
+    el('horn').addEventListener('click', function () { UT.action('horn'); });
+    el('settings').addEventListener('click', function () { UT.action('settings'); });
     el('close').addEventListener('click', function () { UT.action('close'); });
 
     UT.onPageReady(function (d) {
@@ -60,9 +64,9 @@
         var lines = [];
         lines.push('現在速度: ' + d.speed.toFixed(1) + ' m/s');
         lines.push('位置: (' + d.x.toFixed(1) + ', ' + d.y.toFixed(1) + ', ' + d.z.toFixed(1) + ')');
-        lines.push('進行方向 (yaw): ' + Math.round(d.yaw) + '°');
+        lines.push('向き: ' + Math.round(d.yaw) + '°');
         lines.push('ドア: ' + (d.doorsOpen ? '開' : '閉') + ' / ライト: ' + (d.lightsOn ? 'ON' : 'OFF'));
-        lines.push('スロットル: ' + d.throttle.toFixed(2));
+        lines.push('アクセル: ' + Math.round(d.throttle * 100) + '%');
         if (d.road) {
             lines.push('バッテリー: ' + Math.round(d.energy * 100) + '%');
             lines.push('施錠: ' + (d.locked ? 'あり（鍵が必要）' : 'なし'));
@@ -72,6 +76,7 @@
         el('accel').disabled = driveLocked;
         el('decel').disabled = driveLocked;
         el('stop').disabled = driveLocked;
+        el('horn').style.display = d.horn ? '' : 'none';
         el('doors').disabled = d.taxi;
         el('lights').disabled = d.taxi;
         el('doors').textContent = 'ドア開閉（現在: ' + (d.doorsOpen ? '開' : '閉') + '）';
