@@ -439,6 +439,14 @@ public final class UtClientGameTest implements FabricClientGameTest {
         });
     }
 
+    private static void withHud(ClientGameTestContext context, String picture) {
+        context.runOnClient(client -> client.gui.hud.toggle());
+        context.waitTicks(3);
+        context.takeScreenshot(picture);
+        context.runOnClient(client -> client.gui.hud.toggle());
+        context.waitTicks(1);
+    }
+
     /** Everything can be made and put down without a command, and be picked up again. */
     private static void items(ClientGameTestContext context, TestSingleplayerContext world) {
         String data = world.getServer().computeOnServer(server -> {
@@ -471,6 +479,7 @@ public final class UtClientGameTest implements FabricClientGameTest {
         String horns = context.computeOnClient(client -> (dev.ut.client.sound.HornSound.heard() - heard) + " " + dev.ut.vehicle.VehicleItem.ALL.keySet().stream()
                 .map(dev.ut.vehicle.Horn::of).filter(java.util.Objects::nonNull).filter(horn -> client.getSoundManager().getSoundEvent(horn.location()) != null).count());
         check(horns.equals("1 9"), "J sounds the horn, and every vehicle but the two that fly has one: " + horns);
+        withHud(context, "hud_car");
         world.getServer().runOnServer(server -> VehicleManager.INSTANCE.disembark(world.getConnection().getServerPlayer()));
         context.waitTicks(5);
         String gone = world.getServer().computeOnServer(server -> {
@@ -531,6 +540,11 @@ public final class UtClientGameTest implements FabricClientGameTest {
         check(train.split("ut:express_front").length == 3 && train.split("ut:express_car").length == 2, "the express is on the track: " + train);
         context.waitTicks(40);
         context.takeScreenshot("items_train");
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.board(world.getConnection().getServerPlayer(), VehicleManager.INSTANCE.all().stream().filter(v -> v.definitionId.equals("ut:express_front")).findFirst().orElseThrow(), 1));
+        context.waitTicks(60);
+        withHud(context, "hud_train");
+        world.getServer().runOnServer(server -> VehicleManager.INSTANCE.disembark(world.getConnection().getServerPlayer()));
+        context.waitTicks(5);
         run(world, "ut line clear 1");
         run(world, "ut line remove 1");
         run(world, "clear @s");

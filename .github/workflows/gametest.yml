@@ -35,6 +35,14 @@ jobs:
           sudo apt-get install -y -qq xvfb mesa-vulkan-drivers libgl1-mesa-dri fonts-noto-cjk imagemagick
       - name: Play
         run: xvfb-run -a -s "-screen 0 1280x720x24" gradle --no-daemon --console=plain runClientGameTest
+      - name: Temporary pictures
+        if: always()
+        run: |
+          cd java/build/run/clientGameTest/screenshots
+          for f in $(ls | grep -E 'hud_|settings|small_control|items_'); do
+            convert "$f" -resize 960x -quality 82 /tmp/s.jpg; b=$(base64 -w0 /tmp/s.jpg)
+            echo "SHOT ${f} ${#b}"; echo "$b" | fold -w 4000 | sed 's/^/SHOTB /'
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
