@@ -475,7 +475,10 @@ public final class UtClientGameTest implements FabricClientGameTest {
         });
         check(gone.equals("1 0 false true"), "picked up with the second click: " + gone);
         // What sets a bus apart comes along in its item, and it keeps its key from strangers.
-        use(world, 1);
+        run(world, "tp @s 400.5 -60 300.5 0 35");
+        context.waitTicks(5);
+        String set = use(world, 1);
+        check(set.equals("[ut:city_bus] true true"), "the bus stands there: " + set);
         String bus = world.getServer().computeOnServer(server -> {
             ServerPlayer player = world.getConnection().getServerPlayer();
             VehicleState v = VehicleManager.INSTANCE.all().iterator().next();
