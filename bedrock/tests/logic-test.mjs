@@ -76,6 +76,7 @@ class ItemStack {
   isStackableWith(o) { return this.maxAmount > 1 && this.typeId === o.typeId && this.nameTag === o.nameTag; }
 }
 const __dims = { "minecraft:overworld": new FakeDimension("minecraft:overworld") };
+const InputButton = { Jump: "Jump", Sneak: "Sneak" }, ButtonState = { Pressed: "Pressed", Released: "Released" };
 const __players = [];
 const __events = {};
 let __tick = () => {}, __start = () => {};
@@ -97,10 +98,10 @@ class ActionFormData {
 
 const body = mainSrc
   .replace(/^import .*$/gm, "") // strip the two @minecraft imports (stubbed above)
-  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS };\nexport const tick = () => __tick(), restart = () => { vehicles.clear(); indexCache = undefined; __start(); }, linesNow = () => ownLines, newItem = (id, n) => new ItemStack(id, n);\n`;
+  + `\nexport { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS, lookSteps, pedalsFor };\nexport const tick = () => __tick(), restart = () => { vehicles.clear(); indexCache = undefined; __start(); }, linesNow = () => ownLines, newItem = (id, n) => new ItemStack(id, n);\n`;
 
 const mod = await import("data:text/javascript;base64," + Buffer.from(prelude + body, "utf8").toString("base64"));
-const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS, tick, restart, linesNow, newItem } = mod;
+const { DEFS, ROUTES, nextDepartures, departureBoardLines, simulatedService, simulatedFleet, simulatedExtras, arrivalEtaS, liveStatusLine, boardRows, platformDoorLine, transferGuidance, uniformBlocks, blockOccupancy, aspectFor, signalLines, spawnVehicle, loadVehicle, firstFreeSeat, vehicles, stationPlan, platformDoorCells, uniqueStations, roadStepTarget, chargeStep, hasKeyFor, astarCells, leftLaneWaypoints, scanRoadCells, findParkingCells, stopDriveUnit, nextTaxiPhase, chooseReturnSpot, TAXI_WAIT_TIMEOUT_TICKS, footprintClear, findRecoveryLanding, findTeleportHop, storageAdd, storageTake, snsAddPost, snsToggleLike, snsTimeline, snsNormalizeText, snsRateLimitWait, snsDeletePost, noticePush, noticeUnread, noticeSeen, inboxPush, inboxUnread, inboxSeen, settingsWithTpMode, planDriveWaypoints, PAINTS, bodyBlock, paintedBlock, signText, lightAspects, trainCloses, heldAhead, crossingCells, lightCells, LIGHT_HALF, __store, __dims, __players, __events, trackLeg, trackOf, railDirection, packNames, unpackNames, addTrackPoint, undoTrackPoint, finishTrack, removeTrack, startTrain, trainsOn, trainOf, cellsOf, removeVehicle, turnVehicle, moveVehicleY, saveVehicle, storable, giveItems, driveTo, isSolidId, TRAINS, lookSteps, pedalsFor, tick, restart, linesNow, newItem } = mod;
 
 let failures = 0;
 function check(name, cond, detail = "") {
@@ -774,6 +775,86 @@ check("and go round and round", count[0] > 12 && count[1] > 12, count.join());
 removeTrack(ring);
 go(40);
 check("everything is as before again", picture() === before, picture().slice(0, 300));
+}
+
+console.log("[29] Pack 2.2.0: driving with the keys");
+{
+  check("one looks well past the bonnet before it turns", lookSteps(0, 0) === 0 && lookSteps(50, 0) === 0 && lookSteps(-50, 0) === 0 && lookSteps(70, 0) === 3 && lookSteps(-95, 0) === 1 && lookSteps(180, 0) === 2 && lookSteps(-180, 2) === 2 && lookSteps(140, 2) === 2);
+  check("the pedals", pedalsFor(1, 0, 0).throttle === 1 && pedalsFor(-1, 5, 0).brake && pedalsFor(-1, 0, 2).brake && pedalsFor(-1, 0, 9).throttle < 0 && pedalsFor(0, 5, 0).brake && pedalsFor(1, -2, 0).brake);
+  const over = __dims["minecraft:overworld"], sounds = [];
+  over.playSound = (id) => sounds.push(id);
+  const keys = { y: 0, look: 0, sneak: false, jump: false }, said = [];
+  const me = { id: "d1", name: "D", dimension: over, location: { x: 500.5, y: 64, z: 500.5 }, said, teleport(at) { this.location = at; }, sendMessage(m) { said.push(m); },
+    getRotation: () => ({ x: 0, y: keys.look }), onScreenDisplay: { setActionBar(t) { me.bar = t; } },
+    inputInfo: { getMovementVector: () => ({ x: 0, y: keys.y }), getButtonState: (b) => (keys[b.toLowerCase()] ? "Pressed" : "Released") } };
+  __players.length = 0;
+  __players.push(me);
+  const before = JSON.stringify([...over.blocks].sort());
+  const car = spawnVehicle("ut:city_car", { x: 500, y: 64, z: 500 }, over);
+  car.riders.d1 = 0;
+  const go = (n) => { for (let i = 0; i < n; i++) tick(); };
+  go(20);
+  check("it stands until the keys are used", car.position.z === 500 && car.speed === 0);
+  keys.y = 1;
+  go(80);
+  const far = car.position.z;
+  check("forward drives it", far > 505 && /km\/h/.test(me.bar) && Math.hypot(me.location.x - 500.5, me.location.z - far) < 3, `${far} ${me.bar} ${JSON.stringify(me.location)}`);
+  keys.look = -90;
+  go(40);
+  check("it turns to where the driver looks", car.yawSteps === 1 && car.position.x > 502, `${car.yawSteps} ${car.position.x}`);
+  keys.y = 0;
+  go(200);
+  const x = car.position.x;
+  check("letting go stops it", car.speed === 0 && car.throttle === 0);
+  keys.y = -1;
+  go(6);
+  check("the brake holds first", car.speed === 0);
+  go(100);
+  check("then it backs up", car.position.x < x - 3 && car.speed >= -3.7 && me.bar.startsWith("バック"), `${x} ${car.position.x} ${car.speed} ${me.bar}`);
+  keys.y = 0;
+  go(100);
+  const side = car.position.z;
+  for (let y = 64; y <= 69; y++) for (let z = side - 9; z <= side + 9; z++) over.put(Math.floor(car.position.x) + 8, y, z, "minecraft:stone");
+  const wall = Math.floor(car.position.x) + 8;
+  keys.y = 1;
+  go(400);
+  check("a wall stops it, and it is not lifted over", car.position.y === 64 && car.position.x < wall, `${car.position.x} ${car.position.y} ${wall}`);
+  keys.y = -1;
+  const at = car.position.x;
+  go(120);
+  check("and it gets away again", car.position.x < at - 2, `${at} ${car.position.x}`);
+  keys.y = 0;
+  keys.sneak = true;
+  go(5);
+  keys.sneak = false;
+  go(2);
+  check("sneaking sounds the horn, once", sounds.length === 1, sounds.join());
+  car.locked = true;
+  go(60);
+  keys.y = 1;
+  const stood = car.position.x;
+  me.getComponent = () => undefined;
+  go(60);
+  check("a locked car needs its key", car.position.x === stood);
+  keys.y = 0;
+  for (let y = 64; y <= 69; y++) for (let z = side - 9; z <= side + 9; z++) over.put(wall, y, z, "minecraft:air");
+  removeVehicle(car);
+  const heli = spawnVehicle("ut:helicopter", { x: 540, y: 64, z: 500 }, over);
+  heli.riders.d1 = 0;
+  keys.jump = true;
+  go(60);
+  check("jumping climbs", heli.position.y > 70, `${heli.position.y}`);
+  keys.jump = false;
+  keys.sneak = true;
+  go(200);
+  check("sneaking comes down, without a horn", heli.position.y < 70 && sounds.length === 1, `${heli.position.y}`);
+  removeVehicle(heli);
+  delete me.inputInfo;
+  const old = spawnVehicle("ut:city_car", { x: 500, y: 64, z: 500 }, over);
+  old.riders.d1 = 0;
+  go(5);
+  removeVehicle(old);
+  check("the ground is as before", JSON.stringify([...over.blocks].sort()) === before);
 }
 
 console.log(failures === 0 ? "\nALL CHECKS PASSED" : `\n${failures} CHECK(S) FAILED`);

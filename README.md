@@ -28,7 +28,7 @@
 - **サウンド**: カテゴリ別の走行音、ドア音、発車/到着チャイム（すべて自作音源）
 - **OreUI 風 UI**（任意・既定 OFF）と **Web UI**（HTML/CSS/JS によるスマホ・ナビ画面。通常 UI への自動フォールバック付き）
 
-姉妹実装として **Bedrock 版**（ビヘイビア/リソースパック＋Script API、パック 2.1.0）と **Horizon 版**（Rust、ソースのみ配布）もあります。新機能のうち移したものと移せないものは `bedrock/PARITY.md` と `horizon/PARITY.md` にあります。どちらも実機動作は未検証です（下記「既知の制限」）。
+姉妹実装として **Bedrock 版**（ビヘイビア/リソースパック＋Script API、パック 2.2.0）と **Horizon 版**（Rust、ソースのみ配布）もあります。新機能のうち移したものと移せないものは `bedrock/PARITY.md` と `horizon/PARITY.md` にあります。どちらも実機動作は未検証です（下記「既知の制限」）。
 
 > 1.0.0 からの変更は [CHANGELOG.md](CHANGELOG.md) にまとめています。1.0.0 で作ったワールドの車両や設定は、2.0.0 以降で最初に開いたときに引き継がれます。念のため、先にワールドのコピーを取ってください。
 
@@ -100,7 +100,7 @@
 - **FSR / フレーム生成の、実際のグラフィックボードでの FPS と見た目は未検証**です（26.4 のゲーム内で Vulkan のソフトウェア描画により、FSR が 755×425 を 1280×720 に拡大し、フレーム生成が中間の絵を作ることまでは確認済み）。フレーム生成は動く物体にゴーストが出ることがあります（方式上の限界）。
 - 2人でのマルチプレイ（同じ車への同乗、抜けて戻る、線路と信号の同期）は、専用サーバーと本物のクライアント2つで自動試験しています。3人以上は未検証です。
 - リニアの 500 km/h は設計値です。開発環境での実測最高は 109.3 m/s でした（tick 性能の制約）。
-- Bedrock 版は実機・Realms 未検証（ロジックテスト 352 件合格まで）。Horizon 版はソースのみで実機未検証、実クライアントへそのまま読み込む形ではありません。
+- Bedrock 版は実機・Realms 未検証（ロジックテスト 425 件合格まで）。Horizon 版はソースのみで実機未検証、実クライアントへそのまま読み込む形ではありません。
 
 ## ライセンス
 
@@ -121,6 +121,6 @@ MIT License（`java/LICENSE`）。サードパーティの帰属表示は JAR �
 
 Features include 15 vehicle types (trains with consists, shinkansen, a panorama express, tram, maglev, cars, a taxi service, bus, truck, plane, helicopter, ferry), tracks you lay yourself by clicking points (smooth curves, slopes, viaducts, overhead wire), block signalling and live departure boards on them, level crossings and traffic lights that self-driving cars obey, paint and lettered destination signs, road autopilot that carries on after you rejoin, a smartphone, car navigation, in-vehicle storage, FSR 1 upscaling and an original camera-reprojection frame generator.
 
-Requirements: Minecraft 26.4, Fabric Loader ≥ 0.20.1, Fabric API, Java 25. Sibling Bedrock (2.1.0) and Rust/Horizon (source-only) implementations exist.
+Requirements: Minecraft 26.4, Fabric Loader ≥ 0.20.1, Fabric API, Java 25. Sibling Bedrock (2.2.0) and Rust/Horizon (source-only) implementations exist.
 
 Honest limitations: CEF-based Web UI rendering and real-hardware ray tracing have not been verified on real hardware yet (graceful fallbacks are verified); the maglev's 500 km/h is a design figure; Bedrock/Horizon builds are unverified on real devices. See `docs/LIMITATIONS.md` for the full list. Licensed under MIT.

@@ -122,8 +122,11 @@
  * Pack 2.1.0: railway lines the players lay themselves, with trains that
  * run on them (see "Own railway lines" below), rides and drives that go on
  * after rejoining, and vehicles that never overwrite a block of the world.
+ *
+ * Pack 2.2.0: the driver drives with the movement keys, the stick or the
+ * touch pad (see "Driving by hand" below), and sounds the horn by sneaking.
  */
-import { world, system, ItemStack, BlockPermutation, BlockVolume } from "@minecraft/server";
+import { world, system, ItemStack, BlockPermutation, BlockVolume, InputButton, ButtonState } from "@minecraft/server";
 import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 
 // ---------------------------------------------------------------------------
@@ -772,6 +775,7 @@ system.runInterval(() => {
   let moves = 0;
   // Road autopilot (insert-session port) writes throttle/yaw first,
   // exactly like a driver's form input would.
+  for (const v of vehicles.values()) if (v.riders && Object.keys(v.riders).length > 0) tickDriver(v);
   for (const v of vehicles.values()) if (v.autoDrive) tickAutoDrive(v);
   // Session 5: the taxi service and smartphone summoning drive
   // unmanned vehicles the same way.
@@ -889,7 +893,8 @@ function stepVehicle(head, dirSign) {
       // teleported to the first surveyed landing (straight up,
       // then widening rings). Only a vehicle actually trying to
       // move counts — a parked vehicle against a wall is not stuck.
-      if (head.throttle !== 0 || head.autoDrive || head.taxi || head.summon) {
+      // Whoever drives by hand backs up instead.
+      if ((head.throttle !== 0 && !drivenByHand(head)) || head.autoDrive || head.taxi || head.summon) {
         head.stuckSteps = (head.stuckSteps ?? 0) + 1;
         if (head.stuckSteps >= 3) {
           const landing = findRecoveryLanding(
@@ -921,6 +926,95 @@ function stepVehicle(head, dirSign) {
   for (const v of group) {
     saveVehicle(v);
     followRiders(v);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Driving by hand (pack 2.2.0). Forward drives where the driver looks, back
+// brakes and, from a stand, backs up; letting go stops. Sneaking sounds the
+// horn, in the air jumping climbs and sneaking comes down.
+// ---------------------------------------------------------------------------
+const STICK_MIN = 0.3, BACK_SPEED = 3.5, BACK_AFTER_T = 8, TURN_AFTER_T = 8, TURN_DEG = 60;
+/** What each driver does with the keys: playerId -> {uuid, held, stood, turned, horn} */
+const hands = new Map();
+
+function drivenByHand(v) {
+  for (const h of hands.values()) if (h.held && h.unit === v.uuid) return true;
+  return false;
+}
+
+/** The quarter turn a driver looks along (Minecraft yaw: 0 = +Z, 90 = -X), or the present one unless they look well past it. Pure. */
+function lookSteps(yawDeg, yawSteps) {
+  const off = ((yawDeg + yawSteps * 90 + 540) % 360 + 360) % 360 - 180;
+  return Math.abs(off) < TURN_DEG ? yawSteps : ((Math.round(-yawDeg / 90) % 4) + 4) % 4;
+}
+
+/** The pedals for a stick pushed by [push] (-1..1) at [speed], [stood] ticks after it came to a stand. Pure. */
+function pedalsFor(push, speed, stood) {
+  if (push >= STICK_MIN) return speed < -0.05 ? { throttle: 0, brake: true } : { throttle: Math.min(1, push), brake: false };
+  if (push <= -STICK_MIN) {
+    if (speed > 0.05 || (stood < BACK_AFTER_T && speed >= -0.05)) return { throttle: 0, brake: true };
+    return { throttle: speed > -BACK_SPEED ? -0.35 : 0, brake: false };
+  }
+  return { throttle: 0, brake: true };
+}
+
+const HORNS = { road: ["note.didgeridoo", 1.35], big: ["note.didgeridoo", 0.95], rail: ["note.flute", 0.6], tram: ["note.bell", 1.2], water: ["note.didgeridoo", 0.5] };
+
+function soundHorn(v) {
+  const def = DEFS[v.definitionId];
+  if (def.category === "air") return;
+  const kind = v.definitionId === "ut:tram" ? "tram" : ["ut:city_bus", "ut:freight_truck"].includes(v.definitionId) ? "big" : def.category;
+  const [sound, pitch] = HORNS[kind] ?? HORNS.road;
+  try { world.getDimension(v.dimensionId).playSound(sound, { x: v.position.x, y: v.position.y + 1, z: v.position.z }, { volume: 2.5, pitch }); } catch { /* not loaded */ }
+}
+
+function tickDriver(v) {
+  const def = DEFS[v.definitionId];
+  const id = Object.keys(v.riders).find((p) => v.riders[p] === 0);
+  const player = id !== undefined && def ? world.getAllPlayers().find((p) => p.id === id) : undefined;
+  if (!player || player.dimension.id !== v.dimensionId) { hands.delete(id); return; }
+  let push, jump, sneak;
+  try {
+    push = player.inputInfo.getMovementVector().y;
+    jump = player.inputInfo.getButtonState(InputButton.Jump) === ButtonState.Pressed;
+    sneak = player.inputInfo.getButtonState(InputButton.Sneak) === ButtonState.Pressed;
+  } catch { return; } // the menu still drives
+  const unit = v.consistId && v.consistIndex > 0 ? [...vehicles.values()].find((o) => o.consistId === v.consistId && o.consistIndex === 0) ?? v : v;
+  let h = hands.get(id);
+  if (h?.uuid !== v.uuid) hands.set(id, h = { uuid: v.uuid, unit: unit.uuid, held: false, stood: 0, turned: 0, horn: sneak, lifted: 0 });
+  if (sneak && !h.horn) soundHorn(v);
+  h.horn = sneak;
+  // A train on a line, a taxi and a car on its way to its owner go by themselves.
+  if (unit.run || unit.taxi || unit.summon) return;
+  const active = Math.abs(push) >= STICK_MIN;
+  if (active && !h.held) {
+    if (unit.locked && !playerHasKey(player, unit.uuid)) return;
+    if (unit.autoDrive) { unit.autoDrive = undefined; player.sendMessage("§e[UT] 手で運転を始めたので、自動運転を止めました"); }
+  }
+  if (active || h.held) {
+    const pedals = pedalsFor(push, unit.speed, h.stood);
+    unit.throttle = pedals.throttle;
+    unit.brake = pedals.brake ? def.brake : 0;
+    h.stood = active && push < 0 && unit.speed <= 0.05 ? h.stood + 1 : 0;
+    h.held = active;
+    if (!active) saveVehicle(unit);
+  }
+  if (h.turned > 0) h.turned--;
+  if (push >= STICK_MIN && def.category !== "rail" && h.turned === 0) {
+    const to = lookSteps(player.getRotation().y, v.yawSteps);
+    if (to !== v.yawSteps) { turnVehicle(v, to); followRiders(v); h.turned = TURN_AFTER_T; }
+  }
+  if (def.category === "air" && jump !== sneak && --h.lifted <= 0) { h.lifted = 5; moveVehicleY(v, jump ? 1 : -1); }
+  if (active) {
+    // The keys would carry the driver out of the seat.
+    const [sx, sz] = rotate(def.seats[0].offset[0], def.seats[0].offset[2], v.yawSteps);
+    const at = player.location;
+    if (Math.hypot(at.x - (Math.floor(v.position.x) + sx + 0.5), at.z - (Math.floor(v.position.z) + sz + 0.5)) > 0.45) followRiders(v);
+  }
+  if (tickCount % 5 === 0 && (active || Math.abs(unit.speed) > 0.05)) {
+    const battery = def.powerType === "battery" ? `  電池 ${Math.round((unit.energy ?? 1) * 100)}%` : "";
+    try { player.onScreenDisplay.setActionBar(`${unit.speed < -0.05 ? "バック " : ""}${Math.round(Math.abs(unit.speed) * 3.6)} km/h${battery}`); } catch { /* gone */ }
   }
 }
 
@@ -2813,6 +2907,7 @@ async function openControlForm(player, v) {
       add("下降（10ブロック）", () => moveVehicleY(v, -10));
     }
   }
+  if (def.category !== "air") add("警笛を鳴らす", () => soundHorn(v));
   add("ドア開閉", () => { v.doorsOpen = !v.doorsOpen; });
   add("ライト切替", () => { v.lightsOn = !v.lightsOn; });
   add(`塗装を変える（今: ${v.paint ?? "元"}）`, () => {
@@ -2835,6 +2930,7 @@ async function openControlForm(player, v) {
       v.riders[player.id] = seat;
       followRiders(v);
       player.sendMessage(`§a[UT] ${def.seats[seat].name} 席に乗車しました`);
+      if (seat === 0) player.sendMessage(`§7前へ進む操作で、見ている方へ走ります。離すと止まり、後ろでバックします。${def.category === "air" ? "ジャンプで上がり、しゃがむと下がります" : "しゃがむと警笛が鳴ります"}`);
     }
   });
   if (def.couplable && !v.consistId) {
